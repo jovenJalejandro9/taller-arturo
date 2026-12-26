@@ -1,12 +1,54 @@
 {
-  "generatedAt": "2026-12-26T15:15:15.011Z",
+  "generatedAt": "2026-12-26T19:48:25.213Z",
   "game": "dino-bola-3d",
   "assets": [
+    {
+      "id": "vo_album",
+      "kind": "audio",
+      "path": "./assets/audio/vo_album.mp3",
+      "sizeBytes": 36429
+    },
+    {
+      "id": "vo_como",
+      "kind": "audio",
+      "path": "./assets/audio/vo_como.mp3",
+      "sizeBytes": 75669
+    },
+    {
+      "id": "vo_descanso",
+      "kind": "audio",
+      "path": "./assets/audio/vo_descanso.mp3",
+      "sizeBytes": 44109
+    },
+    {
+      "id": "vo_dino_nuevo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_dino_nuevo.mp3",
+      "sizeBytes": 41469
+    },
+    {
+      "id": "vo_elige_mundo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_elige_mundo.mp3",
+      "sizeBytes": 39237
+    },
     {
       "id": "vo_ganaste_arturo",
       "kind": "audio",
       "path": "./assets/audio/vo_ganaste_arturo.mp3",
       "sizeBytes": 31773
+    },
+    {
+      "id": "vo_genial",
+      "kind": "audio",
+      "path": "./assets/audio/vo_genial.mp3",
+      "sizeBytes": 17661
+    },
+    {
+      "id": "vo_guau",
+      "kind": "audio",
+      "path": "./assets/audio/vo_guau.mp3",
+      "sizeBytes": 18621
     },
     {
       "id": "vo_hola_arturo",
@@ -21,16 +63,106 @@
       "sizeBytes": 16077
     },
     {
+      "id": "vo_jefe",
+      "kind": "audio",
+      "path": "./assets/audio/vo_jefe.mp3",
+      "sizeBytes": 30741
+    },
+    {
+      "id": "vo_jefe_amigo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_jefe_amigo.mp3",
+      "sizeBytes": 44349
+    },
+    {
+      "id": "vo_mision_bebes",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mision_bebes.mp3",
+      "sizeBytes": 39645
+    },
+    {
+      "id": "vo_mision_huevos",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mision_huevos.mp3",
+      "sizeBytes": 20445
+    },
+    {
+      "id": "vo_mundo_nuevo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mundo_nuevo.mp3",
+      "sizeBytes": 22389
+    },
+    {
+      "id": "vo_mundo1",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mundo1.mp3",
+      "sizeBytes": 27957
+    },
+    {
+      "id": "vo_mundo2",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mundo2.mp3",
+      "sizeBytes": 25053
+    },
+    {
+      "id": "vo_mundo3",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mundo3.mp3",
+      "sizeBytes": 31725
+    },
+    {
+      "id": "vo_mundo4",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mundo4.mp3",
+      "sizeBytes": 21981
+    },
+    {
+      "id": "vo_mundo5",
+      "kind": "audio",
+      "path": "./assets/audio/vo_mundo5.mp3",
+      "sizeBytes": 34533
+    },
+    {
+      "id": "vo_muy_bien",
+      "kind": "audio",
+      "path": "./assets/audio/vo_muy_bien.mp3",
+      "sizeBytes": 16701
+    },
+    {
       "id": "vo_nivel_superado",
       "kind": "audio",
       "path": "./assets/audio/vo_nivel_superado.mp3",
       "sizeBytes": 19221
     },
     {
+      "id": "vo_otra_vez",
+      "kind": "audio",
+      "path": "./assets/audio/vo_otra_vez.mp3",
+      "sizeBytes": 32109
+    },
+    {
+      "id": "vo_pegatina",
+      "kind": "audio",
+      "path": "./assets/audio/vo_pegatina.mp3",
+      "sizeBytes": 27405
+    },
+    {
+      "id": "vo_premio",
+      "kind": "audio",
+      "path": "./assets/audio/vo_premio.mp3",
+      "sizeBytes": 34965
+    },
+    {
       "id": "vo_que_gigante",
       "kind": "audio",
       "path": "./assets/audio/vo_que_gigante.mp3",
       "sizeBytes": 18933
+    },
+    {
+      "id": "vo_ya_cabe",
+      "kind": "audio",
+      "path": "./assets/audio/vo_ya_cabe.mp3",
+      "sizeBytes": 55773
     }
   ]
 }

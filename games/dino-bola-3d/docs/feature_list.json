@@ -34,6 +34,34 @@
         "m1-gameplay.png",
         "m1-growth-win.png"
       ]
+    },
+    {
+      "id": "V2",
+      "title": "Archipiélago de los cinco gigantes",
+      "status": "ready_for_review",
+      "scope_files": [
+        "games/dino-bola-3d/**"
+      ],
+      "acceptance_criteria": [
+        "Cumplir docs/milestones/V2-COMUN.md y V2.md con cinco mundos de cuatro niveles y cinco modos libres.",
+        "Simular las 20 rutas con entradas reales, entre 100 y 360 segundos por nivel y al menos 35 minutos en total.",
+        "Mapa, ayudas, cofres, álbum de 40 dinos, aspectos, jefes amigos, música y todas las voces existentes.",
+        "Typecheck, build y Playwright en los cuatro tamaños, sin errores de ejecución y con revisión de capturas."
+      ],
+      "verification_command": "npm -w games/dino-bola-3d run typecheck && npm -w games/dino-bola-3d run build && node games/dino-bola-3d/scripts/sim-duration.mjs && npx playwright test games/dino-bola-3d/tests/e2e",
+      "screenshots_required": [
+        "inicio.png",
+        "mapa.png",
+        "ruta.png",
+        "jugando.png",
+        "victoria.png",
+        "album.png",
+        "jefe-1.png",
+        "jefe-2.png",
+        "jefe-3.png",
+        "jefe-4.png",
+        "jefe-5.png"
+      ]
     }
   ]
 }

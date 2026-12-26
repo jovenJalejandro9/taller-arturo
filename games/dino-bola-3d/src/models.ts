@@ -1,9 +1,10 @@
+import { skins, worlds } from './content';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Bake the little sculpted parts into one vertex-coloured mesh per toy.
-const bead = new T.SphereGeometry(1, 10, 7);
-const smooth = new T.SphereGeometry(1, 36, 24);
+const bead = new T.SphereGeometry(1, 9, 6);
+const smooth = new T.SphereGeometry(1, 27, 18);
 const tube = new T.CylinderGeometry(1, 1, 2, 12);
 const point = new T.ConeGeometry(1, 2, 10);
 const ink = 0x251936, milk = 0xfffdf1, honey = 0xffb312, leaf = 0x74d921;
@@ -14,7 +15,7 @@ class Sculpt {
 
   add(color: number, x: number, y: number, z: number, w: number, h = w, d = w,
     tilt = 0, shape: T.BufferGeometry = bead, yaw = 0, pitch = 0) {
-    const g = shape.index ? shape.toNonIndexed() : shape.clone();
+    const g = shape.clone();
     const p = g.getAttribute('position');
     const c = new T.Color(color);
     const rgb = new Float32Array(p.count * 3);
@@ -61,6 +62,16 @@ class Sculpt {
 
   baby(color: number, kind: string) {
     const rex = kind === 'rex';
+    if (kind === 'fin') {
+      for (const s of [-1, 1]) {
+        this.add(0x20ddca, s * 0.4, 0.3, 0.04, 0.22, 0.08, 0.21, s * 0.42);
+        this.add(0xff70ba, s * 0.18, 0.49, -0.69, 0.21, 0.11, 0.16, s * 0.8);
+      }
+    }
+    if (kind === 'wool') {
+      for (let i = 0; i < 10; i++) this.add(milk, Math.sin(i * 0.63) * 0.35, 0.52 + Math.cos(i * 0.63) * 0.34, 0.25, 0.135);
+      this.add(berry, 0, 0.25, 0.29, 0.4, 0.082, 0.28);
+    }
     const y = rex ? 0.82 : 0.54;
     this.add(color, 0, 0.32, -0.05, 0.35, 0.3, 0.43);
     this.add(color, 0, 0.32, -0.46, 0.16, 0.15, 0.38, 0, bead, 0, 0.34);
@@ -86,7 +97,8 @@ class Sculpt {
   }
 }
 
-export function mascot(eyes = false) {
+export function mascot(eyes = false, skin = 0) {
+  const [, color, crest] = skins[skin];
   const b = new Sculpt();
   const dot = (c: number, x: number, y: number, z: number, w: number, h = w, d = w, t = 0) =>
     b.add(c, x, y, z, w, h, d, t, smooth);
@@ -103,50 +115,171 @@ export function mascot(eyes = false) {
       dot(0xff7284, 0.646 * s, -0.04, 0.742, 0.157, 0.087, 0.068, 0.18 * s);
       dot(0xffb9a3, 0.646 * s - 0.023, -0.012, 0.805, 0.051, 0.017, 0.014);
       dot(0x51950e, 0.39 * s, 0.634, 0.663, 0.115, 0.042, 0.047, -s * 0.22);
-      dot(0x7be21f, s * 0.929, -0.295, 0.23, 0.191, 0.274, 0.2, s * 0.55);
-      dot(0x77dd21, s * 0.45, -0.804, 0.31, 0.275, 0.211, 0.315, -s * 0.21);
+      dot(color, s * 0.929, -0.295, 0.23, 0.191, 0.274, 0.2, s * 0.55);
+      dot(color, s * 0.45, -0.804, 0.31, 0.275, 0.211, 0.315, -s * 0.21);
       for (let i = -1; i <= 1; i++) dot(0xfff6bb, 0.45 * s + i * 0.111, -0.851, 0.582 - Math.abs(i) * 0.02, 0.055, 0.065, 0.06);
-      dot(0xa6e927, 0.56 * s, -0.15, 0.85, 0.115, 0.12, 0.098);
+      dot(color, 0.56 * s, -0.15, 0.85, 0.115, 0.12, 0.098);
       dot(0x416617, s * 0.168, -0.057, 1.116, 0.042, 0.054, 0.029, -s * 0.28);
       for (let i = 0; i < 3; i++) dot(0x50c01b, s * (0.78 + i % 2 * 0.095), 0.34 - i * 0.118, 0.514, 0.072 - i * 0.008);
       dot(milk, s * 0.188, -0.343, 1.03, 0.049, 0.069, 0.038, -s * 0.23);
     }
   }
   if (!eyes) {
-    dot(0x8bef21, 0, 0, 0, 1, 1, 1);
+    dot(color, 0, 0, 0, 1, 1, 1);
     dot(0xffee9e, 0, -0.5, 0.43, 0.72, 0.485, 0.576);
     dot(0x461336, 0, -0.325, 0.951, 0.328, 0.239, 0.087);
     dot(0xff4767, 0, -0.445, 1, 0.196, 0.095, 0.035);
-    dot(0xa0f234, 0, -0.152, 0.841, 0.571, 0.189, 0.307);
+    dot(color, 0, -0.152, 0.841, 0.571, 0.189, 0.307);
     for (let i = 0; i < 5; i++) {
       const a = 0.12 + i * 0.55;
-      b.add(i % 2 ? honey : orange, 0, Math.cos(a), -Math.sin(a), 0.178, 0.265, 0.238, 0, smooth, 0, -a);
+      b.add(i % 2 ? honey : crest, 0, Math.cos(a), -Math.sin(a), 0.178, 0.265, 0.238, 0, smooth, 0, -a);
     }
-    for (const s of [-1, 1]) dot(0xff9822, 0.374 * s, 0.91, -0.195, 0.144, 0.184, 0.152, -s * 0.41);
+    for (const s of [-1, 1]) dot(crest, 0.374 * s, 0.91, -0.195, 0.144, 0.184, 0.152, -s * 0.41);
+    if (skin) {
+      for (const s of [-1, 1]) {
+        if (skin === 1 || skin === 4) b.add(milk, s * 0.67, 0.82, 0.12, 0.14, 0.29, 0.13, -s * 0.43, point);
+        if (skin === 2 || skin === 3) dot(crest, s * 0.95, 0.39, -0.01, 0.22, 0.4, 0.13, -s * 0.76);
+        if (skin === 5) b.add(honey, s * 0.23, 1.08, 0.21, 0.12, 0.2, 0.12, -s * 0.2, point);
+      }
+    }
     dot(0xdbff70, -0.18, 0.78, 0.608, 0.104, 0.042, 0.039, 0.22);
   }
   return b.bake();
 }
 
-export const themes = [
-  {
-    title: 'Valle de Huevos', target: 3.2,
-    small: ['egg', 'berry', 'flower', 'pink', 'blue'], medium: ['bush', 'log', 'tri'], big: ['nest', 'tree']
-  },
-  {
-    title: 'Selva de Palmeras', target: 4.2,
-    small: ['shell', 'fruit', 'stone'], medium: ['fern', 'stego', 'drum'], big: ['palm', 'totem']
-  },
-  {
-    title: 'Volcán de Gigantes', target: 5.2,
-    small: ['crystal', 'bone', 'spark'], medium: ['fire', 'anky', 'arch'], big: ['volcano', 'rex']
-  },
-];
-
 export function toy(kind: string) {
   const b = new Sculpt();
   const a = b.add.bind(b);
+  if (kind.startsWith('king')) {
+    const id = Number(kind[4]);
+    b.baby(skins[id + 1][1], worlds[id].friend);
+    const y = id === 4 ? 1.14 : 0.85;
+    a(0xff9223, 0, y, 0.3, 0.234, 0.06, 0.22, 0, tube);
+    for (let i = 0; i < 6; i++) {
+      const x = Math.sin(i * Math.PI / 3) * 0.18, z = Math.cos(i * Math.PI / 3) * 0.18 + 0.3;
+      a(0xffdf21, x, y + 0.09, z, 0.10, 0.14, 0.09, 0, point);
+      a(i % 2 ? berry : 0x4ae8fc, x, y + 0.21, z, 0.047);
+    }
+    return b.bake();
+  }
   switch (kind) {
+    case 'bucket':
+      a(0xff3861, 0, 0.32, 0, 0.35, 0.31, 0.35, 0, new T.CylinderGeometry(1, 0.7, 2, 12));
+      a(honey, 0, 0.6, 0, 0.39, 0.05, 0.39, 0, tube);
+      a(0xffeba7, 0, 0.65, 0, 0.34, 0.12, 0.34);
+      a(0x24cfff, 0.17, 0.89, 0, 0.042, 0.31, 0.042, -0.41, tube);
+      a(0x24cfff, 0.28, 1.13, 0, 0.14, 0.09, 0.06, -0.41);
+      a(milk, 0, 0.35, 0.32, 0.105, 0.11, 0.04);
+      break;
+    case 'flags':
+      for (const s of [-1, 1]) {
+        a(0x4470cd, s * 0.58, 0.55, 0, 0.04, 0.56, 0.04, 0, tube);
+        a(0x75edff, s * 0.58, 0.09, 0, 0.2, 0.14, 0.2);
+        a(s < 0 ? berry : orange, s * 0.43, 0.9, 0, 0.17, 0.2, 0.08, s * Math.PI / 2, point);
+      }
+      for (let i = -1; i <= 1; i++) a(0x148bce, i * 0.16, 0.07, Math.abs(i) * 0.14, 0.12, 0.04, 0.11);
+      break;
+    case 'footprint':
+      a(0x54246a, 0, 0.08, 0, 0.54, 0.09, 0.6);
+      a(honey, 0, 0.18, 0.2, 0.29, 0.085, 0.23);
+      for (let i = -1; i <= 1; i++) {
+        a(0xffeb49, i * 0.261, 0.17, -0.28 + i * i * 0.147, 0.107, 0.088, 0.213, 0, bead, -i * 0.53);
+      }
+      break;
+    case 'hatchling': b.baby(0xffa4de, 'stego'); break;
+    case 'fin': b.baby(0xff7f9f, kind); break;
+    case 'wool': b.baby(0x8881ff, kind); break;
+    case 'gold':
+      b.egg(0, 0.55, 0, 0.425, 0xffcb13, 0xfff9ab);
+      a(milk, -0.13, 0.8, 0.34, 0.072, 0.117, 0.064, -0.3);
+      break;
+    case 'mushroom':
+      a(milk, 0, 0.27, 0, 0.26, 0.3, 0.26);
+      a(berry, 0, 0.53, 0, 0.57, 0.32, 0.57);
+      for (let i = 0; i < 7; i++) a(milk, Math.sin(i * 0.9) * 0.41, 0.718, Math.cos(i * 0.9) * 0.41, 0.095, 0.063, 0.095);
+      a(milk, 0, 0.844, 0, 0.13, 0.019, 0.13);
+      for (const s of [-1, 1]) a(ink, s * 0.094, 0.22, 0.244, 0.027, 0.06, 0.025);
+      break;
+    case 'chest':
+      a(0xc05b25, 0, 0.32, 0, 0.48, 0.26, 0.34, 0, new T.BoxGeometry(2, 2, 2));
+      a(0xf58331, 0, 0.58, 0, 0.53, 0.28, 0.38, 0, tube, 0, Math.PI / 2);
+      for (const s of [-1, 1]) a(honey, s * 0.32, 0.43, 0, 0.075, 0.38, 0.37, 0, new T.BoxGeometry(2, 2, 2));
+      a(0xffd323, 0, 0.45, 0.4, 0.15, 0.14, 0.06);
+      a(ink, 0, 0.46, 0.45, 0.041, 0.063, 0.024);
+      break;
+    case 'gate':
+      for (const s of [-1, 1]) {
+        a(honey, s * 0.74, 0.56, 0, 0.045, 0.61, 0.045, 0, tube);
+        a(berry, s * 0.74, 1.21, 0, 0.093);
+        a(0x26ddbc, s * 0.57, 1.05, 0, 0.154, 0.167, 0.06, Math.PI, point);
+      }
+      break;
+    case 'pearl': case 'snow':
+      a(kind === 'pearl' ? 0xffddee : milk, 0, 0.38, 0, 0.4);
+      a(0xffffff, -0.14, 0.58, 0.28, 0.09);
+      a(0x9cebff, 0, 0.13, 0, 0.47, 0.09, 0.47);
+      break;
+    case 'starfish':
+      for (let i = 0; i < 5; i++) {
+        const angle = i * 1.257;
+        a(0xff684c, Math.sin(angle) * 0.25, 0.18, Math.cos(angle) * 0.25, 0.15, 0.124, 0.32, 0, bead, angle);
+      }
+      for (const s of [-1, 1]) a(ink, s * 0.092, 0.293, 0.049, 0.04);
+      break;
+    case 'crab':
+      a(orange, 0, 0.31, 0, 0.42, 0.27, 0.31);
+      for (const s of [-1, 1]) {
+        for (let i = -1; i < 2; i++) a(berry, s * 0.34, 0.118, i * 0.166, 0.18, 0.07, 0.079, s * 0.33);
+        a(orange, s * 0.44, 0.46, 0.21, 0.17, 0.18, 0.13);
+        a(milk, s * 0.17, 0.58, 0.16, 0.117);
+        a(ink, s * 0.17, 0.61, 0.24, 0.065);
+      }
+      break;
+    case 'coral':
+      for (let i = -2; i <= 2; i++) {
+        const h = 0.48 - Math.abs(i) * 0.097;
+        a(i % 2 ? 0xff7ca9 : 0xff495d, i * 0.17, h, 0, 0.13, h, 0.132, -i * 0.19);
+      }
+      break;
+    case 'castle': case 'igloo': {
+      const c = kind === 'castle' ? 0xffc662 : milk;
+      a(c, 0, 0.06, 0, 0.55, 0.65, 0.55);
+      a(0x594587, 0, 0.12, 0.46, 0.163, 0.242, 0.147);
+      if (kind === 'castle') for (const s of [-1, 1]) {
+        a(c, s * 0.32, 0.39, 0, 0.23, 0.4, 0.23, 0, tube);
+        a(berry, s * 0.32, 0.96, 0, 0.26, 0.21, 0.26, 0, point);
+      }
+      break;
+    }
+    case 'snowman':
+      a(milk, 0, 0.32, 0, 0.368);
+      a(milk, 0, 0.79, 0, 0.28);
+      a(berry, 0, 0.574, 0, 0.31, 0.074, 0.31);
+      for (const s of [-1, 1]) a(ink, s * 0.095, 0.85, 0.25, 0.04);
+      a(orange, 0, 0.774, 0.32, 0.072, 0.064, 0.126);
+      a(0x415998, 0, 1.04, 0, 0.25, 0.065, 0.25, 0, tube);
+      a(0x415998, 0, 1.15, 0, 0.16, 0.11, 0.16, 0, tube);
+      break;
+    case 'pine':
+      a(0x9a4936, 0, 0.2, 0, 0.11, 0.21, 0.11, 0, tube);
+      for (let i = 0; i < 3; i++) {
+        const w = 0.51 - i * 0.094;
+        a(0x08a990, 0, 0.52 + i * 0.312, 0, w, 0.33, w, 0, point);
+        a(milk, 0, 0.61 + i * 0.312, 0, w * 0.89, 0.322, w * 0.89, 0, point);
+      }
+      break;
+    case 'geyser':
+      a(0x8841a7, 0, 0.13, 0, 0.56, 0.16, 0.56);
+      a(orange, 0, 0.27, 0, 0.42, 0.1, 0.42);
+      for (let i = -1; i <= 1; i++) {
+        const h = 0.52 - Math.abs(i) * 0.19;
+        a(honey, i * 0.19, 0.32 + h, 0, 0.118, h, 0.118, -i * 0.27);
+        a(0xfffa74, i * 0.29, h * 2 + 0.43, 0, 0.089);
+      }
+      break;
+    case 'ice':
+      a(0x5bafff, 0, 0.36, 0, 0.35, 0.48, 0.35, 0, new T.CylinderGeometry(0.5, 1, 1.7, 6));
+      break;
     case 'pink': case 'blue': case 'egg': case 'fire': {
       const colors = {
         pink: [0xffafdb, 0xf43281], blue: [0xb1faff, 0x2592ff],
