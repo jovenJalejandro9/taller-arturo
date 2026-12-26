@@ -8,29 +8,29 @@ En la portada, el triángulo verde lleva al mapa. Cada isla tiene un camino con 
 
 Un toque sobre un objetivo hace caminar al héroe hacia él. Si se toca el suelo, sigue los puntos luminosos hasta el objetivo más próximo. Mantener el dedo quieto enlaza destinos. Arrastrarlo en cualquier parte activa el joystick flotante. En escritorio se puede jugar con flechas o WASD y pausar con P o Escape.
 
-La cámara sigue al héroe y se abre para el encuentro con el jefe. La flecha del borde enseña el objeto que se busca. Arriba, seis puntos sitúan a la familia en la ruta y la estrella indica la próxima elección de poder. Al dejar de acercarse al destino crece el radio de recogida y aparece asistencia de dirección. Tras ocho segundos sin mover, una mano muestra el gesto. A los doce segundos el héroe se acerca por sí solo. La pausa y las cartas congelan la simulación.
+La cámara sigue al héroe y se abre para el encuentro con el jefe. La flecha del borde enseña el objeto que se busca. Arriba, seis puntos sitúan a la familia en la ruta y la estrella indica la próxima elección de poder. Un toque envía corazones y convierte en amigos a los visitantes cercanos al dedo. El guía corrige poco a poco los gestos erráticos o demasiado lentos y cede el control al recuperar una dirección sostenida. Tras ocho segundos sin mover, una mano muestra el gesto. A los diez segundos el héroe sigue la pista. Las cartas paran la aventura, muestran la mano a los ocho segundos y eligen el primer poder a los diez si Arturo no toca. La pausa explícita espera siempre.
 
 ## Campaña
 
 | Mundo | Fase | Recorrido de las seis misiones | Tiempo con Rex |
 |---|---|---|---:|
-| Pradera Soleada | 1 · El primer vuelo | Rescate → riego → cristales → estrellas → escolta → huevos | 220,33 s |
-| | 2 · El picnic de Trini | Fruta → rescate → huevos → riego → estrellas → cristales | 218,48 s |
-| | 3 · La fiesta de Tito | Riego → escolta → fruta → rescate → cristales → Tito Trébol | 181,98 s |
-| Bosque de Helechos | 4 · Luces entre las hojas | Luciérnagas → cristales → riego → rescate → estrellas → escolta | 212,53 s |
-| | 5 · El río de luciérnagas | Huevos → luciérnagas → escolta → fruta → rescate → estrellas | 212,40 s |
-| | 6 · El baile de Luna | Cristales → riego → luciérnagas → huevos → rescate → Luna Luciérnaga | 201,62 s |
-| Desierto de los Huesos | 7 · Huellas de gigante | Fósiles → escolta → rescate → estrellas → luciérnagas → cristales | 208,22 s |
-| | 8 · El oasis perdido | Fruta → riego → fósiles → huevos → cristales → rescate | 210,15 s |
-| | 9 · El tambor de Paco | Escolta → fósiles → estrellas → cristales → rescate → Paco Dunas | 191,53 s |
-| Pico Helado | 10 · Patines de nube | Patinaje → hogueras → rescate → fósiles → estrellas → huevos | 222,90 s |
-| | 11 · Refugio de estrellas | Hogueras → escolta → cristales → patinaje → luciérnagas → rescate | 225,63 s |
-| | 12 · La aurora de Nina | Patinaje → hogueras → fruta → huevos → rescate → Nina Nevada | 209,52 s |
-| Castillo del Rey Rex | 13 · Las llaves de oro | Portales → fósiles → cristales → escolta → luciérnagas → rescate | 200,65 s |
-| | 14 · El salón de espejos | Cristales → patinaje → portales → estrellas → rescate → hogueras | 227,15 s |
-| | 15 · La corona de la amistad | Rescate → portales → hogueras → cristales → escolta → Rey Rex | 198,03 s |
+| Pradera Soleada | 1 · El primer vuelo | Rescate → riego → cristales → estrellas → escolta → huevos | 221,33 s |
+| | 2 · El picnic de Trini | Fruta → rescate → huevos → riego → estrellas → cristales | 218,73 s |
+| | 3 · La fiesta de Tito | Riego → escolta → fruta → rescate → cristales → Tito Trébol | 178,52 s |
+| Bosque de Helechos | 4 · Luces entre las hojas | Luciérnagas → cristales → riego → rescate → estrellas → escolta | 211,38 s |
+| | 5 · El río de luciérnagas | Huevos → luciérnagas → escolta → fruta → rescate → estrellas | 212,25 s |
+| | 6 · El baile de Luna | Cristales → riego → luciérnagas → huevos → rescate → Luna Luciérnaga | 198,93 s |
+| Desierto de los Huesos | 7 · Huellas de gigante | Fósiles → escolta → rescate → estrellas → luciérnagas → cristales | 211,17 s |
+| | 8 · El oasis perdido | Fruta → riego → fósiles → huevos → cristales → rescate | 211,60 s |
+| | 9 · El tambor de Paco | Escolta → fósiles → estrellas → cristales → rescate → Paco Dunas | 186,87 s |
+| Pico Helado | 10 · Patines de nube | Patinaje → hogueras → rescate → fósiles → estrellas → huevos | 219,87 s |
+| | 11 · Refugio de estrellas | Hogueras → escolta → cristales → patinaje → luciérnagas → rescate | 226,20 s |
+| | 12 · La aurora de Nina | Patinaje → hogueras → fruta → huevos → rescate → Nina Nevada | 207,03 s |
+| Castillo del Rey Rex | 13 · Las llaves de oro | Portales → fósiles → cristales → escolta → luciérnagas → rescate | 201,85 s |
+| | 14 · El salón de espejos | Cristales → patinaje → portales → estrellas → rescate → hogueras | 225,23 s |
+| | 15 · La corona de la amistad | Rescate → portales → hogueras → cristales → escolta → Rey Rex | 192,65 s |
 
-Medición con semilla 12345, paso fijo de 1/60 s y joystick a 360 píxeles por segundo. Total de los pasos activos antes de redondear las filas, **52 min 21,13 s**. Las elecciones y celebraciones se excluyen.
+Medición con semilla 12345, paso fijo de 1/60 s y joystick a 360 píxeles por segundo. Total de los pasos activos antes de redondear las filas, **52 min 3,62 s**. Las elecciones y celebraciones se excluyen. Mantener el dedo hacia el siguiente destino da 50 min 43,48 s con Rex.
 
 ## Qué cambia durante el viaje
 
@@ -39,11 +39,12 @@ Medición con semilla 12345, paso fijo de 1/60 s y joystick a 360 píxeles por s
 - En el desierto, cada pareja de fósiles conduce a un tesoro que emerge por proximidad. Los escarabajos ruedan y otros visitantes se esconden en la arena.
 - En la montaña se conserva la inercia sobre el hielo. Las puertas aceleran al héroe, las chispas dejan un rastro y las hogueras dan protección.
 - En el castillo, cada llave permite elegir entre dos portales. Arriba salen gemas y abajo se suma un amigo. Ambos dan velocidad.
-- Los cristales giran en tríos, las frutas vienen en parejas y protegen, y las lluvias de estrellas terminan en cofres. Hay cofres adicionales en la ruta. Los visitantes saltan, vuelan, se esconden o ruedan. El contacto genera abrazos y confeti. No hay derrotas ni cuenta atrás.
+- Los cristales giran en tríos de colores unidos por luz. Completar uno da una estrella. Las frutas vienen en parejas y protegen, y las lluvias de estrellas terminan en cofres. Hay cofres adicionales en la ruta. Los visitantes saltan, vuelan, se esconden o ruedan. El contacto genera abrazos y confeti. No hay derrotas ni cuenta atrás.
+- Cada segunda fase transcurre al atardecer. Los globos musicales estallan al tocarlos o pasar cerca. Cada tres se une un compañero y aparece un escudo. En cada tercera fase las guirnaldas anuncian la fiesta.
 
 ## Cinco fiestas
 
-En la tercera fase de cada mundo hay que reunir tres regalos y volver al jefe para darle un abrazo. Tres abrazos completan el encuentro. Los dibujos del suelo anticipan un segundo cada patrón. Cruzarlos produce un escudo.
+En la tercera fase de cada mundo hay que reunir tres regalos y volver al jefe para darle un abrazo. La disposición de los regalos cambia en cada vuelta. Tres abrazos completan el encuentro. Los dibujos del suelo anticipan un segundo cada patrón. Cruzarlos produce un escudo. Tocarlos también los hace estallar y da una estrella. Los corazones de la barra superior cuentan los abrazos.
 
 | Amigo | Regalos | Patrón |
 |---|---|---|
@@ -59,7 +60,7 @@ Las gemas de los nuevos amigos se recogen por imán. Se ofrecen tres cartas dist
 
 Rex empieza con rayo doble. Tras completar 1, 5 y 9 fases se incorporan Trini con huevos, Pipo con remolino y mayor velocidad, y Brisa con copos. Se eligen en el nido. Los rescates lo pueblan y cada jefe añade un adorno del mundo.
 
-Cada fase reserva tres pegatinas con nombre. Se entregan al terminar la segunda, cuarta y sexta misión. El cofre final permite verlas juntas. El álbum tiene cinco páginas y cada pegatina se puede ampliar. Se conserva el mejor resultado de cada fase, los rescates, el héroe elegido, el silencio y las partidas por misión en `arturo_dino_heroe_v2`. Para borrar hay que mantener tres segundos el botón de adultos del nido y confirmar.
+Cada fase reserva tres pegatinas con nombre. Se entregan al terminar la segunda, cuarta y sexta misión. El cofre final permite verlas juntas. El álbum tiene cinco páginas y cada pegatina se puede ampliar. Se conserva el mejor resultado de cada fase, los rescates, el héroe elegido, el silencio y las partidas en `arturo_dino_heroe_v2`. Se guarda al recoger objetivos, entrar en una elección, elegir y pausar. Se recuperan la posición, el grupo pendiente, los poderes y los abrazos. Los visitantes y los avisos se generan de nuevo. Para borrar hay que mantener tres segundos el botón de adultos del nido y confirmar.
 
 ## Implementación
 

@@ -66,7 +66,7 @@ h1 img,.hero>img:first-child { width:100%;filter:drop-shadow(0 .77em #1552804a) 
 .play span { -webkit-text-stroke:.1em #158141;paint-order:stroke }
 .start .toy:not(.play) { width:clamp(72px,12vmin,110px);height:clamp(72px,12vmin,110px) }
 .start .toy:not(.play) img { width:75% }
-.pals { display:flex;position:absolute; bottom:-2.2vmin;right:4%;transform:rotate(-5deg) }
+.pals { display:flex;position:absolute; bottom:1.6vmin;right:4%;transform:rotate(-5deg) }
 .pals img { width:13vmin;margin-left:-2vmin;animation:bob 2s infinite }
 .pals img:nth-child(2) { animation-delay:-.65s }
 .pals img:last-child { animation-delay:-1.3s }
@@ -118,7 +118,7 @@ nav { display:flex;gap:1.3vmin; position:absolute;bottom:3vh;align-items:center 
 .nest>img { height:96%;margin:auto }
 .garden { display:flex;position:absolute;bottom:0;left:0;right:0;justify-content:space-around;z-index:-1 }
 .garden img { width:21% }
-.nest span { width:13%;position:absolute;animation:bob 2s infinite }
+.nest span { width:12%;position:absolute;animation:bob 2s infinite }
 .nest span img { width:100% }
 .heroes { display:grid;grid-template-columns:repeat(4,1fr);gap:2vmin }
 .dino { width:min(21vw,31vh);height:min(23vw,29vh);padding:.5em;gap:.22em }
@@ -127,7 +127,7 @@ nav { display:flex;gap:1.3vmin; position:absolute;bottom:3vh;align-items:center 
 .dino:disabled>img { filter:saturate(.25);opacity:.6 }
 .dino div { display:flex;align-items:center;gap:.23em }
 .dino div img { width:1.23em }
-.dino small { font-size:.73em }
+.dino small { font-size:max(12px,.78em) }
 #reset { position:absolute;left:var(--gap);bottom:var(--gap);background:#193458c4;min-height:72px;min-width:72px;font-size:14px;border-radius:24px;padding:0 12px }
 #reset.holding { animation:hold 3s linear both }
 #hud { position:absolute;inset:0;pointer-events:none }
@@ -137,7 +137,8 @@ nav { display:flex;gap:1.3vmin; position:absolute;bottom:3vh;align-items:center 
 .quest { background:#19385cee;border:3px solid #fffbd4; box-shadow:0 4px #12346152;
   border-radius:60px;padding:.2em .85em .22em .4em;animation:pop .25s }
 .quest img,.level img { width:2.45em }
-.quest>div { display:flex;flex-direction:column;gap:.34em }
+.quest>div { display:flex;flex-direction:column;gap:.34em;min-width:0 }
+.quest .dots img { width:1.02em }
 .quest .dots { justify-content:flex-start;gap:.35em }
 .quest i { width:.54em;height:.54em;background:#7797aa;box-shadow:none }
 .quest b { color:#ffea57;font-size:1.24em }
@@ -145,9 +146,9 @@ nav { display:flex;gap:1.3vmin; position:absolute;bottom:3vh;align-items:center 
 .level img { margin-right:-.89em;z-index:1 }
 .level div { width:min(19vw,12em); border-radius:40px;height:1.6em;background:#243158;position:relative;
   border:3px solid #1e3952;box-shadow:0 0 0 3px #fffbe1,0 5px #12346166 }
-.level b { position:absolute;inset:0;display:grid;place-items:center;text-shadow:0 2px 3px #402340 }
+.level b { position:absolute;inset:0;display:grid;place-items:center;text-shadow:0 1px 2px #402340;-webkit-text-stroke:.18em var(--ink);paint-order:stroke }
 .level i { display:block;height:100%;border-radius:inherit;background:linear-gradient(#ffeb49,#ff8f00) }
-.combo { position:absolute;top:calc(var(--btn) + 2*var(--gap));right:3vw;transform:rotate(8deg);color:#ffe844;font-size:clamp(30px,6vmin,58px) }
+.combo { position:absolute;bottom:4vh;right:4vw;transform:rotate(5deg);color:#ffe844;font-size:clamp(24px,5vmin,46px) }
 #stick { position:absolute;left:-57px;top:-57px;width:114px;height:114px;border:4px solid #fff9;border-radius:50%;background:#14669744;display:grid;place-items:center }
 #stick div { width:49px;height:49px;border-radius:50%;background:#fffd;box-shadow:0 4px #0e699050 }
 .guidance { position:absolute;top:63%;left:47%;animation:swipe 1.65s infinite }
@@ -174,8 +175,9 @@ nav { display:flex;gap:1.3vmin; position:absolute;bottom:3vh;align-items:center 
 .prize { position:relative }
 .prize>img:first-child { width:min(36vw,36vh);animation:bob 1.7s infinite }
 .newhero { width:min(39vw,41vh);animation:pop .4s both }
-.parade { display:flex;align-items:end;justify-content:center;position:absolute;bottom:-1vh;width:100%;pointer-events:none;z-index:-1 }
-.parade img { width:min(18vw,21vh);animation:bob 1.8s infinite }
+.win.finale { gap:2.2vh;padding-bottom:15vh }
+.parade { display:flex;align-items:end;justify-content:center;position:absolute;bottom:1vh;left:0;width:100%;pointer-events:none;z-index:-1 }
+.parade img { width:min(18vw,14.5vh);animation:bob 1.8s infinite }
 .parade img:nth-child(even) { animation-delay:-.9s }
 .win .name { text-shadow:0 2px 3px #241046;font-size:clamp(16px,3vmin,29px) }
 .result { display:flex; gap:.3em;align-items:center;font-size:min(5vh,6vw) }
@@ -203,7 +205,7 @@ button:enabled:active,a:active { scale:.95 }
 @media(max-aspect-ratio:1/1) {
   .menu { background-size:auto 100% }
   .cover { height:39vh;font-size:1.13vw }
-  .pals { bottom:-1vmin;right:auto }
+  .pals { bottom:1vmin;right:auto }
   .pals img { width:20vmin }
   .island { width:99vw;margin-bottom:12vh }
   .ports { left:12%;right:12%;bottom:16vh }
@@ -229,31 +231,39 @@ button:enabled:active,a:active { scale:.95 }
   nav { gap:clamp(0px,calc((100vw - 368px)/4),9px) }
   .isle[aria-pressed=true] { box-shadow:0 0 0 2px #ffa127,0 6px #9d5a26 }
   .hudbody { flex-direction:column;justify-content:center;gap:5px }
-  .quest { min-width:90%;justify-content:space-evenly;padding:2px 6px;font-size:clamp(11px,3.25vw,17px) }
+  .quest { width:100%;justify-content:space-evenly;padding:2px 6px;font-size:clamp(12px,3.45vw,17px);gap:.35em }
   .quest img { width:34px }
   .quest strong { max-width:27vw }
-  .level { font-size:11px }
+  .level { font-size:13px }
   .level div { width:35vw }
   .start { gap:2.4vw }
   .win h2 { font-size:8.6vw }
   .prizes div { font-size:4vw }
-  .dino { height:min(39vw,20vh) }
+  .dino { height:min(39vw,20vh);padding:.25em }
+  .dino>img { height:60% }
+  .quest strong { overflow-wrap:anywhere }
+  .result { font-size:5.5vw }
+  .win .hint { left:26%;top:50% }
 }
 @media(max-width:366px) {
-  nav { display:grid;grid-template-columns:repeat(3,72px);row-gap:5px }
-  .ports { bottom:4.7vh;left:2%;right:2% }
-  .map nav { bottom:4.7vh }
+  .map nav { display:grid;grid-template-columns:repeat(4,72px);gap:10px 5px;bottom:3.5vh }
+  .isle:last-child { grid-column:2/4;justify-self:center }
+  .ports { bottom:3.5vh;left:6%;right:6% }
   .island { margin-bottom:13vh }
-  .ports .toy { z-index:2;transform:translateY(-190px) }
+  .ports .toy { z-index:2 }
+  .quest { gap:3px;padding:2px 3px }
+  .quest img { width:27px }
+  .quest b { font-size:1.04em }
+  .dino>img { height:47% }
   .win .row { gap:5px }
 }
 @media(max-height:539px) and (orientation:landscape) {
   .arturo-overlay-root { --gap:6px }
   .island { width:103vh;margin-top:3vh }
   .map h2,.album h2,.camp h2 { font-size:5.7vh;height:54px }
-  .map nav { bottom:2vh;gap:7px }
+  .map nav { bottom:3vh;gap:7px }
   .node { border-width:3px }
-  .book { width:64vw;height:calc(100vh - 161px);gap:6px }
+  .book { width:64vw;height:calc(100vh - 161px);gap:8px }
   .book button { min-height:0;flex-direction:row;border-width:2px;font-size:12px }
   .book img { width:50% }
   .album,.camp { padding-top:60px;gap:7px }
@@ -265,7 +275,11 @@ button:enabled:active,a:active { scale:.95 }
   .card { height:54vh }
   .dino { height:38vh;width:19vw }
   .nest { height:12vh }
-  .nest span { width:9% }
+  .nest span { width:min(9%,10vh) }
+  .garden img { width:13vh }
+  .card span { font-size:clamp(14px,3.8vh,19px) }
+  .win .hint,.album .hint,.camp .hint { top:0;left:22%;width:58px }
+  .win.finale .prize>img:first-child { width:24vh }
   .quest { font-size:15px }
   .prize>img:first-child,.newhero { width:29vh }
   .veil { gap:2.5vh }

@@ -1,4 +1,4 @@
-import { drawings, gradient, svg, uri } from './art';
+import { drawings, gradient, star, svg, uri } from './art';
 import { characters, crown } from './characters';
 import { terrain } from './islands';
 
@@ -19,6 +19,12 @@ export const icons: Record<string, string> = {
   mute: white('M8 25H16L28 14V50L16 39H8ZM42 23L57 41M57 23L42 41'),
   tick: white('M11 33L26 48L55 16'), again: white('M14 32A19 19 0 1 1 29 51M9 16L13 34L29 27'),
   hand: icon(hand), chest: icon(chest), crown: svg(100, 100, crown), bonus: icon(chest),
+  balloon: svg(116, 150, `${gradient('balloon', '#ff93ba', '#e12275')}
+    <path d="M58 93Q40 108 60 124T53 147" fill="none" stroke="#542661" stroke-width="4"/>
+    <path d="M47 108L58 89L70 108Z" fill="#ff4974" stroke="#542661" stroke-width="4"/>
+    <path d="M58 99C2 91 -12 7 58 4C128 7 114 91 58 99Z" fill="url(#balloon)" stroke="#542661" stroke-width="6"/>
+    <path d="M22 40Q26 20 47 16" stroke="white" fill="none" stroke-width="9"/>
+    <g transform="translate(34 29)scale(.5)">${star}</g>`),
   album: icon('<path d="M10 19L70 8L91 17V86L28 94L10 81Z" fill="#ae4ddb"/><path d="M27 29L91 17V86L27 94Z" fill="#ef669f"/><path d="M55 38L62 49L76 49L66 59L69 74L55 67L43 75L45 60L35 53L49 49Z"/>'),
   locked: icon('<path d="M28 52V33A22 22 0 1 1 72 33V52" fill="none" stroke-width="10"/><rect x="13" y="40" rx="12" width="74" height="52" fill="#fff2b0"/><circle cx="50" cy="61" r="6"/><path d="M50 61V75" stroke-width="8"/>'),
   map: icon('<path d="M6 22L36 8L63 21L94 10L92 81L62 92L36 80L9 92Z" fill="#91eb56"/><path d="M35 12V77M63 24V88" stroke="#318d72"/><path d="M19 62Q27 39 47 60T83 44" fill="none" stroke="#fff572" stroke-width="10"/><circle cx="79" cy="41" r="13" fill="#ff4c53"/>'),

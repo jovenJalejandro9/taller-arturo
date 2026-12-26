@@ -8,10 +8,16 @@ type Scene = 'MENU' | 'MAP' | 'CAMP' | 'ALBUM' | 'PLAYING' | 'PAUSED' | 'UPGRADE
 export type Checkpoint = {
   level: number; chapter: number; hero: number; powers: Record<Power, number>;
   score: number; friends: number; rescues: number; stars: number; xp: number; xpLevel: number; companions: number[];
+  // Absent on the original V2 chapter saves.
+  progress?: {
+    mark: number; player: Point; age: number; remaining: number[]; hugs: number;
+    carrying?: Goal; eggsFound: number; choices: Power[]; boost: number;
+    pops: number; extras: Drop[];
+  };
 };
-export type Event = 'friend' | 'pick' | 'chapter' | 'chest' | 'combo' | 'boss' | 'hug' | 'warn' | 'super' | 'boost' | 'cast' | 'hint';
+export type Event = 'friend' | 'pick' | 'chapter' | 'chest' | 'combo' | 'boss' | 'hug' | 'warn' | 'super' | 'boost' | 'cast' | 'hint' | 'pop';
 export type Visitor = Point & { kind: string; phase: number; speed: number; hidden: boolean; chill: number; joy: number };
-type Drop = Point & { age: number; kind: 'gem' | 'berry' | 'bonus' };
+type Drop = Point & { age: number; kind: 'gem' | 'berry' | 'bonus' | 'balloon' };
 type Friend = Point & { id: number; next: number };
 type Effect = Point & { kind: Power | 'confetti' | 'heart' | 'boost'; age: number; radius: number; to?: Point; rank: number };
 type Hazard = Point & { age: number; radius: number; speed: number; vx: number; vy: number; hit: boolean; duration: number };
@@ -19,6 +25,12 @@ type Boss = Point & { hugs: number; next: number; turn: number; hazards: Hazard[
 type Decoration = Point & { kind: string };
 
 export const stickRadius = 48;
+export const dragThreshold = 9;
+export const choiceSeconds = 10;
+export function joystick(x: number, y: number) {
+  const size = Math.max(stickRadius, Math.hypot(x, y));
+  return { x: x / size, y: y / size };
+}
 const tau = Math.PI * 2;
 const cooldown = { bolt: 1.55, eggs: 0, meteor: 3.3, wind: 3, snow: 4, love: 4.2, music: 3.6, sun: 2.7 };
 const offset = (p: Point, a: number, d: number) => ({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d });
@@ -41,11 +53,20 @@ export class Battle {
   time = 0;
   idle = 0;
   stuck = 0;
+  choiceTime = 0;
+  autoChoices = 0;
+  assistance = 0;
+  private drift = 0;
+  private guided = false;
+  private steering = false;
   score = 0;
   combo = 0;
   friends = 0;
   rescues = 0;
   stars = 0;
+  pops = 0;
+  private lastTap = -1;
+  private selected?: Point;
   eggsFound = 0;
   revealed = false;
   lastHug = -10;
@@ -100,11 +121,12 @@ export class Battle {
     if (this.boss) return this.targets[0] === this.boss ? 'hug' : this.theme.gift;
     return this.landmark.goal;
   }
-  get target() { return nearest(this.targets, this.player) ?? this.player; }
+  get target() { return this.selected ?? nearest(this.targets, this.player) ?? this.player; }
   get xpGoal() { return 19 + this.xpLevel * (7 + this.world); }
   get sticker() { return (this.level - 1) * 3 + this.rescues % 3; }
   get buried() { return (this.mission === 'dig' && this.goal === 'chest') || (this.boss && this.goal === 'bone'); }
   get ice() { return this.mission === 'slide' || (this.world === 3 && !!this.boss); }
+  get handVisible() { return this.idle >= 8 && this.idle < 12; }
   get light() { return this.carrying === 'fly' || this.carrying === 'flame'; }
   get eggs() {
     const rank = this.powers.eggs + this.eggsFound;
@@ -113,16 +135,24 @@ export class Battle {
 
   checkpoint(): Checkpoint {
     const { level, chapter, hero, score, friends, rescues, stars, xp, xpLevel } = this;
+    const origins = [...this.targetOrigins.keys()];
     return {
       level, chapter, hero, score, friends, rescues, stars, xp, xpLevel,
-      powers: { ...this.powers }, companions: this.companions.map(f => f.id)
+      powers: { ...this.powers }, companions: this.companions.map(f => f.id),
+      progress: {
+        mark: this.mark, player: position(this.player), age: this.time - this.appeared,
+        remaining: this.goal === 'hug' ? [] : this.targets.map(t => origins.indexOf(t)),
+        hugs: this.boss?.hugs ?? 0, ...(this.carrying && { carrying: this.carrying }), eggsFound: this.eggsFound,
+        choices: [...this.choices], boost: this.boost, pops: this.pops,
+        extras: this.drops.filter(d => d.kind === 'balloon' || d.kind === 'bonus').map(d => ({ ...d })),
+      },
     };
   }
 
   start(saved?: Checkpoint) {
     if (saved && saved.level === this.level) {
-      this.mark = this.route.findIndex(m => m.chapter === saved.chapter);
-      this.player = position(this.route[this.mark - 1]);
+      this.mark = saved.progress?.mark ?? this.route.findIndex(m => m.chapter === saved.chapter);
+      this.player = position(saved.progress?.player ?? this.route[this.mark - 1]);
       this.powers = { ...saved.powers };
       const old = heroes[saved.hero].power, current = heroes[this.hero].power;
       if (old !== current && this.powers[current] < 3) {
@@ -138,11 +168,41 @@ export class Battle {
       this.companions = saved.companions.map((id, i) => ({ id, next: 1, ...offset(this.player, Math.PI, 75 * (i + 1)) }));
     }
     this.scene = 'PLAYING';
-    this.enterChapter();
+    this.enterChapter(!!saved?.progress);
+    const progress = saved?.level === this.level && saved.progress;
+    if (progress) {
+      const { hugs, remaining, choices } = progress;
+      if (this.boss) {
+        this.boss.hugs = hugs;
+        this.chapterDone = hugs * 4 + 3 - remaining.length;
+        if (remaining.length) this.bossGifts();
+        else this.setTargets([this.boss]);
+      } else {
+        this.chapterDone = this.chapterGoal - this.route.slice(this.mark)
+          .reduce((n, m) => n + (m.chapter === this.chapter ? m.group.length : 0), 0);
+        if (this.goal !== 'door') this.chapterDone += this.targets.length - remaining.length;
+      }
+      if (remaining.length) this.targets = remaining.map(i => this.targets[i]);
+      this.appeared = -progress.age;
+      this.eggsFound = progress.eggsFound;
+      this.carrying = progress.carrying;
+      this.boost = progress.boost;
+      this.pops = progress.pops;
+      this.drops = progress.extras.map(d => ({ ...d }));
+      this.animateTargets();
+      if (choices.length) {
+        this.choices = choices.filter(p => this.powers[p] < 3);
+        for (const p of powers) {
+          if (this.choices.length === 3) break;
+          if (!this.choices.includes(p) && this.powers[p] < 3) this.choices.push(p);
+        }
+        this.scene = 'UPGRADE';
+      }
+    }
     for (let i = 0; i < 7; i++) this.spawn(i * tau / 7, 245 + i % 3 * 46);
   }
 
-  private enterChapter() {
+  private enterChapter(resuming = false) {
     this.chapterDone = 0;
     this.chapterGoal = this.route.reduce((n, m) => n + (m.chapter === this.chapter ? m.group.length : 0), 0);
     this.carrying = undefined;
@@ -153,12 +213,12 @@ export class Battle {
       this.bossGifts();
       this.emit('boss');
     } else {
-      this.enterMark();
+      this.enterMark(resuming);
       this.emit('chapter');
     }
   }
 
-  private enterMark() {
+  private enterMark(resuming = false) {
     const group = this.landmark.group.map(position);
     // The castle has two valid exits. The higher one showers gems, the lower one calls friends.
     if (this.landmark.goal === 'door') {
@@ -167,20 +227,33 @@ export class Battle {
     }
     this.setTargets(group);
     // A surprise carried down the trail is optional, never a gate.
-    if (this.mark % 7 === 3) {
+    if (!resuming && this.mark % 7 === 3) {
       const prize = position(this.player);
       approach(prize, this.target, 270);
       this.drops.push({ ...prize, kind: 'bonus', age: 0 });
+    }
+    // On the second outing of each island, run through musical balloons or pop them by hand.
+    if (!resuming && this.level % 3 === 2 && this.mark % 4 === 1) {
+      const a = Math.atan2(this.target.y - this.player.y, this.target.x - this.player.x);
+      for (let i = 0; i < 3; i++) {
+        const pos = offset(this.player, a, 213 + i * 137);
+        this.drops.push({ ...offset(pos, a + Math.PI / 2, (i - 1) * 112), kind: 'balloon', age: 0 });
+      }
     }
   }
 
   private bossGifts() {
     const boss = this.boss!;
-    this.setTargets(Array.from({ length: 3 }, (_, i) => offset(boss, Math.PI + i * tau / 3 + boss.hugs * .84,
-      [295, 350, 380, 345, 405][this.world] + boss.hugs * 25)));
+    this.setTargets(Array.from({ length: 3 }, (_, i) => {
+      const a = Math.PI + i * tau / 3 + boss.hugs * .84;
+      const r = [295, 350, 380, 345, 405][this.world] + boss.hugs * 25;
+      if (boss.hugs === 1) return offset(boss, this.world * 1.23 + (i - 1) * 1.37, r);
+      return offset(boss, a, boss.hugs === 2 && i === 1 ? 236 : r);
+    }));
   }
 
   private setTargets(points: Point[]) {
+    this.selected = undefined;
     this.targets = points;
     this.appeared = this.time;
     this.targetOrigins.clear();
@@ -201,7 +274,8 @@ export class Battle {
       } else if (goal === 'star' || goal === 'crown' || goal === 'gem') {
         const center = this.boss ?? this.landmark;
         const dx = base.x - center.x, dy = base.y - center.y;
-        const angle = age * (goal === 'gem' ? .21 : goal === 'star' ? .42 : .235);
+        const angle = age * (goal === 'gem' ? .21 : goal === 'star' ? .42 : .235)
+          * ((this.world + this.mark) % 2 ? 1 : -1);
         target.x = center.x + dx * Math.cos(angle) - dy * Math.sin(angle);
         target.y = center.y + dx * Math.sin(angle) + dy * Math.cos(angle);
       }
@@ -237,6 +311,7 @@ export class Battle {
 
   private collect(target: Point) {
     const goal = this.goal;
+    this.selected = undefined;
     const index = this.targets.indexOf(target);
     this.targets.splice(index, 1);
     this.chapterDone++;
@@ -302,6 +377,9 @@ export class Battle {
       case 'flag': leave('flag'); break;
       case 'gate': this.boost = 2.4; leave('gate'); break;
       case 'fruit': this.shield = 2; break;
+      case 'gem':
+        if (!this.targets.length) { this.fx('boost', target, 155, 2); this.stars++; }
+        break;
       case 'star': this.stars++; break;
     }
     if (this.targets.length) return;
@@ -322,6 +400,51 @@ export class Battle {
     this.boost = 3.5;
     this.emit('boost');
   }
+
+  private pop(drop: Drop) {
+    this.drops.splice(this.drops.indexOf(drop), 1);
+    this.pops++;
+    this.stars++;
+    this.score += 40;
+    this.fx('music', drop, 118, 1 + this.pops % 3);
+    this.fx('confetti', drop, 86);
+    this.emit('pop');
+    if (this.pops % 3 === 0) {
+      this.addFriend(this.sticker);
+      this.party(drop);
+      this.shield = 4;
+    }
+  }
+
+  // Taps never complete a mission remotely. Dragging releases the chosen target.
+  tap(p: Point) {
+    this.idle = 0;
+    this.selected = this.targets.find(q => Math.hypot(q.x - p.x, q.y - 17 - p.y) < 110);
+    if (this.time - this.lastTap >= .25) {
+      this.lastTap = this.time;
+      const balloon = this.drops.find(d => d.kind === 'balloon' && distance(p, d) < 95);
+      if (balloon) this.pop(balloon);
+      else {
+        this.fx('love', p, 118);
+        for (const v of this.visitors) if (distance(p, v) < 127) this.befriend(v);
+        const hazards = this.boss?.hazards;
+        if (hazards) {
+          const index = hazards.findIndex(h => this.world === 1
+            ? Math.abs(distance(h, p) - h.radius) < 90 : distance(h, p) < h.radius + 56);
+          if (index >= 0) {
+            hazards.splice(index, 1);
+            this.fx('confetti', p, 128);
+            this.shield = 3;
+            this.stars++;
+            this.emit('super');
+          }
+        }
+      }
+    }
+    return this.target;
+  }
+
+  releaseTarget() { this.selected = undefined; }
 
   private spawn(angle: number, r: number) {
     const pos = offset(this.player, angle, r);
@@ -388,6 +511,11 @@ export class Battle {
       const drop = this.drops[i];
       drop.age += dt;
       const d = distance(this.player, drop);
+      if (drop.kind === 'balloon') {
+        if (d < 122) this.pop(drop);
+        else if (drop.age > 8) this.drops.splice(i, 1);
+        continue;
+      }
       if (drop.kind !== 'bonus' && drop.age > .18) approach(drop, this.player, dt * 633);
       if (d < 85) {
         this.drops.splice(i, 1);
@@ -457,7 +585,10 @@ export class Battle {
           add(b, 96, 164, 0, 0, 2.4);
           break;
         case 2:
-          for (let i = -1; i <= 1; i++) add({ x: b.x - 470, y: b.y + i * 215 + Math.sin(turn) * 70 }, 76, 0, 353, 0, 2.75);
+          for (let i = -1; i <= 1; i++) {
+            const dir = b.turn % 2 ? 1 : -1;
+            add({ x: b.x - 470 * dir, y: b.y + i * 215 + Math.sin(turn) * 70 }, 76, 0, 353 * dir, 0, 2.75);
+          }
           break;
         case 3:
           add(this.player, 115);
@@ -466,7 +597,7 @@ export class Battle {
         case 4:
           for (let i = 0; i < 8; i++) {
             const angle = turn + i * tau / 8;
-            add(offset(b, angle, 111), 48, 12, Math.cos(angle) * 141, Math.sin(angle) * 141, 2.4);
+            add(offset(b, angle, 173), 48, 12, Math.cos(angle) * 141, Math.sin(angle) * 141, 2.4);
           }
       }
       b.next = this.time + 4.4 - b.hugs * .38;
@@ -495,6 +626,7 @@ export class Battle {
     const available = powers.filter(p => this.powers[p] < 3);
     const learned = available.filter(p => this.powers[p]);
     this.choices = [];
+    this.choiceTime = 0;
     if (learned.length) this.choices.push(this.rng.pick(learned));
     while (this.choices.length < 3) {
       const p = this.rng.pick(available);
@@ -503,12 +635,14 @@ export class Battle {
     this.scene = 'UPGRADE';
   }
 
-  choose(power: Power) {
+  choose(power: Power, automatic = false) {
     if (this.scene !== 'UPGRADE' || !this.choices.includes(power)) return;
     this.powers[power]++;
     this.next[power] = 0;
     this.scene = 'PLAYING';
-    this.idle = 0;
+    if (automatic) this.autoChoices++;
+    else this.idle = 0;
+    this.choiceTime = 0;
     this.choices = [];
     this.fx('boost', this.player, 125);
   }
@@ -519,6 +653,12 @@ export class Battle {
   }
 
   step(dt: number, dx: number, dy: number) {
+    if (this.scene === 'UPGRADE') {
+      // Cards pause the adventure clock. A child can leave the choice to the guide.
+      this.choiceTime += dt;
+      if (this.choiceTime >= choiceSeconds) this.choose(this.choices[0], true);
+      return;
+    }
     if (this.scene !== 'PLAYING') return;
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt);
@@ -528,20 +668,34 @@ export class Battle {
     this.animateTargets();
     const p = this.player, target = this.target;
     const d = distance(target, p);
-    if (dx || dy) this.idle = 0;
+    if (dx || dy) { this.idle = 0; this.steering = true; }
     else {
       this.idle += dt;
       if (this.idle >= 8 && this.idle - dt < 8) this.emit('hint');
     }
     this.stuck += dt;
     if (d < this.bestDistance - 15) { this.bestDistance = d; this.stuck = 0; }
-    // A widening magnet, then gentle steering if the player gets turned around.
-    const assist = clamp((this.stuck - 3) / 5, 0, 1);
-    const pull = this.idle > 0 ? (this.idle > 12 ? .64 : 0) : assist;
-    if (pull) {
-      dx = dx * (1 - pull) + (target.x - p.x) / (d || 1) * pull;
-      dy = dy * (1 - pull) + (target.y - p.y) / (d || 1) * pull;
+    // Measure the child's input *before* steering. Progress made by the guide
+    // must not cancel the rescue, even across a pickup or a card.
+    const tx = (target.x - p.x) / (d || 1), ty = (target.y - p.y) / (d || 1);
+    const length = Math.max(1, Math.hypot(dx, dy));
+    dx /= length; dy /= length;
+    const forward = tx * dx + ty * dy;
+    if ((this.steering && this.idle < .8) || this.guided) {
+      // Short taps, a half-throw and repeated slow circles still need help.
+      // A sustained deliberate direction hands control back to the child.
+      const driftRate = this.guided ? (forward > .94 ? -1 : 2) : clamp(1 - forward * 1.18, -.18, 2);
+      this.drift = clamp(this.drift + dt * driftRate, 0, 4);
     }
+    if (!this.guided && (this.idle >= 10 || (this.stuck >= 4 && !this.idle) || this.drift >= 3)) {
+      this.guided = true;
+      this.drift = 4;
+    } else if (this.drift < 1) this.guided = false;
+    const assist = this.assistance = this.guided ? 1 : clamp((this.drift - 1.5) / 1.5, 0, 1);
+    // Preserve a small amount of steering even under full assistance.
+    const pull = assist * .96;
+    dx = dx * (1 - pull) + tx * pull;
+    dy = dy * (1 - pull) + ty * pull;
     const speed = (this.hero === 2 ? 264 : 242) * (this.boost ? 1.38 : 1);
     const k = speed / Math.max(1, Math.hypot(dx, dy));
     const grip = this.ice ? .085 : .31;
@@ -573,9 +727,11 @@ export class Battle {
       mark: this.mark, target: position(this.target), targets: this.targets.map(position), rescues: this.rescues,
       xp: this.xp, xpLevel: this.xpLevel, choices: this.choices, powers: this.powers, combo: this.combo,
       friends: this.friends, enemiesCount: this.visitors.length, companions: this.companions.length,
-      hand: this.idle >= 8, stuck: this.stuck, shield: this.shield, boost: this.boost,
+      hand: this.handVisible, stuck: this.stuck, assistance: this.assistance, autoChoices: this.autoChoices,
+      choiceTime: this.choiceTime, shield: this.shield, boost: this.boost,
       bossActive: !!this.boss && this.scene !== 'LEVEL_CLEAR', boss: this.boss ? this.theme.boss : null,
       warnings: this.boss?.turn ?? 0, hugs: this.boss?.hugs ?? 0,
+      pops: this.pops, balloons: this.drops.filter(d => d.kind === 'balloon').map(position),
     };
   }
 }

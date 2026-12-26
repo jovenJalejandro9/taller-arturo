@@ -1,4 +1,4 @@
-import { heroes, powers, stages, stickerNames } from './adventure';
+import { heroes, powers, stages, stickerNames, trail } from './adventure';
 import type { Checkpoint } from './battle';
 
 export const key = 'arturo_dino_heroe_v2';
@@ -13,14 +13,36 @@ export const newSave = (): Save => ({
 
 function valid(point: Checkpoint, n: number) {
   const within = (a: number, min: number, max: number) => Number.isInteger(a) && a >= min && a <= max;
-  return point?.level === n && within(point.chapter, 1, 5) && within(point.hero, 0, heroes.length - 1)
+  if (point?.level !== n || !within(point.chapter, point.progress ? 0 : 1, 5)) return false;
+  const p = point.progress;
+  if (p !== undefined) {
+    const route = trail(n);
+    if (!p || !within(p.mark, 0, route.length - 1)) return false;
+    const mark = route[p.mark], boss = mark.goal === 'hug', door = mark.goal === 'door';
+    const size = boss ? 3 : door ? 2 : mark.group.length;
+    if (mark.chapter !== point.chapter || !within(p.hugs, 0, boss ? 2 : 0)
+      || !Number.isFinite(p.player?.x) || Math.abs(p.player.x - mark.x) > 2100
+      || !Number.isFinite(p.player?.y) || Math.abs(p.player.y) > 1650
+      || !Number.isFinite(p.age) || p.age < 0 || p.age > 1e6
+      || !Number.isFinite(p.boost) || p.boost < 0 || p.boost > 4
+      || !within(p.eggsFound, 0, 2)
+      || !within(p.pops, 0, 500) || !Array.isArray(p.extras) || p.extras.length > 32
+      || !p.extras.every(d => d && (d.kind === 'balloon' || d.kind === 'bonus') &&
+        Number.isFinite(d.age) && d.age >= 0 && d.age <= 9 && Number.isFinite(d.x) && Number.isFinite(d.y))
+      || (p.carrying !== undefined && !['dew', 'fly', 'key', 'flame', 'egg', 'bone'].includes(p.carrying))
+      || !Array.isArray(p.remaining) || !within(p.remaining.length, boss ? 0 : door ? 2 : 1, size)
+      || !p.remaining.every(i => within(i, 0, size - 1)) || new Set(p.remaining).size !== p.remaining.length
+      || !Array.isArray(p.choices) || ![0, 3].includes(p.choices.length)
+      || !p.choices.every(c => powers.includes(c)) || new Set(p.choices).size !== p.choices.length) return false;
+  }
+  return within(point.hero, 0, heroes.length - 1)
     && within(point.xpLevel, 1, 10) && within(point.xp, 0, 250) && within(point.rescues, 0, 12)
     && [point.friends, point.score, point.stars].every(x => within(x, 0, 1e8))
     && Array.isArray(point.companions) && point.companions.length <= 3
     && point.companions.every(id => within(id, 0, stickerNames.length - 1))
     && powers.every(p => within(point.powers?.[p], 0, 3))
     && point.powers[heroes[point.hero].power] > 0
-    && powers.reduce((sum, p) => sum + point.powers[p], 0) === point.xpLevel + 1;
+    && powers.reduce((sum, p) => sum + point.powers[p], 0) === point.xpLevel + (p?.choices.length ? 0 : 1);
 }
 
 export function readSave(): Save {

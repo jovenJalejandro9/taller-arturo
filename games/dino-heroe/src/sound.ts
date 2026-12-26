@@ -16,6 +16,7 @@ export class Sound {
   private voices = new Map<Voice, Howl>();
   private queue: Voice[] = [];
   private active?: Voice;
+  private playback?: number;
   private beat = 0;
   private nextBeat = 0;
   private lastSfx = 0;
@@ -31,14 +32,18 @@ export class Sound {
     this.mute(muted);
     for (const entry of manifest.assets) if (entry.kind === 'audio') {
       const id = entry.id as Voice;
-      const done = () => {
-        if (this.active !== id) return;
+      const done = (playback: number) => {
+        // A late 'end' after a screen change must not release a new copy of the same line.
+        if (this.active !== id || this.playback !== playback) return;
         this.active = undefined;
+        this.playback = undefined;
         this.pump();
       };
       this.voices.set(id, new Howl({
         src: [entry.path], volume: .94, preload: true,
-        onload: () => { this.loaded++; }, onloaderror: () => { this.failed++; done(); }, onend: done, onplayerror: done,
+        onload: () => { this.loaded++; this.pump(); },
+        onloaderror: () => { this.failed++; this.voices.delete(id); this.pump(); },
+        onend: done, onplayerror: done,
       }));
     }
   }
@@ -51,8 +56,9 @@ export class Sound {
   }
   clear() {
     this.queue = [];
-    if (this.active) this.voices.get(this.active)?.stop();
+    if (this.active) this.voices.get(this.active)?.stop(this.playback);
     this.active = undefined;
+    this.playback = undefined;
   }
   say(...ids: Voice[]) {
     if (this.sfx.isMuted()) return;
@@ -60,9 +66,15 @@ export class Sound {
     this.pump();
   }
   private pump() {
-    if (this.active || !this.queue.length) return;
-    this.active = this.queue.shift()!;
-    this.voices.get(this.active)!.play();
+    if (this.active) return;
+    while (this.queue.length) {
+      const clip = this.voices.get(this.queue[0]);
+      if (!clip) { this.queue.shift(); continue; }
+      if (clip.state() !== 'loaded') return;
+      this.active = this.queue.shift()!;
+      this.playback = clip.play();
+      return;
+    }
   }
 
   // Generative eighth notes: a repeating bass walk, independent bell and soft offbeat.
@@ -96,10 +108,12 @@ export class Sound {
       this.lastPraise = now;
       this.say(g.combo % 2 ? 'vo_super_combo' : 'vo_increible_arturo');
     }
-    if (now - this.lastSfx < 85 || !this.started) return;
+    if (!this.started || (now - this.lastSfx < 85 && (event === 'friend' || event === 'cast'))) return;
+    if (['hint', 'chapter', 'combo'].includes(event)) return;
     this.lastSfx = now;
     switch (event) {
-      case 'pick': this.sfx.playPop(5 + g.chapterDone % 6); break;
+      case 'pick': this.sfx.playPop(4 + g.chapterDone % 6); break;
+      case 'pop': this.sfx.playPop(4 + ((g.pops - 1) % 3) * 3); break;
       case 'boost': case 'hug': case 'super': this.sfx.playBoing(); break;
       case 'warn': this.sfx.playTone(196, .36, 'sine', .17); break;
       case 'friend': this.sfx.playTone(330 * 2 ** (Math.min(10, g.combo) / 9), .12, 'sine', .075); break;

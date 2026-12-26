@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { distance } from './adventure';
+import { clamp, distance, type Point } from './adventure';
 import type { Battle } from './battle';
 import { icons, source } from './icons';
 
@@ -69,12 +69,19 @@ export class Renderer {
     this.image.setSizeToFrame();
   }
 
-  tappedTarget(game: Battle, x: number, y: number) {
+  worldPoint(x: number, y: number) {
     const { w, h } = this.view;
     const z = this.scale;
     const worldX = this.camera.x + (x / innerWidth - .5) * w / z;
     const worldY = this.camera.y + (y / innerHeight - .5) * h / z;
-    return game.targets.find(p => Math.hypot(p.x - worldX, p.y - 17 - worldY) < 110) ?? game.target;
+    return { x: worldX, y: worldY };
+  }
+
+  screenPoint(p: Point) {
+    return {
+      x: (.5 + (p.x - this.camera.x) * this.scale / this.view.w) * innerWidth,
+      y: (.5 + (p.y - this.camera.y) * this.scale / this.view.h) * innerHeight,
+    };
   }
 
   private paint(key: string, x: number, y: number, width: number, rotation = 0, flip = false, stretch = 1) {
@@ -127,12 +134,16 @@ export class Renderer {
   private ground(g: Battle) {
     const c = this.c, { x, y } = this.camera, w = this.halfW, h = this.halfH, { theme, time } = g;
     const grad = c.createLinearGradient(x, y - h, x + .26 * w, y + h);
-    grad.addColorStop(0, theme.land[1]); grad.addColorStop(.46, theme.land[0]); grad.addColorStop(1, theme.land[1]);
+    const evening = g.level % 3 === 2, festival = g.level % 3 === 0;
+    grad.addColorStop(0, evening ? theme.shade : theme.land[1]);
+    grad.addColorStop(.46, evening ? theme.land[1] : theme.land[0]);
+    grad.addColorStop(1, evening ? theme.water : theme.land[1]);
     c.fillStyle = grad; c.fillRect(x - w - 10, y - h - 10, 2 * w + 20, 2 * h + 20);
     const startX = Math.floor((x - w - 160) / 233), endX = Math.ceil((x + w + 160) / 233);
     const startY = Math.floor((y - h - 140) / 198), endY = Math.ceil((y + h + 180) / 198);
     for (let i = startX; i < endX; i++) for (let j = startY; j < endY; j++) {
-      const seed = i * 932 + j * 47, px = i * 233 + rand(seed) * 155, py = j * 198 + rand(seed + 1) * 121;
+      const seed = i * 932 + j * 47 + g.level * 131, px = i * 233 + rand(seed) * 155, py = j * 198 + rand(seed + 1) * 121;
+      if (g.boss && (Math.hypot(g.boss.x - px, g.boss.y - py) < 633 || rand(seed + 5) < .57)) continue;
       if (g.world === 4) {
         const a = i * 233, b = j * 198;
         c.fillStyle = rand(seed) > .5 ? '#fffffe22' : '#572d9a13';
@@ -142,7 +153,7 @@ export class Renderer {
         ellipse(c, px, py, 90 + 65 * rand(seed), 40, theme.shade + '11');
         ellipse(c, px + 77, py + 20, 88, 31, '#ffffff1d');
       }
-      if (rand(seed + 22) > .91) this.pond(px + 35, py - 75, time + seed, g);
+      if (!g.boss && rand(seed + 22) > .94) this.pond(px + 35, py - 75, time + seed, g);
       for (let k = 0; k < 4; k++) {
         const a = px + rand(seed + 4 + k) * 165 - 59, b = py + rand(seed - 4 - k) * 142 - 44;
         if (g.world === 2 || g.world === 3) {
@@ -173,18 +184,46 @@ export class Renderer {
       c.bezierCurveTo(mid, a.y, mid, b.y, b.x, b.y);
     }
     c.lineWidth = 183; c.strokeStyle = theme.shade + '27'; c.stroke();
-    c.lineWidth = 170; c.strokeStyle = theme.path + 'ce'; c.stroke();
+    c.lineWidth = 170; c.strokeStyle = evening ? '#45376b80' : theme.path + 'ce'; c.stroke();
+    if (evening || festival) {
+      c.lineWidth = 144; c.strokeStyle = evening ? '#bceeff38' : '#ffae6c66'; c.stroke();
+    }
     c.setLineDash([14, 57, 9, 92]); c.lineWidth = 11; c.strokeStyle = '#fff6'; c.stroke(); c.setLineDash([]);
     for (let i = startX; i < endX; i++) for (let j = startY; j < endY; j++) {
-      const seed = i * 932 + j * 47, px = i * 233 + rand(seed) * 155, py = j * 198 + rand(seed + 1) * 121;
-      if (rand(seed + 6) < .36) continue;
+      const seed = i * 932 + j * 47 + g.level * 131, px = i * 233 + rand(seed) * 155, py = j * 198 + rand(seed + 1) * 121;
+      if (rand(seed + 6) < .44 || (g.boss && Math.hypot(g.boss.x - px, g.boss.y - py) < 646)) continue;
       const big = rand(seed + 8) > .66;
       const size = (big ? 201 : 146) * (.7 + rand(seed + 2) * .6);
       // Fade scenery under the characters instead of making whole plants pop in and out.
       c.globalAlpha = Math.max(.16, Math.min(.88, (Math.hypot(px - g.player.x, py - size * .35 - g.player.y) - 55) / 127));
       this.shadow(px, py, size * .86);
       this.paint('prop' + g.world + Number(big), px, py - size * .45, size, Math.sin(seed + time) * .025);
+      if (evening && big) {
+        ellipse(c, px, py - 53, 38 + 4 * Math.sin(seed + time), 38, '#ffef7866');
+        this.paint('fly', px, py - 53, 41, Math.sin(seed + time) * .3);
+      }
       c.globalAlpha = 1;
+    }
+    if (festival && !g.boss) {
+      // The trail to the party is lined with strings of triangular pennants.
+      for (let i = start; i < end; i++) {
+        const m = g.route[i], y0 = m.y + (i % 2 ? 252 : -252);
+        if (Math.abs(m.x - x) > w + 230 || Math.abs(y0 - y) > h + 100) continue;
+        c.globalAlpha = .68;
+        for (const dir of [-1, 1]) {
+          line(c, m.x + dir * 180, y0 - 70, m.x + dir * 180, y0 + 65, '#593861', 8);
+          ellipse(c, m.x + dir * 180, y0 - 75, 12, 12, '#ffe54a');
+        }
+        for (let j = 0; j < 8; j++) {
+          const x0 = m.x - 180 + j * 45, a = y0 - 70 + 39 * Math.sin(j * Math.PI / 8);
+          const b = y0 - 70 + 39 * Math.sin((j + 1) * Math.PI / 8);
+          line(c, x0, a, x0 + 45, b, '#593861', 5);
+          c.fillStyle = colors[(j + i) % colors.length];
+          c.beginPath(); c.moveTo(x0, a); c.lineTo(x0 + 45, b);
+          c.lineTo(x0 + 22 + Math.sin(j + time * 4) * 9, a + 45); c.fill();
+        }
+        c.globalAlpha = 1;
+      }
     }
     for (const d of g.decorations) if (Math.abs(x - d.x) < w + 160) {
       if (d.kind === 'sprig') this.paint('bloom', d.x, d.y, 54, Math.sin(d.x + time) * .18);
@@ -201,9 +240,59 @@ export class Renderer {
     }
     if (g.boss) {
       const b = g.boss;
-      ellipse(c, b.x, b.y, 495, 495, '#fffae52b');
-      c.setLineDash([11, 23]); ellipse(c, b.x, b.y, 477, 477, '#fff8', 8); c.setLineDash([]);
+      ellipse(c, b.x, b.y, 547, 547, theme.shade + 'ac');
+      ellipse(c, b.x, b.y, 530, 530, theme.land[0]);
+      ellipse(c, b.x, b.y, 520, 520, '#fffcea', 9);
+      const floor = c.createRadialGradient(b.x, b.y, 70, b.x, b.y, 511);
+      floor.addColorStop(0, '#fffde4'); floor.addColorStop(1, theme.land[1]);
+      c.beginPath(); c.arc(b.x, b.y, 509, 0, tau); c.fillStyle = floor; c.fill();
+      this.emblem(g);
+      c.setLineDash([11, 23]); ellipse(c, b.x, b.y, 477, 477, '#fff9', 8); c.setLineDash([]);
+      for (let j = 0; j < 24; j++) {
+        const a = j * tau / 24 + time * .04;
+        this.paint(j % 3 ? 'star' : 'heart', b.x + Math.cos(a) * 529, b.y + Math.sin(a) * 529, 42, a + Math.PI / 2);
+      }
     }
+  }
+
+  private emblem(g: Battle) {
+    const c = this.c, b = g.boss!;
+    c.save();
+    c.translate(b.x, b.y);
+    c.globalAlpha = .21;
+    const spokes = [10, 4, 12, 6, 8][g.world];
+    for (let i = 0; i < spokes; i++) {
+      c.rotate(tau / spokes);
+      switch (g.world) {
+        case 0: // Sunflower
+          ellipse(c, 0, -277, 79, 181, i % 2 ? '#ff8b18' : '#fff');
+          ellipse(c, 0, -277, 58, 158, '#fffdee', 10);
+          break;
+        case 1: // Ripples and fireflies
+          ellipse(c, 0, 0, 150 + i * 95, 150 + i * 95, '#eaffff', 13);
+          for (let j = 0; j < 9; j++) {
+            const a = j * tau / 36 + g.time * .18;
+            const r = 394 + Math.sin(g.time * 2 + j * 7) * 45;
+            ellipse(c, Math.sin(a) * r, Math.cos(a) * r, 13, 13, '#fffa69');
+          }
+          break;
+        case 2: // Inlaid diamonds
+          c.fillStyle = i % 2 ? '#bd5738' : '#fff';
+          c.beginPath(); c.moveTo(0, -456); c.lineTo(72, -296);
+          c.lineTo(0, -163); c.lineTo(-72, -296); c.fill();
+          break;
+        case 3: // Snowflake
+          line(c, 0, 0, 0, -450, '#fff', 36);
+          for (const dir of [-1, 1]) for (const y of [-183, -300]) line(c, 0, y, 103 * dir, y - 100, '#fff', 30);
+          break;
+        case 4: // Royal fan
+          c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 473, 0, Math.PI / 8);
+          c.fillStyle = '#7138c0'; c.fill();
+          this.paint('crown', 0, -415, 81);
+          break;
+      }
+    }
+    c.restore();
   }
 
   private atmosphere(g: Battle) {
@@ -228,6 +317,11 @@ export class Renderer {
     for (const h of b.hazards) {
       const warn = h.age < 0;
       const color = warn ? '#ff8b23' : '#ed4e92';
+      if (warn && g.world === 1) {
+        c.setLineDash([14, 14]);
+        ellipse(c, h.x, h.y, 161, 161, color, 9);
+        c.setLineDash([]);
+      }
       if (warn && (h.vx || h.vy)) {
         c.setLineDash([9, 19]);
         line(c, h.x, h.y, h.x + h.vx * h.duration, h.y + h.vy * h.duration, color, 7);
@@ -241,17 +335,18 @@ export class Renderer {
     }
     this.shadow(b.x, b.y + 73, 226);
     const bounce = Math.max(0, 1 - (g.time - g.lastHug)) * Math.sin((g.time - g.lastHug) * 9);
-    this.paint('baby' + (g.world * 9 + 8), b.x, b.y - 14 + Math.sin(t * 3) * 6 - bounce * 60, 230,
+    this.paint('baby' + (g.world * 9 + 8), b.x, b.y - 14 + Math.sin(t * 3) * 6 - bounce * 60, 255,
       Math.sin(t * 3) * .06 + bounce * .29, b.x > g.player.x, 1 + Math.sin(t * 4) * .05 + bounce * .13);
-    for (let j = 0; j < 3; j++) {
-      c.globalAlpha = b.hugs > j ? 1 : .42;
-      this.paint('heart', b.x + 39 * (j - 1), b.y - 130, 37);
-    }
-    c.globalAlpha = 1;
   }
 
   private targets(g: Battle) {
     const c = this.c, p = g.player, t = g.time, to = g.target;
+    const goal = g.goal;
+    if ((goal === 'gem' || goal === 'star') && g.targets.length > 1) {
+      c.beginPath();
+      for (const q of g.targets) c.lineTo(q.x, q.y - 15);
+      c.closePath(); c.strokeStyle = '#fffed4b3'; c.lineWidth = 7; c.stroke();
+    }
     const d = distance(to, p), angle = Math.atan2(to.y - p.y, to.x - p.x);
     for (let i = 0; i < 16; i++) {
       const a = (i + frac(t * 1.2)) * 43 + 92;
@@ -262,6 +357,10 @@ export class Renderer {
     }
     for (const q of g.targets) {
       const { x, y } = q;
+      if (goal === 'hug') {
+        this.paint('heart', x, y + 80, 90 + 12 * Math.sin(t * 8));
+        continue;
+      }
       if (g.buried && !g.revealed) {
         this.paint('pit', x, y, 125);
         ellipse(c, x, y, 84 + Math.sin(t * 5) * 22, 39, '#fff7b5', 6);
@@ -284,7 +383,10 @@ export class Renderer {
           this.pond(x, y, t, g);
           this.paint('portal', x, y + pulse - 19, 135);
           this.paint(g.targets[0] === q ? 'gem' : 'baby' + g.sticker, x, y + pulse - 11, 64);
-        } else this.paint(g.goal, x, y + pulse - 19, g.goal === 'gate' ? 146 : 94, pulse * .014);
+        } else {
+          const key = goal === 'gem' ? 'gem' + (g.targets.indexOf(q) + g.chapterDone) % 3 : goal;
+          this.paint(key, x, y + pulse - 19, goal === 'gate' ? 146 : g.boss ? 116 : 94, pulse * .014);
+        }
       }
       if (q === to) {
         c.save(); c.translate(x, y - 107 + Math.sin(t * 6) * 8);
@@ -302,7 +404,7 @@ export class Renderer {
     const safeTop = this.view.top / this.scale;
     const cx = this.camera.x, cy = this.camera.y + safeTop / 2;
     const w = this.halfW, h = this.halfH - safeTop / 2;
-    if (Math.abs(to.x - cx) < w - 44 && Math.abs(to.y - cy) < h - 40) return;
+    if (Math.abs(to.x - cx) < w - 28 && Math.abs(to.y - cy) < h - 24) return;
     const edgeX = w - 65 + Math.sign(dx) * (cx - p.x);
     const edgeY = h - 65 + Math.sign(dy) * (cy - p.y);
     const k = Math.min(edgeX / Math.abs(dx), edgeY / Math.abs(dy));
@@ -320,6 +422,10 @@ export class Renderer {
   private visitors(g: Battle) {
     const c = this.c, t = g.time, p = g.player;
     for (const d of g.drops) {
+      if (d.kind === 'balloon') {
+        this.paint('balloon', d.x, d.y + Math.sin(d.age * 4) * 10, 106, Math.sin(t * 3 + d.x) * .13);
+        continue;
+      }
       this.paint(d.kind === 'bonus' ? 'chest' : d.kind, d.x, d.y + Math.sin(d.age * 6) * 5, d.kind === 'bonus' ? 72 : 38, d.age * .2);
     }
     for (const v of g.visitors) {
@@ -370,9 +476,9 @@ export class Renderer {
     const a = Math.sin(t * (g.moving ? 13 : 4));
     this.shadow(p.x, p.y + 46, 115);
     const y = p.y - (g.moving ? Math.abs(a) * 11 : a * 3);
-    this.paint('hero' + g.hero, p.x - 8 * g.facing, y, 139 + 3 * a, g.facing * (g.moving ? .1 : .035) * a, g.facing < 0, 1 - a * .047);
+    this.paint('hero' + g.hero, p.x - 8 * g.facing, y, (g.boss ? 165 : 139) + 3 * a, g.facing * (g.moving ? .1 : .035) * a, g.facing < 0, 1 - a * .047);
     if (g.carrying) this.paint(g.carrying, p.x, y - 83, 51, a * .15);
-    if (g.powers.eggs) {
+    if (g.powers.eggs || g.eggsFound) {
       ellipse(c, p.x, p.y, 95, 95, '#fffadaad', 3);
       for (const q of g.eggs) this.paint('egg', q.x, q.y, 36 + g.powers.eggs * 6, a * .25);
     }
@@ -417,21 +523,22 @@ export class Renderer {
   draw(g: Battle) {
     const c = this.c, { w, h, top, zoom } = this.view;
     // Frame both sides of the hug, including the warning ring on a narrow phone.
-    const near = g.boss ? Math.max(0, Math.min(1, (1090 - distance(g.boss, g.player)) / 550)) : 0;
-    const z = this.scale = zoom * (1 - near * (w < h ? .31 : .25));
+    const near = g.boss ? clamp((1160 - distance(g.boss, g.player)) / 620, 0, 1) : 0;
+    const z = this.scale = mix(zoom, Math.min(w, h - top) / 1180, near);
     this.halfW = w / (2 * z); this.halfH = h / (2 * z);
-    this.camera.x = mix(g.player.x, g.boss?.x ?? g.player.x, near * .5);
-    this.camera.y = mix(g.player.y, g.boss?.y ?? g.player.y, near * .5) - Math.min(top * .5, h * .16) / z;
+    const aim = (p: number, center: number, half: number) => p + clamp((center - p) * near, 124 - half, half - 124);
+    this.camera.x = aim(g.player.x, g.boss?.x ?? g.player.x, this.halfW);
+    this.camera.y = aim(g.player.y, g.boss?.y ?? g.player.y, (h - top) / (2 * z)) - top * .5 / z;
     const shake = Math.sin(g.time * 86) * g.shake * 14;
     c.setTransform(z, 0, 0, z, w * .5 - this.camera.x * z + shake, h * .5 - this.camera.y * z);
     c.lineCap = c.lineJoin = 'round';
     this.ground(g);
+    this.atmosphere(g);
     this.visitors(g);
+    this.effects(g);
     if (g.boss) this.drawBoss(g);
     this.targets(g);
     this.actors(g);
-    this.effects(g);
-    this.atmosphere(g);
     this.arrow(g);
   }
 }

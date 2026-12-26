@@ -7,7 +7,7 @@ import {
   readGameBootParams, registerGameDebug,
 } from '@arturo/game-core';
 import { heroes, type Point, type Power } from './adventure';
-import { Battle, stickRadius, type Event } from './battle';
+import { Battle, dragThreshold, joystick, type Event } from './battle';
 import { makeTextures, Renderer, viewport } from './renderer';
 import { UI } from './ui';
 import { Sound } from './sound';
@@ -29,6 +29,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
   ui.world = Math.floor(((firstIncomplete ?? 15) - 1) / 3);
 
   function release() {
+    game.releaseTarget();
     stick = walk = debugMove = undefined;
     ui.release();
   }
@@ -37,22 +38,18 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     ui.render(game);
   }
 
+  function remember() {
+    if (game.scene !== 'PLAYING' && game.scene !== 'UPGRADE') return;
+    const i = game.level - 1;
+    save.rescued[i] = Math.max(save.rescued[i], game.rescues);
+    save.checkpoints[game.level] = game.checkpoint();
+    store(save);
+  }
   function event(kind: Event) {
-    if (kind === 'pick' && game.goal === 'bubble') {
-      const i = game.level - 1;
-      if (save.rescued[i] < game.rescues + 1) {
-        save.rescued[i] = game.rescues + 1;
-        store(save);
-      }
-    }
     if (kind === 'chest') {
       const id = (game.level - 1) * 3 + (game.chapter === 4 ? 1 : 0);
       grant(save, id);
       ui.stickerReward(id);
-    }
-    if ((kind === 'chapter' || kind === 'boss') && game.chapter > 0) {
-      save.checkpoints[game.level] = game.checkpoint();
-      store(save);
     }
     sound.event(kind, game);
   }
@@ -69,8 +66,9 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     ui.rewardHero = -1;
     ui.invalidate();
     sound.say(worldVoices[ui.world]);
-    if (n === 1 && !saved) sound.say('vo_como');
+    if (n === 1 && !saved?.chapter) sound.say('vo_como');
     game.start(saved);
+    if (game.scene === 'UPGRADE') { sound.clear(); sound.say('vo_poder_elige'); }
     render();
   }
 
@@ -97,7 +95,10 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
   function transition(before: string) {
     if (game.scene === before) return;
     release();
-    if (game.scene === 'UPGRADE') sound.say('vo_poder_elige');
+    if (game.scene === 'UPGRADE') { sound.clear(); sound.say('vo_poder_elige'); }
+    if (before === 'UPGRADE' && game.scene === 'PLAYING') {
+      sound.clear(); sound.say('vo_poder_nuevo');
+    }
     if (game.scene === 'LEVEL_CLEAR') victory();
   }
 
@@ -113,6 +114,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     }
     release();
     const before = game.scene;
+    if (cmd === 'pause' || cmd === 'map') remember();
     switch (cmd) {
       case 'home': game.scene = 'MENU'; sound.clear(); break;
       case 'map':
@@ -136,10 +138,10 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
       case 'pause': game.scene = 'PAUSED'; sound.clear(); sound.say('vo_descanso'); break;
       case 'resume': game.scene = 'PLAYING'; sound.clear(); break;
       case 'again': start(game.level); sound.say('vo_otra_vez'); return;
-      case 'continue': return start(game.level + 1);
+      case 'continue': return start(game.level + 1, true);
       case 'power':
         game.choose(arg as Power);
-        if (game.scene === 'PLAYING') { sound.clear(); sound.say('vo_poder_nuevo'); }
+        if (game.scene === 'PLAYING') { transition(before); remember(); }
         break;
       case 'prize': ui.opened = true; sound.celebrate(); sound.say('vo_pegatina'); break;
       case 'confirm': ui.adult = true; break;
@@ -159,32 +161,35 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     if (game.scene !== 'PLAYING' || stick || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     sound.unlock();
-    walk = renderer.tappedTarget(game, e.clientX, e.clientY);
+    walk = game.tap(renderer.worldPoint(e.clientX, e.clientY));
     stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, drag: false };
     ui.joystick(stick.x, stick.y, 0, 0);
   });
   canvas.addEventListener('pointermove', e => {
     if (!stick || stick.id !== e.pointerId) return;
     const x = e.clientX - stick.x, y = e.clientY - stick.y;
-    if (Math.hypot(x, y) > 9) { stick.drag = true; walk = undefined; }
-    const size = Math.max(stickRadius, Math.hypot(x, y));
-    stick.dx = x / size; stick.dy = y / size;
+    if (Math.hypot(x, y) > dragThreshold) { stick.drag = true; walk = undefined; game.releaseTarget(); }
+    const direction = joystick(x, y);
+    stick.dx = direction.x; stick.dy = direction.y;
     ui.joystick(stick.x, stick.y, stick.dx, stick.dy);
   });
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(name, e => {
       if (stick?.id !== e.pointerId) return;
-      if (stick.drag || name !== 'pointerup') walk = undefined;
+      if (stick.drag || name !== 'pointerup') { walk = undefined; game.releaseTarget(); }
       stick = undefined;
       ui.release();
     });
   }
   window.addEventListener('blur', release);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.scene === 'PLAYING' && !boot.testMode) act('pause');
+    if (document.hidden && !boot.testMode) {
+      if (game.scene === 'PLAYING') act('pause');
+      sound.clear();
+    }
   });
   window.addEventListener('keydown', e => {
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
       if (game.scene === 'PLAYING') act('pause');
       else if (game.scene === 'PAUSED') act('resume');
     }
@@ -199,16 +204,25 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
 
   function tick(dt: number) {
     const before = game.scene;
+    if (before === 'UPGRADE') {
+      if (document.hidden && !boot.testMode) return;
+      game.step(dt, 0, 0);
+      if (game.scene !== before) { transition(before); remember(); }
+      return;
+    }
     if (before !== 'PLAYING') return;
+    const chapter = game.chapter, done = game.chapterDone;
     let dx = Number(input.isDown('ArrowRight', 'KeyD')) - Number(input.isDown('ArrowLeft', 'KeyA'));
     let dy = Number(input.isDown('ArrowDown', 'KeyS')) - Number(input.isDown('ArrowUp', 'KeyW'));
-    if (dx || dy) walk = undefined;
+    if (dx || dy) { walk = undefined; game.releaseTarget(); }
     if (stick?.drag) { dx = stick.dx; dy = stick.dy; }
-    if (walk && !game.targets.includes(walk)) walk = stick && !stick.drag ? game.target : undefined;
+    if (walk && stick && !stick.drag) walk = game.target;
+    if (walk && !game.targets.includes(walk)) walk = undefined;
     if (walk) { dx = walk.x - game.player.x; dy = walk.y - game.player.y; }
     if (debugMove) { dx = debugMove.x; dy = debugMove.y; }
     game.step(dt, dx, dy);
     transition(before);
+    if (chapter !== game.chapter || done !== game.chapterDone || game.scene !== before) remember();
     input.endFrame();
   }
 
@@ -223,6 +237,8 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
   if (import.meta.env.DEV || boot.testMode) registerGameDebug({
     getState: () => ({
       ...game.state(), muted: save.muted, selected: save.hero, completed: save.completed,
+      screenTargets: game.targets.map(t => renderer.screenPoint(t)),
+      screenBalloons: game.drops.filter(d => d.kind === 'balloon').map(t => renderer.screenPoint(t)),
       stickers: save.stickers, voices: sound.loaded, audioFailed: sound.failed, mapWorld: ui.world + 1
     }),
     advanceTime: ms => loop.advanceTime(ms), loadLevel: id => start(Number(id)),

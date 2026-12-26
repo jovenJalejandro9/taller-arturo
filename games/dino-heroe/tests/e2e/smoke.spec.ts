@@ -22,7 +22,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await server?.close(); });
 test.use({ hasTouch: true });
 
-type State = ReturnType<Battle['state']> & { voices: number; audioFailed: number; completed: number[]; stickers: number[]; muted: boolean; selected: number };
+type State = ReturnType<Battle['state']> & {
+  voices: number; audioFailed: number; completed: number[]; stickers: number[]; muted: boolean; selected: number;
+  screenTargets: { x: number; y: number }[]; screenBalloons: { x: number; y: number }[];
+};
 const state = async (page: Page) => await getGameState(page) as State;
 const tap = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).tap();
 const load = (page: Page, n: number) => page.evaluate(level => window.__GAME_DEBUG__!.loadLevel!(level), n);
@@ -33,13 +36,19 @@ async function shot(page: Page, name: string) {
     await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity)
       .map(a => a.finished.catch(() => { })));
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return [...document.querySelectorAll('button:not(:disabled),a')].filter(el => {
+    const buttons = [...document.querySelectorAll('button:not(:disabled),a')];
+    return buttons.filter((el, i) => {
       const r = el.getBoundingClientRect();
-      return r.width > 0 && (r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2 || r.width < 71 || r.height < 71);
+      const overlap = buttons.slice(i + 1).some(other => {
+        const o = other.getBoundingClientRect();
+        return Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 &&
+          Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2;
+      });
+      return r.width > 0 && (overlap || r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2 || r.width < 71 || r.height < 71);
     }).map(el => el.getAttribute('aria-label') ?? el.textContent);
   });
   await captureScreenshot(page, join(SHOT_DIR, name + '.png'));
-  expect(clipped, 'Botones recortados o demasiado pequeños').toEqual([]);
+  expect(clipped, 'Botones recortados, superpuestos o demasiado pequeños').toEqual([]);
 }
 async function openGame(page: Page) {
   const guard = attachErrorGuards(page);
@@ -150,12 +159,22 @@ for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]
       expect((await state(page)).hero).toBe(1);
       const boss = await play(page, 'boss');
       expect(boss).toMatchObject({ scene: 'PLAYING', bossActive: true, level: n, mission: 'boss' });
+      const hud = (await page.locator('.hudbody').boundingBox())!;
+      for (const gift of boss.screenTargets) {
+        expect(gift.x).toBeGreaterThan(22);
+        expect(gift.x).toBeLessThan(width - 22);
+        expect(gift.y).toBeGreaterThan(hud.y + hud.height + 16);
+        expect(gift.y).toBeLessThan(height - 16);
+      }
       bosses.add(boss.boss);
       await shot(page, size + '-jefe-' + n / 3);
       expect(await play(page, 'win')).toMatchObject({ scene: 'LEVEL_CLEAR', hugs: 3, bossActive: false });
     }
     expect(bosses.size).toBe(5);
     await shot(page, size + '-final');
+    const parade = (await page.locator('.parade').boundingBox())!;
+    const controls = (await page.locator('.win > .row').last().boundingBox())!;
+    expect(controls.y + controls.height).toBeLessThan(parade.y);
     guard.assertNoErrors();
   });
 }
@@ -207,5 +226,71 @@ test('la reanudación conserva las mejoras y el borrado exige pulsación larga y
   await tap(page, 'Jugar');
   await page.getByTestId('stage-1').tap();
   expect(await state(page)).toMatchObject({ chapter: 0, mission: 'rescue', rescues: 0 });
+  guard.assertNoErrors();
+});
+
+test('sin tocar el juego elige cartas y termina la fase completa, sin saltarse misiones', async ({ page }) => {
+  const guard = await openGame(page);
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  await advanceGameTime(page, 14000);
+  const card = await state(page);
+  expect(card.scene).toBe('UPGRADE');
+  await advanceGameTime(page, 8100 - card.choiceTime * 1000);
+  await expect(page.locator('.card .hint')).toBeVisible();
+  expect((await state(page)).elapsedSeconds).toBe(card.elapsedSeconds);
+  await advanceGameTime(page, 2200);
+  expect((await state(page)).autoChoices).toBe(1);
+  await advanceGameTime(page, 330000);
+  const final = await state(page);
+  expect(final).toMatchObject({ scene: 'LEVEL_CLEAR', chapter: 5, completed: [1], stickers: [0, 1, 2], rescues: 9 });
+  expect(final.autoChoices).toBe(final.xpLevel - 1);
+  expect(final.elapsedSeconds).toBeLessThan(360);
+  guard.assertNoErrors();
+});
+
+test('la carta pendiente y el progreso de la siguiente fase sobreviven al recargar y repetir', async ({ page }) => {
+  const guard = await openGame(page);
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  const card = await play(page, 'card');
+  await page.reload();
+  await waitForGameReady(page);
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  expect(await state(page)).toMatchObject({ scene: 'UPGRADE', choices: card.choices, chapterDone: card.chapterDone, powers: card.powers });
+  await page.locator('.card').last().tap();
+  await play(page, 'win');
+  await tap(page, 'Siguiente fase');
+  const partial = await play(page, 'chapter');
+  await tap(page, 'Pausa');
+  await tap(page, 'Mapa');
+  await page.getByTestId('stage-1').tap();
+  await play(page, 'win');
+  await tap(page, 'Siguiente fase');
+  expect(await state(page)).toMatchObject({ level: 2, chapter: partial.chapter, chapterDone: partial.chapterDone, powers: partial.powers, player: partial.player });
+  guard.assertNoErrors();
+});
+
+test('móvil apaisado, globos musicales y regreso al mapa', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const guard = await openGame(page);
+  await tap(page, 'Jugar');
+  await shot(page, '844x390-mapa');
+  await load(page, 2);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 125, y: 295 }] });
+  for (let i = 0; i < 40 && !(await state(page)).screenBalloons.length; i++) await advanceGameTime(page, 100);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const before = await state(page);
+  const point = before.screenBalloons.find(p => p.x > 40 && p.x < 804 && p.y > 105 && p.y < 365);
+  expect(point).toBeDefined();
+  await shot(page, '844x390-globos');
+  await page.touchscreen.tap(Math.round(point!.x), Math.round(point!.y));
+  expect((await state(page)).pops).toBe(before.pops + 1);
+  await tap(page, 'Pausa');
+  await tap(page, 'Mapa');
+  await tap(page, 'Nido');
+  await shot(page, '844x390-nido');
   guard.assertNoErrors();
 });
