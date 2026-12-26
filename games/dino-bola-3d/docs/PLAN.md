@@ -4,12 +4,19 @@
 Construir **Dino Bola Tragona 3D** completo y pulido: 3 niveles jurásicos + Modo Libre sin reloj, bola 3D que pega objetos y crece fluidamente a 60fps, controles 1-dedo para tablet, audio musical + voces de Arturo (ElevenLabs), guardado en `localStorage`, contrato `window.__GAME_DEBUG__` y verificación Playwright con capturas visuales.
 
 ## Decisiones de arquitectura
-- Usar **Three.js** puro con geometrías estilizadas compuestas (dinosaurios adorables, huevos, palmeras, volcanes, cristales) y colisión esférica/radio determinista en bucle de paso fijo `1/60s` (`FixedTimestepLoop` de `@arturo/game-core`) — evita overhead WASM innecesario y garantiza 60fps estables en tablet + SwiftShader headless.
+- Three.js para las geometrías estilizadas y Rapier para las consultas de contacto esférico. `FixedTimestepLoop` de `@arturo/game-core` ejecuta la simulación a 1/60 s, independiente del render.
 - Limitar a ~45 los meshes pegados simultáneamente a la superficie de la bola (los más antiguos se reemplazan o se absorben con partículas al crecer) para rendimiento constante.
 - Puerto Playwright exclusivo para este juego: **4271** (`http://127.0.0.1:4271/`).
 
 ## Decision Log
 - 2026-12-26: Diseño cerrado tras las 5 preguntas clave con Alex (3–5 años, dinosaurios, 3 niveles + Modo Libre, voces ElevenLabs).
 
+- 2026-12-26 · La guía del repositorio exige Rapier para 3D. Sustituí la propuesta inicial de prescindir de WASM por sensores esféricos estáticos y una consulta de esfera creciente en el plano XZ. El movimiento y el rebote son deterministas, sin dinámica de cuerpos apilados. El puente calcula la altura de la bola a partir de su diámetro.
+- 2026-12-26 · Cada partida regenera el nivel con la semilla de arranque y el número de mundo. Una fila de objetos accesibles junto al inicio permite aprender a rodar. Las estrellas corresponden a un tercio, dos tercios y toda la distancia entre 1 m y la meta. Se conserva el máximo de cada nivel al recoger y al ganar estrellas.
+- 2026-12-26 · Modo Libre desde el menú abre el Valle. Tras ganar, conserva el nivel, el tamaño y los objetos pendientes. El crecimiento se suaviza después de la meta para mantener la cámara manejable. Al ganar el tercer nivel, «Volver a jugar» reinicia el recorrido en el Valle.
+- 2026-12-26 · Las piezas de cada modelo comparten una geometría con colores por vértice. Objetos repetidos, sombras, destellos, partículas y estela se dibujan por instancias. La cara se mantiene orientada a la cámara y la colección gira con el desplazamiento, con un máximo de 45 mallas. El menú y la victoria reutilizan los modelos 3D con cámara ortográfica, paisaje SVG y controles DOM.
+- 2026-12-26 · Playwright gestiona Vite directamente en el puerto 4271 y lo cierra al terminar. Las pruebas avanzan el reloj manualmente y usan eventos táctiles de Chromium para probar el arrastre.
+
 ## Surprises & Discoveries
-- *(Registrar durante ejecución)*
+- Al probar el contacto con el triceratops, el rebote conduce a una baya. La prueba aísla el contacto en el primer paso de simulación para comprobar que se mantiene el tamaño.
+- El worktree enlaza `node_modules` del repositorio principal. La caché temporal de Vite en ese enlace necesitó ejecución autorizada fuera del sandbox.
