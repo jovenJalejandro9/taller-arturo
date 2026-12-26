@@ -34,6 +34,20 @@
         "m1-gameplay.png",
         "m1-upgrade-or-boss.png"
       ]
+    },
+    {
+      "id": "V2",
+      "title": "Súper Dino · La ruta de los cinco mundos",
+      "status": "ready_for_review",
+      "effort": "high",
+      "scope_files": ["games/dino-heroe/**"],
+      "acceptance_criteria": [
+        "Cumplir docs/milestones/V2-COMUN.md y docs/milestones/V2.md. 5 mundos, tres fases por mundo con jefe en la tercera.",
+        "Simular las 15 fases a paso fijo con entradas humanas sin atajos, de 150 a 360 s por fase y al menos 40 min en total, excluyendo menús y celebraciones.",
+        "Mapa, nido, 4 héroes, compañeros, 8 poderes evolutivos, cofres, al menos 40 pegatinas, voces y música propia en cada mundo, ayuda, pausa y guardado v2.",
+        "Typecheck, build y E2E con toques, progreso, álbum, jefes y capturas en los cuatro tamaños sin errores de ejecución ni de recursos."
+      ],
+      "verification_command": "node games/dino-heroe/scripts/sim-duration.mjs && npm -w games/dino-heroe run typecheck && npm -w games/dino-heroe run build && npx playwright test games/dino-heroe/tests/e2e"
     }
   ]
 }

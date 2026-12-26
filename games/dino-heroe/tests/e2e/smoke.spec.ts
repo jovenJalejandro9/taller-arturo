@@ -9,197 +9,203 @@ import type { Battle } from '../../src/battle';
 
 const PORT = 4273;
 const URL = `http://127.0.0.1:${PORT}/?testMode=true&seed=12345`;
-const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-heroe-smoke', 'screenshots');
+const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-heroe-v2', 'screenshots');
 let server: ViteDevServer;
 test.beforeAll(async () => {
   const { createServer } = await import('vite');
   server = await createServer({
-    root: join(process.cwd(),'games','dino-heroe'),
-    configLoader: 'runner',
-    cacheDir: 'node_modules/.vite',
+    root: join(process.cwd(), 'games', 'dino-heroe'), configLoader: 'runner', cacheDir: 'node_modules/.vite',
     server: { host: '127.0.0.1', port: PORT, strictPort: true },
   });
   await server.listen();
 });
 test.afterAll(async () => { await server?.close(); });
+test.use({ hasTouch: true });
 
-async function state(page: Page) {
-  return await getGameState(page) as ReturnType<Battle['state']> & { muted: boolean };
-}
+type State = ReturnType<Battle['state']> & { voices: number; audioFailed: number; completed: number[]; stickers: number[]; muted: boolean; selected: number };
+const state = async (page: Page) => await getGameState(page) as State;
+const tap = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).tap();
+const load = (page: Page, n: number) => page.evaluate(level => window.__GAME_DEBUG__!.loadLevel!(level), n);
+
 async function shot(page: Page, name: string) {
-  await page.evaluate(async () => {
+  const clipped = await page.evaluate(async () => {
     await Promise.all([...document.images].map(img => img.decode()));
+    await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity)
+      .map(a => a.finished.catch(() => { })));
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return [...document.querySelectorAll('button:not(:disabled),a')].filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && (r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2 || r.width < 71 || r.height < 71);
+    }).map(el => el.getAttribute('aria-label') ?? el.textContent);
   });
-  await captureScreenshot(page,join(SHOT_DIR,`m1-${name}.png`));
+  await captureScreenshot(page, join(SHOT_DIR, name + '.png'));
+  expect(clipped, 'Botones recortados o demasiado pequeños').toEqual([]);
 }
 async function openGame(page: Page) {
   const guard = attachErrorGuards(page);
-  const resources = new Set<string>();
-  page.on('response', response => {
-    if (response.ok()) resources.add(response.url());
+  const loaded = new Set<string>();
+  page.on('console', msg => {
+    if (msg.type() === 'warning' && /WebGL.*(error|invalid|fail)/i.test(msg.text())) guard.errors.push(msg.text());
   });
+  page.on('response', r => { if (r.ok()) loaded.add(r.url()); });
+  page.on('requestfailed', r => { if (r.url().includes('/assets/')) guard.errors.push(r.url()); });
   await page.goto(URL);
   await waitForGameReady(page);
   const manifest = await page.evaluate(async () => (await fetch('./assets/asset-manifest.json')).json());
-  for (const asset of manifest.assets) {
-    await expect.poll(() => resources.has(new globalThis.URL(asset.path,URL).href)).toBe(true);
-  }
+  const voices = manifest.assets.filter((entry: { kind: string }) => entry.kind === 'audio');
+  expect(voices.length).toBe(28);
+  await expect.poll(async () => (await state(page)).voices).toBe(voices.length);
+  expect((await state(page)).audioFailed).toBe(0);
+  for (const entry of manifest.assets) expect(loaded.has(new globalThis.URL(entry.path, URL).href), entry.id).toBe(true);
   return guard;
 }
-const load = (page: Page, level: number) => page.evaluate(id=>window.__GAME_DEBUG__!.loadLevel!(id),level);
 
-test('menú, teclado, ataque automático, gemas, pausa y tres poderes', async ({page})=>{
+// Only move the stick and pick available cards. No victory or boss shortcut.
+async function play(page: Page, until: 'boss' | 'win' | 'card' | 'chapter') {
+  return page.evaluate(stop => {
+    const debug = window.__GAME_DEBUG__!;
+    for (let i = 0; i < 950; i++) {
+      const current = debug.getState() as State;
+      if (current.scene === 'LEVEL_CLEAR' || (stop === 'boss' && current.warnings > 0 && current.scene === 'PLAYING') ||
+        (stop === 'chapter' && current.chapter >= 1 && current.scene === 'PLAYING') ||
+        (stop === 'card' && current.scene === 'UPGRADE')) return current;
+      if (current.scene === 'UPGRADE') debug.triggerAction!('chooseUpgrade', current.choices[0]);
+      const x = current.target.x - current.player.x, y = current.target.y - current.player.y;
+      const d = Math.hypot(x, y) || 1;
+      debug.triggerAction!('move', { x: x / d, y: y / d });
+      debug.advanceTime(400);
+    }
+    throw new Error('No se llegó al objetivo ' + stop);
+  }, until);
+}
+
+for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]]) {
+  const size = width + 'x' + height;
+  test(size + ' · tacto, juego, álbum, desbloqueo, guardado y cinco jefes', async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize({ width, height });
+    const guard = await openGame(page);
+    expect((await state(page)).scene).toBe('MENU');
+    await shot(page, size + '-inicio');
+    await tap(page, 'Jugar');
+    await expect(page.locator('.isle')).toHaveCount(5);
+    await expect(page.getByTestId('stage-2')).toBeDisabled();
+    await shot(page, size + '-mapa');
+    await tap(page, 'Castillo del Rey Rex');
+    await expect(page.getByTestId('stage-15')).toBeDisabled();
+    await tap(page, 'Pradera Soleada');
+    await page.getByTestId('stage-1').tap();
+    const start = await state(page);
+    expect(start).toMatchObject({ level: 1, scene: 'PLAYING', mission: 'rescue' });
+    await shot(page, size + '-rescate');
+    const session = await page.context().newCDPSession(page);
+    const x = Math.floor(width * .24), y = Math.floor(height * .73);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 65, y: y + 17 }] });
+    await advanceGameTime(page, 920);
+    expect((await state(page)).player.x).toBeGreaterThan(start.player.x + 150);
+    expect((await state(page)).rescues).toBe(1);
+    await shot(page, size + '-joystick');
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await tap(page, 'Pausa');
+    const paused = await state(page);
+    expect(paused.scene).toBe('PAUSED');
+    await advanceGameTime(page, 3200);
+    expect(await state(page)).toEqual(paused);
+    await tap(page, 'Seguir');
+    await page.touchscreen.tap(x, y);
+    await advanceGameTime(page, 950);
+    expect((await state(page)).player.x).toBeGreaterThan(paused.player.x + 90);
+    const up = await play(page, 'card');
+    expect(up.choices).toHaveLength(3);
+    await shot(page, size + '-poderes');
+    await page.locator('.card').first().tap();
+    expect((await state(page)).powers[up.choices[0]]).toBe(up.powers[up.choices[0]] + 1);
+    const won = await play(page, 'win');
+    expect(won).toMatchObject({ scene: 'LEVEL_CLEAR', level: 1, completed: [1], stickers: [0, 1, 2] });
+    expect(won.friends).toBeGreaterThan(50);
+    await shot(page, size + '-cofre');
+    await tap(page, 'Abrir cofre');
+    await shot(page, size + '-premios');
+    await tap(page, 'Mapa');
+    await expect(page.getByTestId('stage-2')).toBeEnabled();
+    await tap(page, 'Álbum');
+    await expect(page.locator('.book button:enabled')).toHaveCount(3);
+    await shot(page, size + '-album');
+    await tap(page, 'Pipa');
+    await tap(page, 'Cerrar');
+    await tap(page, 'Volver');
+    await tap(page, 'Nido');
+    await page.locator('[data-act="hero-1"]').tap();
+    await shot(page, size + '-nido');
+    await tap(page, 'Silenciar');
+    await page.reload();
+    await waitForGameReady(page);
+    expect(await state(page)).toMatchObject({ completed: [1], selected: 1, muted: true, stickers: [0, 1, 2] });
+    await tap(page, 'Jugar');
+    await expect(page.getByTestId('stage-2')).toBeEnabled();
+    const bosses = new Set<string | null>();
+    for (const n of [3, 6, 9, 12, 15]) {
+      await load(page, n);
+      expect((await state(page)).hero).toBe(1);
+      const boss = await play(page, 'boss');
+      expect(boss).toMatchObject({ scene: 'PLAYING', bossActive: true, level: n, mission: 'boss' });
+      bosses.add(boss.boss);
+      await shot(page, size + '-jefe-' + n / 3);
+      expect(await play(page, 'win')).toMatchObject({ scene: 'LEVEL_CLEAR', hugs: 3, bossActive: false });
+    }
+    expect(bosses.size).toBe(5);
+    await shot(page, size + '-final');
+    guard.assertNoErrors();
+  });
+}
+
+test('datos corruptos, teclado, mano al dejar de tocar y cambio de orientación', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('arturo_dino_heroe_v2', '{?'));
   const guard = await openGame(page);
-  expect((await state(page)).scene).toBe('MENU');
-  await expect(page.getByRole('link')).toHaveAttribute('href','../../index.html');
-  await expect(page.locator('.stage')).toHaveCount(3);
-  await shot(page,'menu');
-  await page.getByTestId('game-menu-action').click();
-  const start = await state(page);
-  expect(start).toMatchObject({ scene:'PLAYING',level:1,hearts:5,eggs:2 });
+  expect((await state(page)).completed).toEqual([]);
+  await load(page, 5);
+  await advanceGameTime(page, 8050);
+  expect((await state(page)).hand).toBe(true);
+  await expect(page.locator('.guidance')).toBeVisible();
   await page.keyboard.down('d');
-  await advanceGameTime(page,300);
+  await advanceGameTime(page, 450);
   await page.keyboard.up('d');
-  expect((await state(page)).player.x).toBeGreaterThan(start.player.x);
-  await advanceGameTime(page,800);
-  const attack = await state(page);
-  expect(attack.boltActive).toBe(true);
-  expect(attack.enemiesCount).toBeGreaterThan(0);
-  expect(attack.gems).toBeGreaterThan(0);
-  await advanceGameTime(page,1320);
-  expect((await state(page)).meteorActive).toBe(true);
-  await shot(page,'gameplay');
-  await advanceGameTime(page,200);
-  expect((await state(page)).meteorActive).toBe(false);
-  await advanceGameTime(page,9000);
-  const pause = await state(page);
-  expect(pause).toMatchObject({ scene:'UPGRADE',xpLevel:2 });
-  await advanceGameTime(page,5000);
-  expect(await state(page)).toEqual(pause);
-  await expect(page.locator('.power:visible')).toHaveCount(3);
-  await shot(page,'upgrade-or-boss');
-  await page.getByTestId('upgrade-eggs').click();
-  expect((await state(page)).eggs).toBe(3);
-  for (const p of ['bolt','meteor','eggs','bolt','meteor']) {
-    await triggerGameAction(page,'levelUp');
-    await triggerGameAction(page,'chooseUpgrade',p);
-  }
-  expect((await state(page)).powers).toEqual({ bolt:3,eggs:3,meteor:3 });
-  guard.assertNoErrors();
-});
-
-test('joystick táctil en tablet, giro del dispositivo y sonido persistente',async ({page})=>{
-  await page.setViewportSize({width:1024,height:768});
-  const guard = await openGame(page);
-  await shot(page,'tablet-menu');
-  await page.getByRole('button',{name:'Silenciar'}).click();
-  await page.getByTestId('stage-2').click();
-  const start = await state(page);
-  const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setTouchEmulationEnabled',{enabled:true});
-  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:216,y:600}]});
-  await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:298,y:525}]});
-  await advanceGameTime(page,600);
   const moved = await state(page);
-  expect(moved.player.x).toBeGreaterThan(start.player.x);
-  expect(moved.player.y).toBeLessThan(start.player.y);
-  await advanceGameTime(page,500);
-  await shot(page,'tablet');
-  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  const stopped = await state(page);
-  await advanceGameTime(page,100);
-  expect((await state(page)).player).toEqual(stopped.player);
-  await page.setViewportSize({width:390,height:844});
-  await expect(page.locator('canvas')).toHaveAttribute('width','720');
-  await shot(page,'mobile');
-  await triggerGameAction(page,'levelUp');
-  await shot(page,'mobile-upgrade');
-  await page.getByRole('button',{name:'Volver al menú'}).click();
-  await shot(page,'mobile-menu');
+  expect(moved.player.x).toBeGreaterThan(50);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator('canvas')).toHaveAttribute('width', '768');
+  expect((await state(page)).player).toEqual(moved.player);
+  await triggerGameAction(page, 'map');
+  await tap(page, 'Nido');
+  await page.locator('#reset').tap();
+  await expect(page.locator('.adult')).toHaveCount(0);
+  guard.assertNoErrors();
+});
+
+test('la reanudación conserva las mejoras y el borrado exige pulsación larga y confirmación', async ({ page }) => {
+  const guard = await openGame(page);
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  const before = await play(page, 'chapter');
+  expect(before.chapter).toBe(1);
   await page.reload();
   await waitForGameReady(page);
-  expect((await state(page)).muted).toBe(true);
-  await page.getByRole('button',{name:'Activar sonido'}).click();
-  expect((await state(page)).muted).toBe(false);
-  guard.assertNoErrors();
-});
-
-test('una fruta cura al acercarse con las flechas',async ({page})=>{
-  const guard = await openGame(page);
-  await load(page,1);
-  const { player,fruit } = await state(page);
-  await triggerGameAction(page,'hit');
-  for (const axis of ['x','y'] as const) {
-    const delta = fruit[0][axis] - player[axis];
-    const key = axis === 'x' ? (delta > 0 ? 'ArrowRight' : 'ArrowLeft') : (delta > 0 ? 'ArrowDown' : 'ArrowUp');
-    await page.keyboard.down(key);
-    await advanceGameTime(page,Math.abs(delta)*1000/295);
-    await page.keyboard.up(key);
-  }
-  expect(await state(page)).toMatchObject({ hearts:5,fruit:[] });
-  guard.assertNoErrors();
-});
-
-test('invulnerabilidad, rescate, jefe con onda y guardado',async ({page})=>{
-  const guard = await openGame(page);
-  await page.getByTestId('stage-3').click();
-  await triggerGameAction(page,'moveRight');
-  await advanceGameTime(page,500);
-  await triggerGameAction(page,'stopMove');
-  await triggerGameAction(page,'spawnBoss');
-  await advanceGameTime(page,2400);
-  const boss = await state(page);
-  expect(boss).toMatchObject({ bossActive:true,level:3 });
-  expect(boss.waveRadius).toBeGreaterThan(215);
-  await expect(page.getByText('Mega-Spino')).toBeVisible();
-  await shot(page,'boss');
-  await load(page,1);
-  await triggerGameAction(page,'hit');
-  await triggerGameAction(page,'hit');
-  expect(await state(page)).toMatchObject({hearts:4,invulnerable:1.5});
-  for (let i=0;i<12;i++) {
-    const current = await state(page);
-    if (current.rescues > 0) break;
-    if (current.scene === 'UPGRADE') await triggerGameAction(page,'chooseUpgrade');
-    else if (current.invulnerable > 0) await advanceGameTime(page,current.invulnerable*1000 + 17);
-    else await triggerGameAction(page,'hit');
-  }
-  expect(await state(page)).toMatchObject({rescues:1,hearts:5,scene:'PLAYING'});
-  const score = (await state(page)).score;
-  expect(score).toBeGreaterThan(0);
-  await triggerGameAction(page,'winPhase');
-  await page.reload();
-  await waitForGameReady(page);
-  await expect(page.locator('.medal:visible')).toHaveCount(1);
-  const saved = await page.evaluate(()=>JSON.parse(localStorage.getItem('arturo_dino_heroe_v1')!));
-  expect(saved).toMatchObject({stars:1,completed:[1],records:[score,0,0]});
-  guard.assertNoErrors();
-});
-
-test('las tres fases se ganan jugando y la vida de Mega-Spino baja hasta cero',async ({page})=>{
-  const guard = await openGame(page);
-  await triggerGameAction(page,'start');
-  for (const level of [1,2,3]) {
-    expect((await state(page)).level).toBe(level);
-    let hp = 0, damaged = false;
-    for (let step=0;step<90;step++) {
-      await advanceGameTime(page,1000);
-      const current = await state(page);
-      if (current.bossActive) {
-        if (hp > current.bossHp) damaged = true;
-        hp = current.bossHp;
-      }
-      if (current.scene==='UPGRADE') await triggerGameAction(page,'chooseUpgrade');
-      if (current.scene==='LEVEL_CLEAR') break;
-    }
-    expect(await state(page)).toMatchObject({ scene:'LEVEL_CLEAR',bossHp:0,bossActive:false });
-    if (level===3) {
-      expect(damaged).toBe(true);
-      await shot(page,'victory');
-    }
-    await page.locator('.next').click();
-  }
-  await expect(page.locator('.medal:visible')).toHaveCount(3);
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  expect(await state(page)).toMatchObject({ chapter: 1, mission: 'garden', rescues: 9, companions: 3 });
+  await tap(page, 'Pausa');
+  await tap(page, 'Mapa');
+  await tap(page, 'Nido');
+  const area = (await page.locator('#reset').boundingBox())!;
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.adult')).toBeVisible();
+  await page.mouse.up();
+  await tap(page, 'Borrar todo');
+  expect(await state(page)).toMatchObject({ scene: 'MENU', completed: [], stickers: [] });
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  expect(await state(page)).toMatchObject({ chapter: 0, mission: 'rescue', rescues: 0 });
   guard.assertNoErrors();
 });

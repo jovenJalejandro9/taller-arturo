@@ -31,13 +31,13 @@ export const logo = svg(670, 435, `
    <path d="M143 343L46 333L64 372L42 404L167 413Z M527 343L624 333L606 372L628 404L503 413Z"/>
    <path d="M114 309Q335 327 556 309L548 392Q335 409 122 392Z" fill="url(#red)"/>
   </g>
-  <text x="335" y="374" text-anchor="middle" fill="#fffdf3" stroke="#fffdf3" stroke-width="2" font-family="Arial Rounded MT Bold,Arial,sans-serif" font-weight="900" font-size="56" textLength="359" lengthAdjust="spacingAndGlyphs">vs. Oleadas</text>
+  <text x="335" y="374" text-anchor="middle" fill="#fffdf3" stroke="#fffdf3" stroke-width="2" font-family="Arial Rounded MT Bold,Arial,sans-serif" font-weight="900" font-size="56" textLength="359" lengthAdjust="spacingAndGlyphs">¡Aventura!</text>
   <g transform="translate(36 57) rotate(-17) scale(.6)">${star}</g>
   <g transform="translate(581 49) rotate(18) scale(.67)">${star}</g>
   <path d="M29 144h-18 M47 118L21 99 M625 119l28 -17 M633 146h24" stroke="white" stroke-width="10"/>`);
 
-const cloud = `<path d="M0 68Q8 38 41 46C52 -16 140 -12 150 40Q189 20 207 55Q226 46 248 68Z" fill="white"/>`;
-function palm(x: number, y: number, scale: number) {
+export const cloud = `<path d="M0 68Q8 38 41 46C52 -16 140 -12 150 40Q189 20 207 55Q226 46 248 68Z" fill="white"/>`;
+export function palm(x: number, y: number, scale: number) {
   return `<g transform="translate(${x} ${y})scale(${scale})">
    <path d="M-25 168Q-39 99 0 0Q-16 109 10 168" fill="#904d31" stroke="#653633" stroke-width="5"/>
    ${[-74,-34,6,56,95].map((a,i) => `<g transform="rotate(${a})">
@@ -47,7 +47,7 @@ function palm(x: number, y: number, scale: number) {
   </g>`;
 }
 
-function foliage(x: number, y: number, scale: number, light: string, dark: string) {
+export function foliage(x: number, y: number, scale: number, light: string, dark: string) {
   return `<g transform="translate(${x} ${y})scale(${scale})">
    ${[-70,-40,-10,24,61].map((a,i) => `<g transform="rotate(${a})">
     <path d="M0 0Q-56 -54 0 -${i%2 ? 108 : 85}Q45 -42 0 0" fill="${i%2 ? light : dark}"/>
@@ -56,7 +56,7 @@ function foliage(x: number, y: number, scale: number, light: string, dark: strin
   </g>`;
 }
 
-const flower = (x: number, y: number, color: string) => `<g transform="translate(${x} ${y})">
+export const flower = (x: number, y: number, color: string) => `<g transform="translate(${x} ${y})">
   ${[0,72,144,216,288].map(a => `<circle transform="rotate(${a})" cy="-13" r="10" fill="${color}"/>`).join('')}
   <circle r="9" fill="#ffbc10"/></g>`;
 
@@ -79,38 +79,3 @@ export const sky = svg(1440,810, `
   ${foliage(94,840,2.4,'#16ae67','#04796a')}${foliage(220,854,1.4,'#62cd32','#109552')}
   ${foliage(3,758,2,'#83de30','#1aad56')}${flower(91,744,'#ff6a58')}${flower(149,775,'#fff')}
  </g>`).join('')}`).replace('<svg ', '<svg preserveAspectRatio="none" ');
-
-const peaks = `<path d="M0 135L63 48L140 137L236 27L340 128L374 80L432 135V187H0Z" fill="#9685ca"/>
- <path d="M167 130L246 19L294 19L394 135Z" fill="#704d91"/>
- <path d="M206 75L246 19H294L349 84L281 42L270 74L254 42Z" fill="#ff6a36"/>
- <path d="M219 58L247 20H294L326 57L281 32L270 51L255 29Z" fill="#ffdf4f"/>`;
-
-export function landscape(level: number) {
-  const forest = level === 2, volcano = level === 3;
-  return svg(420,180,`
-   ${gradient('sky',volcano ? '#ff7b5d' : forest ? '#12b8cf' : '#46caff',volcano ? '#fff892':'#eaffff')}
-   <rect width="420" height="180" fill="url(#sky)"/>
-   <circle cx="130" cy="51" r="32" fill="#fff27d" stroke="#fffbc0" stroke-width="6"/>
-   <g transform="translate(167 12)scale(.55)">${cloud}</g>
-   <g transform="translate(18 54)scale(.5)">${cloud}</g>
-   ${volcano ? peaks : forest ? `
-    <path d="M0 83L138 35H291L420 67V180H0Z" fill="#167e76"/>
-    <path d="M181 50H249L263 137H163Z" fill="#63eeff"/>
-    <path d="M195 49L189 114M224 59L223 97M240 73L244 118" stroke="white" stroke-width="8"/>
-    <path d="M0 32Q39 0 93 23Q137 -12 172 29Q217 -2 245 20Q295 -28 338 16Q395 -19 420 23V102Q331 99 287 61Q260 70 245 50H171Q128 99 80 71L0 103Z" fill="#068956"/>
-    <ellipse cx="224" cy="153" rx="211" ry="38" fill="#25dfea"/>
-    <ellipse cx="216" cy="128" rx="70" ry="12" fill="white"/>
-    ${palm(60,45,.8)}${palm(357,40,.9)}` : `
-    <path d="M0 149Q108 84 165 101Q233 86 262 45Q299 46 318 68L420 137V180H0Z" fill="#45b4b2"/>
-    <path d="M0 137Q258 81 420 116V180H0Z" fill="#7bd529"/>
-    <path d="M188 180Q97 144 223 111Q182 136 286 160L295 180" fill="#ffe58b"/>
-    ${palm(325,62,.68)}${palm(363,85,.42)}`}
-   <path d="M0 117Q146 125 202 180Q316 111 420 124V180H0Z" fill="${volcano?'#f68b2a':forest?'#05955a':'#abec37'}"/>
-   ${volcano ? [12,74,341,391].map((x,i) => `<g transform="translate(${x} 187)rotate(${i%2?18:-12})scale(${i%2?.62:1})">${crystal}</g>`).join('') :
-    [0,1].map(n => `<g transform="translate(${n*420} 0)scale(${n?-1:1} 1)">
-      ${foliage(39,194,.98,'#25ba49','#108954')}${flower(85,159,forest?'#ff648a':'#ffffff')}
-    </g>`).join('')}`);
-}
-
-export const crystal = `<path d="M-16 0L-30 -57L-4 -99L21 -56L12 0Z" fill="#9148df" stroke="#602990" stroke-width="5"/>
-  <path d="M-26 -56L-4 -94L-9 -55L-5 -3Z" fill="#e1a3ff"/><path d="M-9 -55L-4 -94L19 -56Z" fill="#f3d9ff"/>`;
