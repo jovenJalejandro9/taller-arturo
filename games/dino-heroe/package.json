@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host --port 4173",
+    "dev": "vite --host --port 4273",
     "build": "vite build",
-    "preview": "vite preview --host --port 4173",
+    "preview": "vite preview --host --port 4273",
     "typecheck": "tsc -p tsconfig.json",
     "check:m1": "npm run typecheck && npx playwright test games/dino-heroe/tests/e2e/smoke.spec.ts"
   },
