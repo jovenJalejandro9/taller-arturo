@@ -1,5 +1,28 @@
 # Progress — Dino Rebotes Mágicos
 
+## M2 · 27 de diciembre de 2026
+
+Implementado en `milestone/dino-rebotes-M2`. Estado `ready_for_review`. Se conservan los cinco mundos, 40 niveles, 216 tableros, rescates, guardianes, cofres, álbum y la clave de progreso `arturo_dino_rebotes_v2`. Las cifras de duración y notas de audio de las secciones anteriores de desarrollo son históricas.
+
+El apuntado y los tiros comparten la física a 60 Hz y ocho subpasos. Se han añadido giro y deformación del huevo, bordes elásticos, fichas iluminadas con cascada, efectos de los tres poderes, Pip reactivo y fondos por mundo. La última aproximación activa el zoom y la cámara lenta. Al completar la última cámara, la fiesta termina con una caída física en una de cinco cestas. Se guarda la puntuación con el bonus. El audio combina acompañamiento armónico, escalera de notas y fanfarria sin narración.
+
+### Verificación de M2
+
+| Comando | Resultado |
+| --- | --- |
+| `npm -w games/dino-rebotes run typecheck` | Correcto, incluidos los tests. |
+| `npm -w games/dino-rebotes run build` | Correcto. Vite avisa del tamaño del paquete principal con Phaser, 1600,49 kB y 383 kB gzip. |
+| `node games/dino-rebotes/scripts/check-game.mjs` | 216 tableros, 120 secuencias de ayuda, cinco finales, antiatasco, puntuación única, pausa, guía, progresión y nueve recursos del manifiesto. |
+| `npm -w games/dino-rebotes run sim` | 480 recorridos superados. El bot de referencia tarda 65,23 min con lluvia, 68,50 min con gigante y 69,11 min con imán. El caso más lento de ayuda tarda 155,37 s. |
+| `SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-rebotes-M2/screenshots" npx playwright test games/dino-rebotes/tests/e2e` | 8/8 en Chromium, Vite 4272, semilla 12345. Sin errores de consola, red, ejecución ni WebGL. Se cerró el servidor al finalizar. |
+
+Se revisaron 85 PNG de pantalla completa en `SHOT_DIR`. El mapa, la partida y los premios se ven completos en 1280 × 720, 1024 × 768, 768 × 1024 y 390 × 844. Se corrigió el recorte de las estrellas al elegir al guardián final y se añadió una comprobación de sus límites. Se comprobaron también el gesto mantenido, el primer rebote, la retirada escalonada, el cubo, la pausa de impacto, las cestas, el guardado y la reanudación.
+
+- `m2-menu.png`, `m2-level1-cueva.png`, `m2-level2-cascada.png`, `m2-level5-crater.png` y `m2-level3-crater.png` muestran el mapa y los tres paisajes pintados.
+- `m2-tablet.png`, `m2-huevo-gratis.png`, `m2-ultimo-objetivo.png`, `m2-fever-climax.png`, `768x1024-fiesta.png` y `390x844-fiesta.png` muestran el tiro, la captura y el final.
+
+El manifiesto actual carece de pistas Lyria. Se probó la síntesis integrada y se usó un WAV estéreo silencioso en memoria para comprobar la decodificación y el cambio de fuentes. Queda la revisión independiente de Alex y Gemini antes de integrar en `main`. Conviene escuchar la mezcla y comprobar la fluidez en una tablet física.
+
 - 2026-12-26: Scaffolding creado con `npm run new:game`. Listo para diseño y M1.
 
 ## M1 · 26 de diciembre de 2026

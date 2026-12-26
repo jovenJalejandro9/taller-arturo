@@ -192,6 +192,10 @@ export function layout(id: number, phase: number) {
     for (const x of [70, 730]) {
       const y = [405, 245, 565, 165, 645].find((y) => pegs.every((p) => Math.hypot(p.x - x, p.y - y) > 66));
       if (y) add(x, y, special);
+      if (world === 1) {
+        const ramp = [450, 365, 530, 290].find((v) => pegs.every((p) => Math.hypot(p.x - x, p.y - v) > 62));
+        if (ramp) add(x, ramp, 'spring');
+      }
     }
   } else if (mission === 'wheels') {
     const three = stride % 3 === 0;
@@ -257,7 +261,8 @@ export function layout(id: number, phase: number) {
     for (let n = 0; n < count; n++) {
       const a = ((turn * n + id) * tau) / count;
       const tilt = Math.sin(id) * 55 * Math.sin(a);
-      add(400 + 295 * Math.sin(a), 416 - 207 * Math.cos(a) + tilt, 'star', 32, a, 0.9);
+      if (world === 4) add(400, 416, 'star', 245, a, 0.21);
+      else add(400 + 295 * Math.sin(a), 416 - 207 * Math.cos(a) + tilt, 'star', 32, a, 0.9);
       pegs[n].target = n === 0;
     }
     for (const x of [295, 505]) add(x, 415, special);

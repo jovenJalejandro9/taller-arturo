@@ -1,5 +1,8 @@
 import { SeededRng } from '@arturo/game-core';
 import { worlds } from './content';
+import type { AssetId } from './assets.generated';
+
+export const backgrounds: AssetId[] = ['bg_rebotes_cueva', 'bg_rebotes_cascada', 'bg_vistas', 'bg_vistas', 'bg_rebotes_crater'];
 
 export function surface(w: number, h = w) {
   const view = document.createElement('canvas');
@@ -40,18 +43,19 @@ const frames = [
 export class Gallery {
   private cache = new Map<number, HTMLCanvasElement>();
   private skies: HTMLCanvasElement[] = [];
-  private cave: HTMLCanvasElement;
+  private portraits: HTMLCanvasElement[] = [];
 
   constructor(private source: (key: string) => HTMLImageElement) {
     for (let world = 0; world < 5; world++) {
-      const img = source(world ? 'bg_vistas' : 'bg_rebotes_cueva');
-      const w = world ? img.width / 2 : img.width,
-        h = world ? img.height / 2 : img.height;
+      const img = source(backgrounds[world]);
+      const atlas = backgrounds[world] === 'bg_vistas';
+      const w = atlas ? img.width / 2 : img.width,
+        h = atlas ? img.height / 2 : img.height;
       const bg = surface(w - 6, h - 6);
       bg.getContext('2d')!.drawImage(
         img,
-        3 + (world ? ((world - 1) % 2) * w : 0),
-        3 + (world > 2 ? h : 0),
+        3 + (world === 2 ? w : 0),
+        3 + (world === 3 ? h : 0),
         w - 6,
         h - 6,
         0,
@@ -60,22 +64,20 @@ export class Gallery {
         h - 6,
       );
       this.skies.push(bg);
+      // Keep the illustrated corners in portrait. Extend the quiet water/sky
+      // between them, leaving both horizons clear of the centre of play.
+      const tall = surface(800, 1420);
+      const ctx = tall.getContext('2d')!;
+      ctx.drawImage(bg, 0, 0, 800, 570);
+      ctx.drawImage(bg, 0, 850, 800, 570);
+      const mist = ctx.createLinearGradient(0, 0, 0, 1420);
+      const tint = ['#172d50', '#11546a', '#143774', '#21164d', '#261c54'][world];
+      for (const [offset, alpha] of [[0.12, '00'], [0.39, 'ff'], [0.6, 'ff'], [0.88, '00']] as const)
+        mist.addColorStop(offset, tint + alpha);
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, 0, 800, 1420);
+      this.portraits.push(tall);
     }
-    // The middle of the original wide cave is empty. Frame portrait play with
-    // the ceiling crystals and the waterfalls, fading into the night sky.
-    const wide = this.skies[0];
-    this.cave = surface(800, 1420);
-    const ctx = this.cave.getContext('2d')!;
-    ctx.fillStyle = '#172d50';
-    ctx.fillRect(0, 0, 800, 1420);
-    ctx.drawImage(wide, 0, 0, 800, 535);
-    ctx.drawImage(wide, 0, 885, 800, 535);
-    const mist = ctx.createLinearGradient(0, 0, 0, 1420);
-    for (const [offset, color] of [
-      [0.1, '#172d5000'], [0.34, '#172d50'], [0.67, '#172d50'], [0.9, '#172d5000'],
-    ] as const) mist.addColorStop(offset, color);
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, 0, 800, 1420);
   }
 
   // 1…40 are album entries, 41…45 are the hosts, 0 is the starter.
@@ -122,9 +124,9 @@ export class Gallery {
   landscape(c: CanvasRenderingContext2D, world: number, t = 0, depth = 0) {
     const w = c.canvas.width,
       h = c.canvas.height;
-    const portrait = world === 0 && h > w;
-    const bg = portrait ? this.cave : this.skies[world];
-    const scale = Math.max(w / bg.width, h / bg.height) * 1.12;
+    const portrait = h > w;
+    const bg = portrait ? this.portraits[world] : this.skies[world];
+    const scale = Math.max(w / bg.width, h / bg.height) * 1.045;
     const dw = portrait ? w * 1.06 : scale * bg.width,
       dh = portrait ? h * 1.10 : scale * bg.height;
     c.drawImage(
@@ -157,9 +159,9 @@ export function scenery(
   const { ink, light } = worlds[world];
   art.landscape(c, world, t, depth);
   const veil = c.createLinearGradient(0, 0, 0, h);
-  veil.addColorStop(0, ink + '85');
-  veil.addColorStop(0.4, ink + (playing ? '55' : '22'));
-  veil.addColorStop(1, ink + 'bd');
+  veil.addColorStop(0, ink + '35');
+  veil.addColorStop(0.4, ink + (playing ? '18' : '10'));
+  veil.addColorStop(1, ink + '66');
   c.fillStyle = veil;
   c.fillRect(0, 0, w, h);
   c.save();
@@ -177,23 +179,24 @@ export function scenery(
             0.012 * Math.sin(22 * x - t)),
       );
     }
-    c.lineTo(w, h);
-    c.lineTo(0, h);
-    c.closePath();
     c.strokeStyle = world === 4 ? '#ff783b85' : light + '62';
     c.lineWidth = i + 1;
     c.stroke();
+    c.lineTo(w, h);
+    c.lineTo(0, h);
+    c.closePath();
     c.fillStyle = world === 4 ? '#ff531b21' : light + '0c';
     c.fill();
   }
   for (const m of motes) {
-    const y = (((m.y - t * m.v - depth * 0.04) % 1) + 1) % 1;
+    const y = (((m.y + t * m.v * (world === 1 ? 3 : -1) - depth * 0.04) % 1) + 1) % 1;
     const x = m.x * w + 12 * Math.sin(m.y * 10 + t * m.r);
     const alpha = 0.5 + 0.37 * Math.sin(t * 1.7 + m.x * 42);
     c.globalAlpha = alpha;
     c.beginPath();
-    c.arc(x, y * h, m.r * (world === 2 ? 6 : 1.35), 0, Math.PI * 2);
-    c.fillStyle = light;
+    const r = m.r * (world === 2 ? 6 : 1.35);
+    c.ellipse(x, y * h, r, world === 1 ? r * 2 : r, 0, 0, Math.PI * 2);
+    c.fillStyle = ['#52ffe9', '#b4ffff', light, '#ffdc5e', '#e4b7ff'][world];
     if (world === 2) {
       c.strokeStyle = '#d8fffe90';
       c.lineWidth = 1.6;
@@ -202,11 +205,18 @@ export function scenery(
       c.arc(x - m.r * 2, y * h - m.r * 3, m.r, 0, Math.PI * 2);
     }
     c.fill();
-    if (world === 3 || world === 4) {
-      c.globalAlpha = alpha * 0.14;
-      c.beginPath();
-      c.arc(x, y * h, m.r * 4, 0, Math.PI * 2);
-      c.fill();
+    if (world !== 2) {
+      if ((world === 0 || world === 4) && alpha > 0.72) {
+        c.fillRect(x - r * 3, y * h - 0.7, r * 6, 1.4);
+        c.fillRect(x - 0.7, y * h - r * 4, 1.4, r * 8);
+      }
+      const radius = r * (world === 1 ? 18 : 6);
+      const aura = c.createRadialGradient(x, y * h, 0, x, y * h, radius);
+      aura.addColorStop(0, c.fillStyle);
+      aura.addColorStop(1, 'transparent');
+      c.fillStyle = aura;
+      c.globalAlpha = alpha * (world === 1 ? 0.12 : 0.46);
+      c.fillRect(x - radius, y * h - radius, radius * 2, radius * 2);
     }
   }
   c.restore();

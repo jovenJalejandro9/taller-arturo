@@ -19,7 +19,11 @@ export type Checkpoint = {
 export const rainbow = ['#ff4e83', '#ff933a', '#ffeb44', '#6aff80', '#39eafa', '#a883ff'];
 const speed = 615,
   gravity = 580,
-  step = 1 / 240;
+  substeps = 8,
+  frameTime = 1 / 60;
+export const baskets = [1000, 2500, 5000, 2500, 1000];
+export const rimRadius = 11;
+export const pointsFor = (p: Peg) => p.kind === 'green' || (p.target && p.kind !== 'gold') ? 500 : p.target ? 250 : 100;
 const clamp = (x: number, max: number) => Math.max(-max, Math.min(max, x));
 function angleTo({ x, y }: Point) {
   const dx = x - W / 2,
@@ -30,6 +34,13 @@ function angleTo({ x, y }: Point) {
   return clamp(Math.atan2(dx, dy - (gravity * t2) / 2), 1.47);
 }
 type Ball = Point & {
+  spin: number;
+  rotation: number;
+  impacts: number;
+  contact?: Point & { angle: number; age: number };
+  near: number;
+  anchor: Point;
+  stuck: number;
   vx: number;
   vy: number;
   r: number;
@@ -39,15 +50,42 @@ type Ball = Point & {
   last: number;
   trail: Point[];
 };
-export type Cue = 'fire' | 'return' | 'catch' | 'refill' | 'phase' | 'win' | 'wall' | 'quake' | Kind;
+export type Cue = 'fire' | 'return' | 'catch' | 'rim' | 'refill' | 'phase' | 'win' | 'wall' | 'quake'
+  | 'pop' | 'fever' | 'bonus' | 'pulse' | Kind;
 export type Signal = (cue: Cue, x: number, y: number, peg?: Peg) => void;
 
 export function currentY(x: number, t: number) {
   return 423 + Math.sin(x / 88 + t * 1.8) * 32;
 }
 
+function impact(b: Ball, nx: number, ny: number) {
+  b.spin = clamp(b.spin * 0.46 + (b.vy * nx - b.vx * ny) * 0.32 / b.r, 13);
+  b.impacts++;
+  b.contact = { x: b.x - nx * b.r, y: b.y - ny * b.r, angle: Math.atan2(ny, nx), age: 0 };
+}
+
+// Resolve against a moving round bumper in its local frame.
+function bumper(b: Ball, x: number, y: number, r: number, vx = 0, elasticity = 0.9) {
+  const dx = b.x - x, dy = b.y - y, size = b.r + r;
+  if (dx * dx + dy * dy >= size * size) return false;
+  const d = Math.hypot(dx, dy);
+  const nx = d ? dx / d : 0, ny = d ? dy / d : -1;
+  const approach = (b.vx - vx) * nx + b.vy * ny;
+  b.x = x + nx * (size + 0.05);
+  b.y = y + ny * (size + 0.05);
+  if (approach >= 0) return false;
+  b.vx -= (1 + elasticity) * approach * nx;
+  b.vy -= (1 + elasticity) * approach * ny;
+  if (approach > -32) return false;
+  impact(b, nx, ny);
+  return true;
+}
+
 // The same integration step drives previews, real shots and the offline player.
-function move(b: Ball, pegs: Peg[], world: number, magnet: boolean, t: number) {
+function move(b: Ball, pegs: Peg[], world: number, magnet: boolean, t: number, step: number) {
+  b.rotation += b.spin * step;
+  if (b.contact) b.contact.age += step;
+  b.near -= step;
   const friend = b.lock >= 0 ? pegs.find((p) => p.id === b.lock) : undefined;
   if (friend) {
     const a = Math.atan2(friend.y - b.y, friend.x - b.x);
@@ -85,11 +123,13 @@ function move(b: Ball, pegs: Peg[], world: number, magnet: boolean, t: number) {
   if (b.x < b.r || b.x > W - b.r) {
     b.vx = Math.abs(b.vx) * (b.x < b.r ? 0.9 : -0.9);
     b.x = Math.min(W - b.r, Math.max(b.r, b.x));
+    impact(b, b.x < W / 2 ? 1 : -1, 0);
     wall = true;
   }
   if (b.y < b.r) {
     b.vy = Math.abs(b.vy) * 0.82;
     b.y = b.r;
+    impact(b, 0, 1);
     wall = true;
   }
   for (const p of pegs) {
@@ -99,6 +139,7 @@ function move(b: Ball, pegs: Peg[], world: number, magnet: boolean, t: number) {
       size = b.r + p.r;
     const d2 = dx * dx + dy * dy;
     if (d2 >= size * size) {
+      if (p.target && d2 < (size + 12) ** 2) b.near = 0.22;
       if (p.id === b.last && d2 > (size + 6) ** 2) b.last = -1;
       continue;
     }
@@ -136,6 +177,7 @@ function move(b: Ball, pegs: Peg[], world: number, magnet: boolean, t: number) {
         b.vy -= bounce * dot * ny;
       }
     }
+    impact(b, nx, ny);
     return { peg: p, wall };
   }
   return { wall };
@@ -164,7 +206,23 @@ export class Game {
   misses = 0;
   bestCombo = 0;
   rescued = 0;
-  lit: Point[] = [];
+  // Permanent traces of a constellation/duet and the temporary, solid lights of a shot.
+  lit: Peg[] = [];
+  litPegs: (Peg & { since: number })[] = [];
+  resolving = false;
+  private nextPop = 0;
+  popped = 0;
+  rimHits = 0;
+  bulletTimeActive = false;
+  cameraZoom = 1;
+  focus = { x: W / 2, y: H / 2 };
+  private pulseTime = 0;
+  feverActive = false;
+  feverTime = 0;
+  hitStop = 0;
+  bonusScore = 0;
+  private landing = 0;
+  motionTime = 0;
   private before = 0;
   private phaseShots = 0;
   private links = 0;
@@ -172,6 +230,8 @@ export class Game {
   private wave = false;
   private rescueShot = false;
   private shotTime = 0;
+  private shotStart = 0;
+  private finalPhase = false;
   private bonus = false;
   private lantern = false;
   constructor(private signal: Signal = () => {}) {}
@@ -187,7 +247,16 @@ export class Game {
     return this.pegs.reduce((n, p) => n + Number(p.target || p.kind === 'star'), 0);
   }
   get bucketX() {
-    return W / 2 + 284 * Math.sin(this.time * 1.07);
+    return W / 2 + 284 * Math.sin(this.motionTime * 1.07);
+  }
+  get timeScale() {
+    return this.hitStop > 0 ? 0 : this.bulletTimeActive ? 0.24 : 1;
+  }
+  get mascotMood() {
+    if (this.feverActive || this.scene === 'LEVEL_CLEAR') return 'celebrate';
+    if (this.bulletTimeActive || this.balls.some((b) => b.near > 0)) return 'surprised';
+    if (this.balls.length && this.hits >= 3) return 'combo';
+    return this.balls.length ? 'tracking' : 'idle';
   }
   get ready() {
     return this.scene === 'PLAYING' && !this.balls.length;
@@ -199,7 +268,7 @@ export class Game {
     return this.ready && !this.holding && (this.demonstrating || this.idle + 1e-8 >= 8);
   }
   get stars() {
-    return 1 + Number(this.bestCombo >= 4) + Number(this.catches > 0);
+    return this.bonusScore ? 3 : 1 + Number(this.bestCombo >= 4) + Number(this.catches > 0);
   }
   get wake() {
     return this.board.mission === 'tickle' ? Math.floor((12 - this.remaining) / 4) : 0;
@@ -225,7 +294,21 @@ export class Game {
       score: this.score,
       ballsLeft: this.ballsLeft,
       goldenRemaining: this.remaining,
-      activeBalls: this.balls.length,
+      targetsRemaining: this.remaining,
+      litPegsCount: this.litPegs.length,
+      litPegs: this.litPegs,
+      cascading: this.resolving && !!this.litPegs.length,
+      popped: this.popped,
+      ready: this.ready,
+      rimHits: this.rimHits,
+      bulletTimeActive: this.bulletTimeActive,
+      cameraZoom: this.cameraZoom,
+      timeScale: this.timeScale,
+      hitStop: this.hitStop,
+      feverActive: this.feverActive,
+      bonusScore: this.bonusScore,
+      mascotMood: this.mascotMood,
+      activeBalls: this.resolving ? 0 : this.balls.length,
       power: this.power,
       angle: this.angle,
       shots: this.shots,
@@ -260,6 +343,10 @@ export class Game {
     this.ballsLeft = 12;
     this.score = this.time = this.victoryTime = this.hits = this.catches = this.boosts = 0;
     this.shots = this.rescued = this.bestCombo = 0;
+    this.motionTime = this.popped = this.rimHits = this.bonusScore = this.feverTime = 0;
+    this.hitStop = this.pulseTime = this.landing = 0;
+    this.cameraZoom = 1;
+    this.feverActive = this.bulletTimeActive = this.resolving = false;
     this.bonus = false;
     this.holding = this.demonstrating = false;
     if (save && save.level === level) {
@@ -275,9 +362,11 @@ export class Game {
 
   private loadPhase(phase: number) {
     this.phase = phase;
+    this.finalPhase = phase + 1 === chapters(this.level).length;
     this.phaseTime = this.phaseShots = this.misses = this.idle = 0;
     this.board = layout(this.level, phase);
     this.lit = [];
+    this.litPegs = [];
     this.angle = angleTo(this.suggestion());
   }
 
@@ -328,6 +417,12 @@ export class Game {
       boost: 0,
       gate: 0,
       last: -1,
+      spin: 3 + Math.sin(angle) * 7,
+      rotation: 0,
+      impacts: 0,
+      near: 0,
+      anchor: { x: 400, y: launchY },
+      stuck: 0,
       trail: [],
       lock,
     };
@@ -338,31 +433,35 @@ export class Game {
   private preview?: Game;
   private previewKey = '';
   private dots: Point[] = [];
+  firstBounce?: Point;
   guide() {
     if (!this.ready) return [];
     const moving = this.info.world === 1 || this.pegs.some((p) => p.orbit);
     const key = [this.level, this.phase, this.shots, this.power, this.angle, this.assisted,
-      moving ? Math.floor(this.time * 30) : 0].join('/');
+      moving || (this.dots.at(-1)?.y ?? 0) > catchY - 100 ? this.time : 0].join('/');
     if (this.previewKey === key) return this.dots;
     const sim = (this.preview ??= new Game());
     Object.assign(sim, this, {
       signal: () => {},
       preview: undefined,
       board: { ...this.board, pegs: this.pegs.map((p) => ({ ...p })) },
-      lit: this.lit.slice(),
+      lit: this.lit.map((p) => ({ ...p })),
+      litPegs: [],
       balls: [],
     });
     this.previewKey = key;
     this.dots = [];
+    this.firstBounce = undefined;
     sim.fire();
     const egg = sim.balls[0];
     let last = 90;
     for (let frame = 1; frame <= last; frame++) {
-      const vx = egg.vx, vy = egg.vy;
+      const impacts = egg.impacts;
       sim.tick();
-      if (!sim.balls.includes(egg) || sim.phase !== this.phase || egg.y >= catchY) break;
-      if (Math.abs(egg.vx - vx) > 85 || Math.abs(egg.vy - vy) > 85) {
-        if (last < 90) break;
+      if (!sim.balls.includes(egg) || sim.resolving || sim.phase !== this.phase || egg.y >= catchY) break;
+      if (egg.impacts !== impacts) {
+        if (this.firstBounce) break;
+        this.firstBounce = { x: egg.x, y: egg.y };
         last = Math.min(last, frame + 18);
       }
       if (frame % 2) this.dots.push({ x: egg.x, y: egg.y });
@@ -373,9 +472,10 @@ export class Game {
   fire() {
     if (!this.ready) return;
     this.shots++;
+    this.shotStart = this.time;
     this.ballsLeft--;
     this.before = this.remaining;
-    this.hits = this.shotTime = this.idle = 0;
+    this.hits = this.shotTime = this.idle = this.popped = 0;
     this.lantern = false;
     this.lastProgress = 0;
     this.wave = this.power === 'giant';
@@ -394,16 +494,18 @@ export class Game {
     if (index < 0) return; // A duet or a flower can already have collected it.
     if (p.target) this.lastProgress = this.shotTime;
     if (p.kind !== 'spring' && p.kind !== 'portal') this.pegs.splice(index, 1);
+    if (p.kind === 'gold' || p.kind === 'blue' || p.kind === 'ice' || p.kind === 'comet' || p.kind === 'feather')
+      this.litPegs.push({ ...p, since: this.time });
     if (p.kind === 'star') {
-      this.lit.push({ x: p.x, y: p.y });
+      this.lit.push(p);
       const next = this.pegs.find((q) => q.kind === 'star');
       if (next) next.target = true;
     }
-    if (p.kind === 'light' || p.kind === 'note') this.lit.push({ x: p.x, y: p.y });
+    if (p.kind === 'light' || p.kind === 'note') this.lit.push(p);
     if (p.kind === 'baby') this.rescued++;
     this.hits++;
     this.bestCombo = Math.max(this.bestCombo, this.hits);
-    this.score += (p.target ? 100 : 25) * Math.min(this.hits, 8);
+    this.score += pointsFor(p);
     this.signal(p.kind, p.x, p.y, p);
     if (p.kind === 'note') {
       const twin = this.pegs.find((q) => q.id === (p.id ^ 1));
@@ -411,7 +513,7 @@ export class Game {
     }
     if (p.kind === 'feather' && (this.remaining === 8 || this.remaining === 4)) {
       // Turn the carousel without jumping the feathers, then ease up for the last four.
-      for (const q of this.pegs) {
+      for (const q of [...this.pegs, ...this.litPegs]) {
         const nextSpeed = this.wake === 1 ? -q.speed * 1.25 : -q.speed * 0.52;
         q.offset += (q.speed - nextSpeed) * this.phaseTime;
         q.speed = nextSpeed;
@@ -463,16 +565,58 @@ export class Game {
         b.lock = next.id;
       }
     }
-    if (this.remaining) return;
-    this.balls.length = 0;
-    this.misses = 0;
+    if (!this.remaining) {
+      this.balls = [b];
+      this.bulletTimeActive = false;
+      if (this.finalPhase) {
+        this.feverActive = true;
+        this.hitStop = 0.065;
+        b.lock = -1;
+        b.vx = clamp(b.vx, 375);
+        b.vy = -230;
+        this.signal('fever', p.x, p.y);
+      } else this.settle();
+    }
+  }
+
+  // Keep the finishing egg for its absorption animation until the last crystal pops.
+  private settle() {
+    this.resolving = true;
+    this.bulletTimeActive = false;
+    this.nextPop = this.time + 0.055;
+    this.landing = this.time;
+    this.misses = this.remaining === this.before ? this.misses + 1 : 0;
     this.refill();
-    if (this.phase + 1 < chapters(this.level).length) {
-      this.loadPhase(this.phase + 1);
-      this.signal('phase', p.x, p.y);
-    } else {
+    if (this.misses) this.angle = angleTo(this.suggestion());
+  }
+
+  get fade() {
+    return this.resolving ? Math.max(0, 1 - (this.time - this.landing) / 0.18) : 1;
+  }
+
+  private pop(index: number) {
+    const [p] = this.litPegs.splice(index, 1);
+    this.popped++;
+    this.signal('pop', p.x, p.y, p);
+  }
+
+  private resolve() {
+    if (this.litPegs.length && this.time + 1e-8 >= this.nextPop) {
+      this.pop(0);
+      this.nextPop += 0.055;
+    }
+    if (this.litPegs.length || this.fade > 0 || this.cameraZoom > 1 || (this.feverActive && this.feverTime < 1.9)) return;
+    const [b] = this.balls;
+    this.balls = [];
+    this.resolving = false;
+    if (this.remaining) return;
+    if (this.feverActive) {
+      this.feverActive = false;
       this.scene = 'LEVEL_CLEAR';
-      this.signal('win', p.x, p.y);
+      this.signal('win', b.x, b.y);
+    } else {
+      this.loadPhase(this.phase + 1);
+      this.signal('phase', b.x, b.y);
     }
   }
 
@@ -482,17 +626,109 @@ export class Game {
     this.signal('refill', 400, 400);
   }
 
-  tick() {
-    if (this.scene === 'LEVEL_CLEAR') this.victoryTime += 1 / 60;
+  private trackTarget() {
+    this.bulletTimeActive = false;
+    if (!this.resolving && !this.feverActive && this.remaining === 1) {
+      const p = this.pegs.find((q) => q.target)!;
+      let closest = 155;
+      for (const b of this.balls) {
+        const dx = p.x - b.x, dy = p.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= closest) continue;
+        // Test the swept centre line in the moving target's reference frame.
+        const a = p.offset + p.speed * this.phaseTime;
+        const vx = b.vx + p.speed * p.orbit * Math.sin(a);
+        const vy = b.vy - p.speed * p.orbit * Math.cos(a) * (p.orbit > 50 ? 1 : 0.38);
+        const v = Math.hypot(vx, vy);
+        if (b.lock !== p.id && (v < 45 || dx * vx + dy * vy <= 0 ||
+            Math.abs(dx * vy - dy * vx) > (p.r + b.r) * v)) continue;
+        closest = d;
+        this.bulletTimeActive = true;
+        this.focus = { x: (b.x + p.x) / 2, y: (b.y + p.y) / 2 };
+      }
+    }
+    if (this.bulletTimeActive) {
+      if ((this.pulseTime -= frameTime) <= 0) {
+        this.signal('pulse', this.focus.x, this.focus.y);
+        this.pulseTime = 0.34;
+      }
+    } else this.pulseTime = 0;
+    if (this.hitStop <= 0) {
+      const target = this.bulletTimeActive ? 1.42 : 1;
+      this.cameraZoom += (target - this.cameraZoom) * 0.19;
+      if (Math.abs(this.cameraZoom - target) < 0.004) this.cameraZoom = target;
+    }
+  }
+
+  private rims(b: Ball) {
+    const fever = this.feverActive;
+    if (b.y < catchY - rimRadius - b.r || b.y >= catchY) return;
+    const vx = fever ? 0 : 284 * 1.07 * Math.cos(this.motionTime * 1.07);
+    for (let i = 0; i < (fever ? 4 : 2); i++) {
+      const x = fever ? (i + 1) * W / 5 : this.bucketX + (i - 0.5) * bucketWidth;
+      if (bumper(b, x, catchY, rimRadius, vx, fever ? 0.38 : 0.87)) {
+        // Break a perfectly vertical balance on top of a divider.
+        if (Math.abs(b.vx) < 90) b.vx = b.x < x ? -90 : 90;
+        if (fever) b.vx = Math.sign(b.x - x || 1) * Math.max(185, Math.abs(b.vx));
+        this.rimHits++;
+        this.signal('rim', x, catchY);
+      }
+    }
+  }
+
+  private checkStuck(b: Ball, dt: number) {
+    if (Math.hypot(b.anchor.x - b.x, b.anchor.y - b.y) > 24) {
+      b.anchor.x = b.x;
+      b.anchor.y = b.y;
+      b.stuck = 0;
+    } else if ((b.stuck += dt) > 0.75) {
+      for (let k = this.litPegs.length - 1; k >= 0; k--) {
+        const p = this.litPegs[k];
+        if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r + 24) this.pop(k);
+      }
+      b.vy = 190;
+      b.stuck = 0;
+    }
+  }
+
+  // Deterministic entry to the last approach. The actual collision, zoom, bonus
+  // and prize still run through the same simulation as a normal shot.
+  triggerLastTargetDrama() {
     if (this.scene !== 'PLAYING') return;
+    this.loadPhase(chapters(this.level).length - 1);
+    this.phaseTime = 1;
+    const p = this.pegs.filter((q) => q.kind === 'star' || q.kind === 'feather').at(-1)!;
+    p.target = true;
+    animate(p, this.phaseTime);
+    this.board.pegs = [p];
+    this.fire();
+    const [b] = this.balls;
+    this.balls = [b];
+    b.x = p.x;
+    b.y = p.y - 150;
+    b.lock = p.id;
+    b.vx = 0;
+    b.vy = speed;
+    this.trackTarget();
+  }
+
+  private advanceBoard(dt: number) {
+    this.motionTime += dt;
+    this.phaseTime += dt;
+    for (const p of this.pegs) animate(p, this.phaseTime);
+    for (const p of this.litPegs) animate(p, this.phaseTime);
+    for (const p of this.lit) animate(p, this.phaseTime);
+  }
+
+  tick() {
+    if (this.scene === 'LEVEL_CLEAR') this.victoryTime += frameTime;
+    if (this.scene !== 'PLAYING') return;
+    this.time += frameTime;
     if (this.ready) {
-      if (!this.holding) this.idle += 1 / 60;
-      this.time += 1 / 60;
-      this.phaseTime += 1 / 60;
-      for (const p of this.pegs) animate(p, this.phaseTime);
+      if (!this.holding) this.idle += frameTime;
+      this.advanceBoard(frameTime);
       if (this.hint) {
         this.angle = angleTo(this.suggestion());
-        // Show the gesture first. Only the current level can play along unattended.
         if (this.idle + 1e-8 >= (this.demonstrating ? 2.5 : 11)) {
           this.demonstrating = true;
           this.fire();
@@ -500,13 +736,24 @@ export class Game {
       }
       return;
     }
-    for (let i = 0; i < 4; i++) {
-      this.time += step;
-      this.phaseTime += step;
-      this.shotTime += step;
-      for (const p of this.pegs) animate(p, this.phaseTime);
+    this.trackTarget();
+    if (this.feverActive) this.feverTime += frameTime;
+    if (this.resolving) {
+      this.resolve();
+      return;
+    }
+    for (let i = 0; i < substeps; i++) {
+      const step = frameTime / substeps;
+      if (this.hitStop > 0) {
+        this.hitStop = Math.max(0, this.hitStop - step);
+        continue;
+      }
+      const dt = step * this.timeScale;
+      this.advanceBoard(dt);
+      this.shotTime += dt;
       for (let j = this.balls.length - 1; j >= 0; j--) {
         const b = this.balls[j];
+        if (this.feverActive) b.vy += 550 * dt;
         if (i === 0) {
           const dot = b.trail.length < 17 ? { x: 0, y: 0 } : b.trail.pop()!;
           dot.x = b.x;
@@ -514,34 +761,52 @@ export class Game {
           b.trail.unshift(dot);
         }
         const { peg, wall } = move(
-          b,
-          this.pegs,
-          this.info.world,
-          this.power === 'magnet' || this.misses > 0,
-          this.time,
+          b, this.feverActive ? [] : this.pegs, this.feverActive ? -1 : this.info.world,
+          this.power === 'magnet' || this.misses > 0, this.motionTime, dt,
         );
         if (wall) this.signal('wall', b.x, b.y);
         if (peg) {
           this.hit(peg, b);
-          if (!this.balls.length) return;
+          if (this.resolving || this.feverActive) return;
         }
-        const caught = b.y >= catchY && b.y < catchY + 5 && Math.abs(b.x - this.bucketX) <= bucketWidth / 2;
-        const stalled = this.shotTime - this.lastProgress > 2 || this.shotTime > 5.5;
+        this.rims(b);
+        if (this.feverActive) {
+          if (b.y >= catchY) {
+            this.bonusScore = baskets[Math.floor(b.x * 5 / W)];
+            this.score += this.bonusScore;
+            this.signal('bonus', b.x, catchY);
+            this.settle();
+            return;
+          }
+          continue;
+        }
+        if (b.lock < 0 && !(b.r > 20 && b.boost > 0)) {
+          for (const p of this.litPegs) {
+            if ((p.kind === 'gold' || p.kind === 'blue') && bumper(b, p.x, p.y, p.r, 0, 0.76))
+              this.signal('wall', b.x, b.y);
+          }
+        }
+        this.checkStuck(b, dt);
+        const caught = b.vy > 0 && b.y >= catchY && b.y < catchY + 5 && Math.abs(b.x - this.bucketX) < bucketWidth / 2;
+        // The 5.5 s safety limit includes slow motion, zoom release, cascade and bonus fall.
+        const tail = this.finalPhase ? 2.45 : Math.max(0.45, this.litPegs.length * 0.055);
+        const elapsed = this.time - this.shotStart;
+        const stalled = this.bulletTimeActive
+          ? elapsed >= (this.finalPhase ? 3.5 : 5 - this.litPegs.length * 0.055)
+          : this.shotTime - this.lastProgress > 2 || elapsed >= 5.34 - tail;
         if (caught || b.y > H + b.r || stalled) {
           if (!caught && b.y < H && stalled) this.signal('return', b.x, b.y);
-          this.balls.splice(j, 1);
           if (caught) {
             this.ballsLeft++;
             this.catches++;
             if (this.catches % 3 === 0) this.bonus = true;
             this.signal('catch', b.x, catchY - 30);
           }
-          if (!this.balls.length) {
-            this.misses = this.remaining === this.before ? this.misses + 1 : 0;
-            this.refill();
-            if (this.misses) this.angle = angleTo(this.suggestion());
+          if (this.balls.length === 1) {
+            this.settle();
             return;
           }
+          this.balls.splice(j, 1);
         }
       }
     }

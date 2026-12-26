@@ -1,8 +1,19 @@
 # ExecPlan · Dino Rebotes Mágicos V2
 
-El contrato vigente es V2 en `feature_list.json` y los dos encargos de `milestones/`. El historial de M1 queda al final. Las comprobaciones y tiempos se registran en [PROGRESS.md](PROGRESS.md).
+El contrato vigente es M2 en `feature_list.json` y [el encargo de M2](milestones/M2.md). La campaña sigue siendo la de V2. Las comprobaciones y tiempos se registran en [PROGRESS.md](PROGRESS.md).
 
 ## Decision Log
+
+### M2 · 27 de diciembre de 2026
+
+- Los mundos pintados corresponden a los niveles 1–8, 9–16 y 33–40. El lago y el bosque usan sus cuadrantes de `bg_vistas`. Se mantienen los 216 tableros, las ilustraciones y el guardado V2. La cascada añade muelles junto a la corriente y el cráter hace girar la constelación completa. El acompañante elegido sigue viajando en el cubo. Pip usa el anfitrión 41–45 de cada mundo.
+- La guía clona el tablero y ensaya el tiro completo a 60 Hz con ocho subpasos. Se separan el tiempo transcurrido, el movimiento a escala y los rastros permanentes de las fichas del tiro. Los huevos dorados y cristales azules encendidos siguen desviando la bola sin volver a puntuar. A los 750 ms de atasco se liberan los obstáculos cercanos. Al aterrizar se retiran por orden cada 55 ms. Se reserva parte del límite de 5,5 s para la cascada y la caída de bonus, con margen para el acercamiento al último objetivo.
+- Las piezas auxiliares suman 100 puntos, los huevos de oro 250 y los objetivos especiales y esmeraldas 500. Los mensajes muestran el incremento real. Solo el último impacto de la última cámara inicia la fiesta. El huevo que acierta cae en una de cinco cestas, se suma un único bonus y se guardan las tres estrellas tras la celebración. Se respetan los antiguos récords y premios.
+- El zoom máximo es 1,42×, con el encuadre limitado a los bordes. El pulso y la música siguen el reloj real mientras la bola y la escena se mueven a 0,24×. Tras 65 ms de pausa de impacto se recupera el encuadre. En vertical la mascota ocupa la esquina libre del cañón. Los marcadores de móvil ceden su espacio a los avisos breves. El premio usa `overflow: clip` para que seleccionar el dino no desplace las estrellas.
+- El acompañamiento y la fanfarria son originales. Web Audio sintetiza acordes, marimba y arpa en do mayor y fa lidio. Las pistas opcionales se resuelven desde el manifiesto por `bgm_world0`…`bgm_world4` o por paisaje (`bgm_cueva`, `bgm_cascada`, `bgm_lago`, `bgm_bosque`, `bgm_crater`) y `bgm_fever`. Se funden las fuentes durante unos 700 ms y se baja el acompañamiento al 22 % en cámara lenta. La síntesis permanece disponible si falta una pista o falla su decodificación.
+- En depuración, `triggerLastTargetDrama` prepara el acercamiento al último objetivo de una cámara final real y deja que la física resuelva el impacto. `clearLevel` adelanta la demostración automática. Para comprobar ambos nombres de captura del cráter, `m2-level5-crater.png` muestra el apuntado y `m2-level3-crater.png` el imán en vuelo en el nivel 33. Se actualiza el verificador local del manifiesto según el encargo de M2.
+
+### Historial de V2
 
 - 2026-12-26. El encargo V2 cierra la referencia de rebotes y autoriza rehacer el juego sin repetir las preguntas. Se mantiene Phaser 3 en Canvas, con HUD DOM de UI Kit y una simulación independiente. El tablero lógico de 800 × 826 reserva espacio para el cañón y el cubo en las dos orientaciones.
 - La física usa 60 pasos por segundo y cuatro subpasos de colisión. La guía comparte el integrador. El límite de 5,5 segundos por lanzamiento retira los vuelos atrapados sin penalización. Los portales tienen un periodo de salida protegido. La ayuda también está disponible para el bot.

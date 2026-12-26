@@ -10,10 +10,11 @@ import {
   registerGameDebug,
 } from '@arturo/game-core';
 import { levels, missions } from './content';
-import { Game, W, H, powers, type Power, type Signal } from './game';
+import { Game, W, H, powers, pointsFor, type Power, type Signal } from './game';
 import { Progress } from './progress';
+import { backgrounds } from './scenery';
 import { Effects, mountGame } from './render';
-import { Sound, type Voice } from './sound';
+import { Sound } from './sound';
 import { View, root, el, theme } from './view';
 
 const boot = readGameBootParams();
@@ -25,12 +26,8 @@ const field = el('field');
 let world = Math.floor((profile.unlocked - 1) / 8);
 let idle = 0,
   album = false,
-  hintSpoken = false,
-  calloutTime = 0,
-  greeted = false;
+  calloutTime = 0;
 let view: View, sound: Sound, paint: () => void;
-const worldVoice = () => ('vo_mundo' + (world + 1)) as Voice;
-
 function message(text: string) {
   el('callout').textContent = text;
   el('callout').hidden = false;
@@ -38,8 +35,9 @@ function message(text: string) {
 }
 
 const signal: Signal = (cue, x, y, peg) => {
-  fx.burst(cue, x, y, game.hits, game.info.boss);
-  sound.effect(cue, game.hits);
+  if (cue !== 'pulse') fx.burst(cue, x, y, game.hits, game.info.boss,
+    peg && cue !== 'pop' ? pointsFor(peg) : 0);
+  sound.effect(cue, cue === 'pop' ? game.popped : game.hits, game.info.world);
   switch (cue) {
     case 'phase':
       if (game.level === profile.unlocked && !profile.records[game.level]) {
@@ -47,51 +45,33 @@ const signal: Signal = (cue, x, y, peg) => {
         profile.save();
       }
       message(missions[game.board.mission]);
-      if (game.board.mission === 'tickle') sound.narrate('vo_jefe');
-      else sound.cheer(game.phase % 2 ? 'vo_genial' : 'vo_muy_bien');
       break;
     case 'win': {
-      const first = !profile.records[game.level];
       profile.complete(game.level, game.stars, game.score, rng.int(1, 5));
       idle = 0;
       view.prize(false);
-      sound.narrate(game.info.boss ? 'vo_jefe_amigo' : first ? 'vo_nivel_superado' : 'vo_increible_arturo');
-      if (game.level === 40) sound.say('vo_ganaste_arturo');
-      else if (game.info.boss && first) sound.say('vo_mundo_nuevo');
-      if (first) sound.say(game.info.chest ? 'vo_premio' : 'vo_pegatina');
       break;
     }
-    case 'green':
-      sound.cheer('vo_poder_nuevo');
-      break;
     case 'baby':
       fx.rescue(x, y, peg!.skin!);
-      if (game.rescued % 8 === 1) sound.say('vo_bebe_rescatado');
       break;
     case 'note':
       if (game.lit.length % 2 === 0) fx.flash(game.lit.at(-2)!, game.lit.at(-1)!);
       break;
     case 'light':
       if (game.lit.length > 1) fx.flash(game.lit.at(-2)!, game.lit.at(-1)!);
-      if (game.hits === 5) sound.cheer('vo_super_combo');
       break;
     case 'refill':
-      sound.say('vo_huevos_extra');
       message('+5');
       break;
     case 'catch':
       if (game.catches % 3 === 0) {
         message('★ ¡Tiro mágico! ★');
-        sound.cheer('vo_guau');
       }
       break;
-    case 'wall':
-    case 'fire':
-    case 'return':
+    case 'fever':
+      el('callout').hidden = true;
       break;
-    default:
-      if (game.hits === 5) sound.cheer('vo_super_combo');
-      if (game.hits === 10) sound.cheer('vo_increible_arturo');
   }
 };
 const game = new Game(signal);
@@ -100,15 +80,10 @@ fx.world = world;
 
 function interact() {
   idle = 0;
-  hintSpoken = false;
   game.interact();
 }
 function render() {
   const hint = game.scene === 'PLAYING' ? game.hint : idle >= 8;
-  if (hint && !hintSpoken && game.ready) {
-    sound.cheer('vo_como');
-    hintSpoken = true;
-  }
   view.sync(sound.muted, hint);
   paint();
 }
@@ -117,6 +92,10 @@ function menu(nextWorld = world, book = false) {
   if (game.scene !== 'MENU') fx.reset();
   game.scene = 'MENU';
   game.balls.length = 0;
+  game.litPegs = [];
+  game.bulletTimeActive = game.feverActive = game.resolving = false;
+  game.cameraZoom = 1;
+  game.hitStop = 0;
   album = book;
   world = fx.world = nextWorld;
   view.map(world, album);
@@ -133,12 +112,6 @@ function start(id: number, bypass = false) {
   world = fx.world = game.info.world;
   theme(world);
   el('callout').hidden = true;
-  const guide = game.board.mission === 'tickle'
-    ? 'vo_jefe'
-    : game.level === 1 || game.phase > 0 ? 'vo_como' : 'vo_rompe_huevos';
-  if (!greeted) sound.narrate('vo_hola_arturo', guide, worldVoice());
-  else sound.narrate(worldVoice(), guide);
-  greeted = true;
 }
 function pause() {
   cancelDrag();
@@ -146,12 +119,10 @@ function pause() {
   if (game.scene === 'PAUSED') {
     stopHold();
     game.scene = 'PLAYING';
-    sound.narrate('vo_otra_vez');
   } else if (game.scene === 'PLAYING') {
     game.scene = 'PAUSED';
     el('reset').hidden = false;
     el('confirm').hidden = true;
-    sound.narrate('vo_descanso');
   }
 }
 function select(power: Power) {
@@ -160,14 +131,12 @@ function select(power: Power) {
   game.power = profile.power = power;
   profile.save();
   sound.effect('green', powers.indexOf(power) + 3);
-  sound.cheer('vo_poder_nuevo');
 }
 function wear(id: number) {
   if (!profile.records[id]) return;
   profile.skin = id;
   profile.save();
   sound.effect('phase', 0);
-  sound.cheer('vo_dino_nuevo');
   if (album) view.map(world, true);
   else view.prize(true);
 }
@@ -214,7 +183,6 @@ function wire() {
     const d = b.dataset;
     if (d.world) {
       menu(Number(d.world) - 1, album);
-      sound.narrate(worldVoice());
     } else if (d.level) start(Number(d.level));
     else if (d.power) select(d.power as Power);
     else if (d.skin) wear(Number(d.skin));
@@ -226,12 +194,10 @@ function wire() {
           break;
         case 'book':
           menu(world, true);
-          sound.narrate('vo_album');
           break;
         case 'home':
           stopHold();
           menu();
-          sound.narrate('vo_elige_mundo');
           break;
         case 'sound':
           sound.toggle();
@@ -245,7 +211,6 @@ function wire() {
           break;
         case 'open':
           view.prize(true);
-          sound.say('vo_dino_nuevo');
           sound.effect('green', 6);
           fx.burst('win', 400, 415, 0, true);
           break;
@@ -255,11 +220,9 @@ function wire() {
         case 'next':
           if (game.level === 40) {
             menu(world, true);
-            sound.narrate('vo_album');
           } else if (game.level >= profile.unlocked) menu(Math.floor((profile.unlocked - 1) / 8));
           else if (game.info.boss) {
             menu(world + 1);
-            sound.narrate(worldVoice());
           } else start(game.level + 1);
           break;
         case 'cancel':
@@ -271,7 +234,6 @@ function wire() {
           profile.reset();
           game.power = profile.power;
           menu(0);
-          sound.narrate('vo_elige_mundo');
           break;
       }
     render();
@@ -339,7 +301,7 @@ function connect() {
       fx.tick(game);
       if (game.scene !== 'PAUSED' && calloutTime > 0 && (calloutTime -= dt) <= 0) el('callout').hidden = true;
       idle += dt;
-      sound.music(world, game.scene === 'PAUSED');
+      sound.music(world, game.scene === 'PAUSED', game.bulletTimeActive, game.feverActive);
       input.endFrame();
     },
     onRender: render,
@@ -357,7 +319,11 @@ function connect() {
         gift: profile.gift,
         stars: profile.records[game.level]?.stars ?? 0,
         muted: sound.muted,
-        voices: sound.loaded,
+        bgmSource: sound.source,
+        musicLevel: sound.musicLevel,
+        background: backgrounds[world],
+        guide: game.guide(),
+        firstBounce: game.ready ? game.firstBounce : undefined,
       }),
       advanceTime: (ms) => loop.advanceTime(ms),
       loadLevel: (id) => {
@@ -379,6 +345,15 @@ function connect() {
           case 'fire':
             game.fire();
             break;
+          case 'triggerLastTargetDrama':
+            start(p?.level ?? game.level, true);
+            game.triggerLastTargetDrama();
+            break;
+          case 'clearLevel':
+            // Fast-forward the companion's actual shots, including all phase saves.
+            cancelDrag();
+            if (game.scene === 'PLAYING') loop.advanceTime(180_000);
+            break;
           case 'selectPower':
             select(p?.power ?? (payload as Power));
             break;
@@ -398,7 +373,7 @@ function connect() {
 }
 
 void loadAssetManifest().then((manifest) => {
-  sound = new Sound(manifest, boot.seed);
+  sound = new Sound(manifest);
   mountGame(game, fx, profile, manifest, (draw, art) => {
     paint = draw;
     view = new View(game, profile, art);

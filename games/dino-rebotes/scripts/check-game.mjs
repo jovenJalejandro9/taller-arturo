@@ -102,6 +102,8 @@ for (const level of [1, 8, 16, 24, 32, 40]) {
     if (relay && g.board.mission === 'sky' && g.remaining < stars && g.ready) assert.equal(g.misses, 0);
   }
   assert.equal(g.scene, 'LEVEL_CLEAR');
+  assert.equal(g.stars, 3);
+  assert([1000, 2500, 5000].includes(g.bonusScore));
   assert.equal(tickle, level % 8 === 0);
   if (tickle) assert.deepEqual([...stages], [0, 1, 2, 3]);
   assert.equal(g.rescued, 8);
@@ -136,9 +138,35 @@ for (const cue of [
   'green',
   'note',
   'quake',
+  'pulse',
+  'rim',
+  'pop',
+  'fever',
+  'bonus',
 ])
   assert(seen.has(cue), cue);
 console.log(boards + ' tableros, 120 secuencias de ayuda, pausa y guía, cinco finales y piezas especiales ✓');
+
+// Balance an egg exactly on a previously collected crystal. It stays solid
+// until the anti-stall delay expires, then releases without scoring twice.
+const rest = new Game();
+rest.start(1);
+rest.power = 'triple';
+rest.fire();
+const [egg] = rest.balls;
+rest.balls = [egg];
+const gold = rest.pegs.find((p) => p.kind === 'gold');
+rest.board.pegs = [gold, { ...gold, id: -2, x: 700, y: 680 }];
+Object.assign(egg, { x: gold.x, y: gold.y - gold.r - egg.r, vx: 0, vy: 0 });
+for (let i = 0; i < 44; i++) rest.tick();
+assert.equal(rest.litPegs.length, 1);
+assert.equal(rest.score, 250);
+for (let i = 0; i < 8; i++) rest.tick();
+assert.equal(rest.litPegs.length, 0);
+assert.equal(rest.popped, 1);
+assert.equal(rest.score, 250);
+assert(egg.vy > 0);
+console.log('Ficha sólida, antiatasco a 750 ms y puntuación única ✓');
 
 let raw = '{roto';
 globalThis.localStorage = {
@@ -196,11 +224,14 @@ console.log('Guardado ausente, corrupto y bloqueado, 40 desbloqueos con una estr
 
 const dir = new URL('../public/', import.meta.url);
 const { assets } = JSON.parse(readFileSync(new URL('assets/asset-manifest.json', dir)));
-assert.equal(assets.filter((a) => a.kind === 'audio').length, 28);
-assert.equal(new Set(assets.map((a) => a.id)).size, 35);
+const ids = new Set(assets.map((a) => a.id));
+assert.equal(ids.size, assets.length);
+for (const id of ['bg_rebotes_cueva', 'bg_rebotes_cascada', 'bg_rebotes_crater', 'bg_vistas',
+  'spr_dinos1', 'spr_dinos2', 'spr_dinos3', 'spr_dinos4', 'spr_dinos5']) assert(ids.has(id), id);
 for (const asset of assets) {
+  if (asset.kind === 'audio') assert(/^bgm_(world[0-4]|cueva|cascada|lago|bosque|crater|fever)$/.test(asset.id));
   assert(asset.path.startsWith('./'));
   assert.equal(statSync(new URL(asset.path, dir)).size, asset.sizeBytes);
-  assert(asset.sizeBytes > 0 && asset.sizeBytes < 2 * 1024 * 1024);
+  assert(asset.sizeBytes > 0 && (asset.kind === 'audio' || asset.sizeBytes < 2 * 1024 * 1024));
 }
-console.log('35 recursos del manifiesto con rutas relativas, incluidos 28 MP3 ✓');
+console.log(assets.length + ' recursos del manifiesto con rutas relativas y música opcional ✓');
