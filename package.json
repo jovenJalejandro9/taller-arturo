@@ -1,0 +1,26 @@
+{
+  "name": "taller-arturo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "games/*"
+  ],
+  "scripts": {
+    "dev:hub": "npm -w apps/hub run dev",
+    "build:hub": "npm -w apps/hub run build",
+    "build:pages": "node scripts/build-pages.mjs",
+    "new:game": "node scripts/new-game.mjs",
+    "build:assets": "node scripts/build-assets.mjs",
+    "typecheck": "npm run --workspaces --if-present typecheck",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

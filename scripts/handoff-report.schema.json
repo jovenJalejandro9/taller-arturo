@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "milestone_id",
+    "status",
+    "summary",
+    "files_changed",
+    "checks_run",
+    "screenshots",
+    "decisions_made",
+    "blockers",
+    "next_suggested_step"
+  ],
+  "properties": {
+    "milestone_id": {
+      "type": "string",
+      "description": "Identifier of the executed milestone, e.g. M1"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["completed", "blocked", "needs_review"],
+      "description": "Execution outcome"
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise summary of what was implemented and verified"
+    },
+    "files_changed": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "checks_run": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "passed", "notes"],
+        "properties": {
+          "command": { "type": "string" },
+          "passed": { "type": "boolean" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "screenshots": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "decisions_made": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "blockers": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "next_suggested_step": {
+      "type": "string"
+    }
+  }
+}
