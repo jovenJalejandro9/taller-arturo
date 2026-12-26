@@ -7,7 +7,7 @@
     {
       "id": "M1",
       "title": "Juego completo v1: 3 niveles jurásicos, 3 poderes, música pentatónica, voces y QA visual",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "high",
       "scope_files": [
         "games/dino-rebotes/src/**",

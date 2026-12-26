@@ -7,7 +7,7 @@
     {
       "id": "M1",
       "title": "Juego completo v1: 3 fases jurásicas, Jefe Mega-Spino, 3 poderes, voces y QA visual",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "high",
       "scope_files": [
         "games/dino-heroe/src/**",
