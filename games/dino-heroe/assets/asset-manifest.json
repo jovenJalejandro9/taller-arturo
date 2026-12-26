@@ -1,0 +1,48 @@
+{
+  "generatedAt": "2026-12-26T15:15:15.665Z",
+  "game": "dino-heroe",
+  "assets": [
+    {
+      "id": "bg_heroe_pradera",
+      "kind": "background",
+      "path": "./assets/2d/bg_heroe_pradera.jpg",
+      "sizeBytes": 698005
+    },
+    {
+      "id": "vo_ganaste_arturo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_ganaste_arturo.mp3",
+      "sizeBytes": 31773
+    },
+    {
+      "id": "vo_hola_arturo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_hola_arturo.mp3",
+      "sizeBytes": 28941
+    },
+    {
+      "id": "vo_increible_arturo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_increible_arturo.mp3",
+      "sizeBytes": 16077
+    },
+    {
+      "id": "vo_nivel_superado",
+      "kind": "audio",
+      "path": "./assets/audio/vo_nivel_superado.mp3",
+      "sizeBytes": 19221
+    },
+    {
+      "id": "vo_poder_nuevo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_poder_nuevo.mp3",
+      "sizeBytes": 16725
+    },
+    {
+      "id": "vo_super_combo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_super_combo.mp3",
+      "sizeBytes": 16173
+    }
+  ]
+}

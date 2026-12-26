@@ -1,0 +1,36 @@
+{
+  "generatedAt": "2026-12-26T15:15:15.011Z",
+  "game": "dino-bola-3d",
+  "assets": [
+    {
+      "id": "vo_ganaste_arturo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_ganaste_arturo.mp3",
+      "sizeBytes": 31773
+    },
+    {
+      "id": "vo_hola_arturo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_hola_arturo.mp3",
+      "sizeBytes": 28941
+    },
+    {
+      "id": "vo_increible_arturo",
+      "kind": "audio",
+      "path": "./assets/audio/vo_increible_arturo.mp3",
+      "sizeBytes": 16077
+    },
+    {
+      "id": "vo_nivel_superado",
+      "kind": "audio",
+      "path": "./assets/audio/vo_nivel_superado.mp3",
+      "sizeBytes": 19221
+    },
+    {
+      "id": "vo_que_gigante",
+      "kind": "audio",
+      "path": "./assets/audio/vo_que_gigante.mp3",
+      "sizeBytes": 18933
+    }
+  ]
+}
