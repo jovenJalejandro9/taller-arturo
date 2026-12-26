@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T19:48:26.578Z",
+  "generatedAt": "2026-12-26T19:55:27.263Z",
   "game": "dino-rebotes",
   "assets": [
     {
@@ -7,6 +7,42 @@
       "kind": "background",
       "path": "./assets/2d/bg_rebotes_cueva.jpg",
       "sizeBytes": 602252
+    },
+    {
+      "id": "bg_vistas",
+      "kind": "background",
+      "path": "./assets/2d/bg_vistas.webp",
+      "sizeBytes": 492658
+    },
+    {
+      "id": "spr_dinos1",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos1.webp",
+      "sizeBytes": 458538
+    },
+    {
+      "id": "spr_dinos2",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos2.webp",
+      "sizeBytes": 687280
+    },
+    {
+      "id": "spr_dinos3",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos3.webp",
+      "sizeBytes": 445888
+    },
+    {
+      "id": "spr_dinos4",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos4.webp",
+      "sizeBytes": 531136
+    },
+    {
+      "id": "spr_dinos5",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos5.webp",
+      "sizeBytes": 455960
     },
     {
       "id": "vo_album",

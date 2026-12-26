@@ -37,6 +37,21 @@ const icons: Record<string, string> = {
     <path fill="none" stroke="white" stroke-opacity=".65" d="M19 41V56Q19 81 40 85"/></g>
     <path d="M55 5L39 16L48 18L41 31L61 15L52 14ZM93 64L76 69L83 75L72 85L94 78L88 73Z" fill="#ffec49"/>`,
   dino,
+  lock: '<path d="M27 44V32C27 3 73 3 73 32V44" fill="none" stroke="#fffadf" stroke-width="12"/><rect x="12" y="38" width="76" height="55" rx="14" fill="url(#pearl)"/><path d="M50 58V74" stroke="#584581" stroke-width="13" stroke-linecap="round"/>',
+  pause:
+    '<rect x="20" y="15" width="23" height="70" rx="9" fill="#fff"/><rect x="57" y="15" width="23" height="70" rx="9" fill="#fff"/>',
+  book: `<g transform="rotate(-10 50 50)" stroke="#4e2276" stroke-width="4">
+    <rect x="13" y="9" width="74" height="87" rx="12" fill="url(#red)"/><rect x="16" y="70" width="68" height="20" rx="9" fill="#fff2c3"/>
+    <rect x="13" y="5" width="75" height="73" rx="11" fill="url(#red)"/><path d="M28 8V77" stroke="#ffdfa1" stroke-width="6"/>
+    <g transform="translate(30 16) scale(.5)" fill="url(#honey)">${star}</g></g>`,
+  chest: `<g stroke="#642258" stroke-width="4" stroke-linejoin="round"><path fill="url(#honey)" d="M5 46V30Q5 10 26 10H75Q95 10 95 30V46Z"/>
+    <path d="M8 48H92V88H8Z" fill="url(#red)"/><path d="M22 48V89M78 48V89M9 85H91M7 47H93" stroke="#ffd04e" stroke-width="9"/>
+    <rect x="37" y="35" rx="5" width="26" height="30" fill="#ffed85"/><path d="M50 45V55" stroke-width="7" stroke-linecap="round"/></g>`,
+  hand: '<path fill="white" stroke="#55247f" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" d="M35 54V13Q35 1 48 7Q52 10 52 16V35Q62 28 67 40Q77 34 81 47Q95 41 93 58L88 78L79 95H37Q36 84 26 75L10 58Q5 44 21 46Z"/>',
+  feather:
+    '<path fill="url(#honey)" stroke="white" stroke-width="6" d="M16 91L26 56L23 34L43 12L80 8L78 43L63 47L70 56L33 70Z"/>',
+  light:
+    '<ellipse cx="50" cy="61" rx="22" ry="28" fill="url(#honey)"/><circle cx="50" cy="31" r="18" fill="#794ab6"/><ellipse cx="21" cy="37" rx="15" ry="23" fill="white"/><ellipse cx="79" cy="37" rx="15" ry="23" fill="white"/>',
   gold: '<path fill="url(#honey)" stroke="#ef7d23" stroke-width="5" d="M50 5C29 5 11 46 12 64C13 106 88 106 88 64C88 46 71 5 50 5"/><ellipse cx="34" cy="33" rx="7" ry="14" fill="#fffdd3" transform="rotate(31 34 33)"/>',
   check:
     '<path d="M18 51L40 73L84 26" fill="none" stroke="white" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"/>',
@@ -51,60 +66,13 @@ const icons: Record<string, string> = {
     '<path fill="#ff5c51" d="M18 50Q6 35 44 31L67 55Q63 91 49 80L38 64Z"/><path fill="#ffdf45" d="M18 60L6 93L40 78Z"/><path fill="url(#pearl)" d="M20 53Q59 2 94 6Q98 42 47 80Z"/><circle cx="64" cy="35" r="12" fill="#35b6ff" stroke="#6547a8" stroke-width="4"/><path fill="#ff5c51" d="M65 11Q81 4 94 6Q96 17 89 35Z"/>',
 };
 
-const crystal = `<path fill="url(#ice)" stroke="#bfffff" stroke-width="1.5" d="M0 0L-18 -65L-4 -99L16 -73L10 -5Z"/>
-  <path fill="#88fff9" d="M0 0L-6 -69L-4 -99L16 -73L10 -5Z"/><path fill="url(#ice)" d="M-6 -69L16 -73L10 -5Z"/><path fill="white" d="M-4 -99L-2 -68L-18 -65Z"/>`;
-const palm = `<path d="M0 0Q-4 -42 10 -68" stroke="#193555" stroke-width="8" fill="none"/>
-  <path fill="#125264" d="M10 -68Q-21 -69 -24 -41Q-12 -52 10 -62Q36 -61 44 -42Q45 -69 12 -69Q33 -86 47 -77Q32 -98 8 -72Q-9 -101 -30 -81Q-3 -86 10 -68"/>`;
-const crystals: [number, number][] = [[-49, 0.65], [-24, 0.97], [5, 1.08], [35, 0.8], [59, 0.54]];
-const sparkles: [number, number][] = [[75, 47], [190, 81], [208, 29], [90, 93], [250, 66], [40, 80]];
-const scenes = [
-  `<rect width="280" height="150" fill="url(#cave)"/><circle cx="140" cy="88" r="62" fill="#29faff" opacity=".18"/>
-  <path d="M0 0H280V139L241 102L227 51L194 26L160 18L128 44L119 24L61 59L22 133H0Z" fill="#312675"/>
-  <path d="M0 0H280V55L240 34L222 72L199 24L101 12L71 32L40 86L0 99Z" fill="#18184d"/>
-  ${crystals.map(([angle, s]) => `<g transform="translate(140 132) rotate(${angle}) scale(${s})">${crystal}</g>`)
-    .join('')}
-  <path fill="#113169" d="M0 79L48 101L73 91L111 124L143 111L177 122L235 87L280 99V150H0Z"/>
-  <g transform="translate(50 133) rotate(16) scale(.55)">${crystal}</g><g transform="translate(225 133) rotate(-18) scale(.53)">${crystal}</g>`,
-  `<rect width="280" height="150" fill="url(#sky)"/><circle cx="163" cy="32" r="24" fill="#fffbc4"/>
-  <path fill="#379da4" d="M0 27L55 52L97 12L129 55L206 30L280 17V150H0Z"/>
-  <path fill="#13615e" d="M0 30L56 52L92 37L189 38L235 50L280 24V150H0Z"/>
-  <path fill="#70dd4c" d="M0 28L56 46L95 31L187 34L227 43L280 20V36L227 55L180 45H103L57 62L0 44Z"/>
-  <path fill="url(#water)" stroke="#cefff9" stroke-width="4" d="M105 37H179L188 91L207 127H76L100 81Z"/>
-  <path fill="#e1fffc" d="M115 39L103 109L126 39ZM145 39L141 78L154 39ZM177 46L168 50L181 109Z"/>
-  ${[80, 100, 124, 145, 167, 197].map((x) => `<circle cx="${x}" cy="${126 + (x % 13)}" r="22" fill="#eaffff"/>`).join('')}
-  <g transform="translate(26 120) scale(1.2)">${palm}</g><g transform="translate(230 128) scale(-1 1)">${palm}</g>
-  <path fill="#13385a" d="M0 84L83 114L96 150H0ZM280 73L213 114L191 150H280Z"/>`,
-  `<rect width="280" height="150" fill="url(#night)"/>
-  <path fill="#ffa5ee" d="M235 1L153 47L143 43Z"/><g transform="translate(121 19) scale(.46)" fill="url(#honey)">${star}</g>
-  <path fill="#582584" d="M0 36L47 67L77 54L121 98L229 52L280 80V150H0Z"/>
-  <path fill="#292055" d="M0 125L86 96L115 65H173L209 100L280 112V150H0Z"/>
-  <path fill="url(#red)" d="M58 144L121 65H170L210 133L159 83L181 124L140 79L97 144L113 103Z"/>
-  <ellipse cx="143" cy="67" rx="32" ry="6" fill="#fffb9a"/>
-  <path fill="#171740" d="M0 79L80 108L108 145H0ZM280 95L211 117L189 150H280Z"/>`,
-];
-
 export const sprite = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   ${gradient('lime', '#eaff81', '#7ded3f', '#13bf73')}
   ${gradient('honey', '#fffdae', '#ffda27', '#ff961a')}
   ${gradient('pearl', '#fff', '#fff5ff', '#b397ff')}
   ${gradient('red', '#ff9399', '#ff316b', '#aa24a8')}
-  ${gradient('ice', '#f7ffff', '#08eaff', '#5734f8')}
-  ${gradient('sky', '#23cafa', '#fff8a4', '#00d1bc')}
-  ${gradient('water', '#f4ffff', '#14e6f4', '#069bd9')}
-  ${gradient('cave', '#5536ad', '#168bdb', '#31fff4')}
-  ${gradient('night', '#291571', '#a233cd', '#ff8045')}
   ${Object.entries(icons)
     .map(([id, path]) => `<symbol id="i-${id}" viewBox="0 0 100 100">${path}</symbol>`)
-    .join('')}
-  ${scenes
-    .map(
-      (
-        scene,
-        i,
-      ) => `<symbol id="i-world${i}" viewBox="0 0 280 150" preserveAspectRatio="xMidYMid slice">${scene}
-  ${sparkles.map(([x, y], j) => `<g transform="translate(${x} ${y}) scale(${j % 2 ? 0.8 : 0.43})">${sparkle}</g>`)
-    .join('')}</symbol>`,
-    )
     .join('')}
   </defs></svg>`;
 

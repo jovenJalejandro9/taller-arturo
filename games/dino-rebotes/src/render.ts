@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
-import { SeededRng } from '@arturo/game-core';
-import { W, H, bucketWidth, catchY, launchY, rainbow, type Game, type Point } from './game';
+import { SeededRng, type AssetManifest } from '@arturo/game-core';
+import { W, H, bucketWidth, catchY, launchY, rainbow, type Game, type Cue, currentY } from './game';
+
+import { worlds, type Kind, type Point } from './content';
+import { Gallery, scenery, surface } from './scenery';
+import type { Progress } from './progress';
 
 type Brush = CanvasRenderingContext2D;
 type Paint = string | CanvasGradient;
@@ -163,7 +167,7 @@ function launcher(c: Brush, g: Game) {
   c.restore();
   if (!g.ready) return;
   for (const [i, p] of g.guide().entries()) {
-    oval(c, p.x, p.y, 5, 5, i % 2 ? '#faffc4' : 'white', '#36ddffa0', 3);
+    oval(c, p.x, p.y, 6, 6, g.assisted ? '#ffeb5a' : i % 2 ? '#faffc4' : 'white', '#13a6efff', 3);
   }
   c.save();
   c.translate(W / 2, launchY);
@@ -172,9 +176,9 @@ function launcher(c: Brush, g: Game) {
   egg(c, false);
   c.restore();
 }
-function trail(c: Brush, points: Point[], radius: number) {
+function trail(c: Brush, points: Point[], radius: number, palette: string[]) {
   if (points.length < 2) return;
-  for (const [i, color] of rainbow.entries()) {
+  for (const [i, color] of palette.entries()) {
     c.beginPath();
     for (let j = 0; j < points.length - 1; j++) {
       const p = points[j],
@@ -188,122 +192,461 @@ function trail(c: Brush, points: Point[], radius: number) {
     c.stroke();
   }
 }
-function drawBoard(c: Brush, g: Game) {
+const palette = [
+  rainbow,
+  ['#00ffff', '#9affcd', '#b0ff4d', '#7bd6fc', '#8095ff', '#e790ff'],
+  ['#ff4a42', '#f6841a', '#fff369', '#ffffff', '#ffd334', '#ff694f'],
+  ['#fc90ff', '#ffeafb', '#ff77af', '#71f6fa', '#fff5ff', '#eea2ff'],
+  ['#0f95ff', '#80bfff', '#c8ffff', '#76ffdb', '#6dd9ef', '#5e91ff'],
+  ['#ffaa41', '#ffdf44', '#ffffe9', '#fffcac', '#ffed19', '#f39529'],
+];
+const stamps = new Map<Kind, HTMLCanvasElement>();
+function stamp(kind: Kind) {
+  const cached = stamps.get(kind);
+  if (cached) return cached;
+  const canvas = surface(180);
+  const c = canvas.getContext('2d')!;
+  c.translate(90, 90);
+  c.scale(1.5, 1.5);
   c.lineJoin = c.lineCap = 'round';
-  if (g.scene === 'PLAYING' || g.victoryTime < 0.85) {
-    const edge = shade(c, 0, H, '#85fff500', '#85fff55c', '#85fff524');
-    for (const x of [0, W - 3]) {
-      c.fillStyle = edge;
-      c.fillRect(x, 0, 3, H);
-    }
-    bucket(c, g.bucketX);
-    for (const p of g.pegs) {
-      c.save();
-      c.translate(p.x, p.y);
-      if (p.kind === 'gold') {
-        glow(c, 46 + 6 * Math.cos(g.time * 4 + p.x), '#ffb31796');
-        egg(c, true);
-      } else if (p.kind === 'bumper') {
-        oval(c, 0, 0, 28, 28, shade(c, -28, 56, '#ffa5f2', '#f130b8', '#740aa7'), '#ffe3fd', 3);
-        oval(c, 0, 0, 21, 21, '#ae26c7', '#fa84ff');
-        star(c, 0, 0, 16, '#fff48d');
-      } else gem(c, p.kind === 'green');
-      c.restore();
-    }
-    launcher(c, g);
-    for (const b of g.balls) {
-      trail(c, [b, ...b.trail], b.r);
-      c.save();
-      c.translate(b.x, b.y);
-      if (g.power === 'magnet' || b.boost > 0) {
-        for (let i = 0; i < 6; i++) {
-          const a = g.time * 6 + (i * tau) / 6;
-          c.beginPath();
-          c.arc(0, 0, b.r + 10 + 4 * Math.sin(g.time * 9), a, a + 0.9);
-          c.lineWidth = 4;
-          c.strokeStyle = rainbow[i];
-          c.stroke();
-        }
+  switch (kind) {
+    case 'gold':
+    case 'ice':
+      glow(c, 52, '#ffa516ac');
+      if (kind === 'ice') {
+        poly(
+          c,
+          [-26, -15, -9, -28, 20, -24, 29, 6, 16, 27, -22, 23],
+          shade(c, -30, 65, '#efffff', '#56dbff', '#446ff6'),
+          '#ccffff',
+          3,
+        );
+        poly(c, [-23, -14, -8, -24, 12, -21, -8, -13, -23, 10], 'white');
       }
-      c.scale(b.r / 20, b.r / 20);
-      c.rotate(-Math.atan2(b.vx, b.vy) * 0.38);
-      glow(c, 40, '#fff6aca0');
-      egg(c, false);
-      c.restore();
+      c.scale(kind === 'gold' ? 1.16 : 0.82, kind === 'gold' ? 1.16 : 0.82);
+      egg(c, true);
+      break;
+    case 'green':
+    case 'blue':
+      gem(c, kind === 'green');
+      break;
+    case 'spring':
+      oval(c, 0, 0, 27, 27, shade(c, -28, 56, '#ffa5f2', '#f130b8', '#740aa7'), '#ffe3fd', 3);
+      oval(c, 0, 0, 21, 21, '#ae26c7', '#fa84ff');
+      star(c, 0, 0, 16, '#fff48d');
+      break;
+    case 'star':
+    case 'comet':
+      glow(c, 58, '#ffb122bd');
+      if (kind === 'comet') {
+        poly(c, [-6, 0, -49, -20, -32, -3, -50, -7, -13, 15], shade(c, -18, 35, '#ffb933', '#ff417b'));
+        c.scale(0.8, 0.8);
+      }
+      star(c, 0, 0, 32, shade(c, -28, 52, '#fff9a6', '#ffe42c', '#ff9212'), '#fffddf');
+      for (const x of [-6, 6]) oval(c, x, -1, 2.4, 4.4, '#653441');
+      oval(c, -10, -9, 4, 2, 'white');
+      break;
+    case 'baby':
+    case 'bubble': {
+      const r = kind === 'baby' ? 35 : 25;
+      oval(c, 0, 0, r, r, shade(c, -r, 2 * r, '#66dfff99', '#83c5ff44', '#ed94ffa2'), '#c8fffb', 3);
+      c.beginPath();
+      c.arc(0, 0, r - 7, 3.8, 4.35);
+      c.strokeStyle = 'white';
+      c.lineWidth = 5;
+      c.stroke();
+      oval(c, r * 0.66, 4, 2, 4, 'white');
+      if (kind === 'bubble') poly(c, [-15, 8, 0, -12, 15, 8, 0, 1], '#ffffff');
+      break;
+    }
+    case 'light':
+      glow(c, 56, '#efff29cd');
+      for (const s of [-1, 1]) oval(c, 15 * s, -9, 9, 13, '#c7ffffcc', '#eeffff');
+      oval(c, 0, 7, 13, 16, shade(c, 0, 23, '#f9a527', '#fffd40'), '#fffba2');
+      oval(c, 0, -7, 11, 10, '#482769');
+      for (const x of [-4, 4]) oval(c, x, -8, 2, 3, 'white');
+      break;
+    case 'feather':
+      glow(c, 55, '#ffb029af');
+      c.rotate(0.52);
+      poly(
+        c,
+        [0, 30, -3, 15, -18, 5, -11, 5, -18, -4, -12, -20, 1, -32, 13, -21, 17, -4, 8, -2, 16, 1, 3, 17],
+        shade(c, -28, 50, '#fffcc0', '#ffb332', '#ff5796'),
+        '#fffddd',
+        3,
+      );
+      poly(c, [-2, 21, 0, -18, 2, 16], 'white');
+      break;
+    case 'portal':
+      glow(c, 54, '#ec5dffe8');
+      oval(c, 0, 0, 29, 29, '#341264', '#ffbfff', 3);
+      for (let i = 0; i < 4; i++) {
+        c.rotate(tau / 4);
+        c.beginPath();
+        c.arc(0, -6, 16, 0, 2.65);
+        c.strokeStyle = i % 2 ? '#40fff2' : '#f983ff';
+        c.lineWidth = 5;
+        c.stroke();
+      }
+      break;
+    case 'flower':
+      for (let i = 0; i < 7; i++) {
+        c.rotate(tau / 7);
+        oval(c, 0, -15, 10, 14, shade(c, -30, 27, '#fff', '#ff5197'), '#ffc5ff');
+      }
+      oval(c, 0, 0, 14, 14, '#ffbf05', '#fffdae');
+      star(c, 0, 0, 10, '#fffde5');
+      break;
+  }
+  stamps.set(kind, canvas);
+  return canvas;
+}
+
+type Spark = Point & { vx: number; vy: number; life: number; color: string; label: string };
+export class Effects {
+  clock = 0;
+  world = 0;
+  shake = 0;
+  catch = 0;
+  pulse = 0;
+  depth = 0;
+  private active = 0;
+  private escapes: { x: number; y: number; age: number; skin: number }[] = [];
+  private flashes: { a: Point; b: Point; age: number }[] = [];
+
+  rescue(x: number, y: number, skin: number) {
+    this.escapes.push({ x, y, skin, age: 0 });
+  }
+
+  flash(a: Point, b: Point) {
+    this.flashes.push({ a, b, age: 0 });
+  }
+  private sparks: Spark[] = Array.from({ length: 170 }, () => ({
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    life: 0,
+    color: '',
+    label: '',
+  }));
+  constructor(private rng: SeededRng) {}
+
+  reset() {
+    this.escapes.length = this.flashes.length = 0;
+    this.active = this.shake = this.pulse = this.depth = this.catch = 0;
+  }
+
+  burst(cue: Cue, x: number, y: number, hits: number, boss: boolean) {
+    if (cue === 'wall') return;
+    if (cue === 'catch') this.catch = 1;
+    this.pulse = 1;
+    const win = cue === 'win',
+      big = win || cue === 'phase' || cue === 'flower';
+    if (big || hits === 5 || cue === 'feather') this.shake = 0.17;
+    if (win) this.active = 0;
+    const label =
+      cue === 'refill'
+        ? '+5'
+        : cue === 'catch'
+          ? '+1'
+          : cue === 'feather'
+            ? '¡Ji, ji!'
+            : hits > 2 && !big && cue !== 'fire' && cue !== 'return'
+              ? '×' + hits
+              : '';
+    const n = win ? (boss ? 170 : 132) : big ? 46 : 10;
+    for (let i = 0; i < n && this.active < this.sparks.length; i++) {
+      const s = this.sparks[this.active++];
+      s.label = i === 0 ? label : '';
+      s.x = win ? this.rng.range(0, W) : x;
+      s.y = win ? this.rng.range(-620, 160) : y;
+      s.vx = s.label ? 0 : this.rng.range(-200, 200);
+      s.vy = s.label ? -150 : win ? this.rng.range(30, 320) : this.rng.range(-275, 50);
+      s.life = win ? 4 : s.label ? 0.95 : this.rng.range(0.34, 0.75);
+      s.color = this.rng.pick(rainbow);
     }
   }
-  for (const e of g.effects) {
-    if (e.label && g.victoryTime >= 0.85) continue;
-    c.save();
-    c.translate(e.x, e.y);
-    c.globalAlpha = Math.min(e.life * 3, 1);
-    if (e.label) {
-      c.font = '900 30px system-ui';
-      c.textAlign = 'center';
-      c.lineWidth = 5;
-      c.strokeStyle = '#461263';
-      c.strokeText(e.label, 0, 0);
-      c.fillStyle = e.color;
-      c.fillText(e.label, 0, 0);
-    } else {
-      c.rotate(e.life * 6 + e.vx);
-      if (e.life > 1) {
-        c.fillStyle = e.color;
-        c.fillRect(-6, -4, 12, 8);
-      } else star(c, 0, 0, 9 * Math.min(1, e.life * 3), e.color);
+
+  tick(g: Game) {
+    if (g.scene === 'PAUSED') return;
+    this.clock += 1 / 60;
+    for (const e of this.escapes) e.age += 1 / 60;
+    while (this.escapes.length && this.escapes[0].age >= 0.9) this.escapes.shift();
+    for (const e of this.flashes) e.age += 1 / 60;
+    while (this.flashes.length && this.flashes[0].age >= 0.48) this.flashes.shift();
+    this.depth += (g.phase - this.depth) * 0.05;
+    this.shake = Math.max(0, this.shake - 1 / 60);
+    this.pulse = Math.max(0, this.pulse - 0.043);
+    this.catch = Math.max(0, this.catch - 0.035);
+    const dt = g.scene === 'LEVEL_CLEAR' && g.victoryTime < 0.32 ? 0.006 : 1 / 60;
+    for (let i = this.active - 1; i >= 0; i--) {
+      const e = this.sparks[i];
+      e.life -= dt;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      e.vy += (e.label ? 80 : 340) * dt;
+      if (e.life <= 0 || e.y > H + 40) {
+        this.sparks[i] = this.sparks[--this.active];
+        this.sparks[this.active] = e;
+      }
     }
-    c.restore();
+  }
+
+  paint(c: Brush, art: Gallery, bucketX: number) {
+    for (const { x, y, skin, age } of this.escapes) {
+      const t = age / 0.9;
+      const d = 74 + 64 * Math.sin(t * 3.14);
+      c.save();
+      c.translate(x + (bucketX - x) * t * t, y + (catchY - y - 36) * t * t - Math.sin(t * 3.14) * 135);
+      c.rotate(Math.sin(t * 7) * 0.22);
+      c.globalAlpha = Math.min(1, (1 - t) * 5);
+      glow(c, d * 0.8, '#ffec6eaa');
+      c.drawImage(art.dino(skin), -d / 2, -d / 2, d, d);
+      c.restore();
+    }
+    for (const { a, b, age } of this.flashes) {
+      c.save();
+      c.globalAlpha = 1 - age / 0.48;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - 58, b.x, b.y);
+      c.lineWidth = 12;
+      c.strokeStyle = '#ffdb305f';
+      c.stroke();
+      c.lineWidth = 4;
+      c.strokeStyle = '#fffda3';
+      c.stroke();
+      c.restore();
+    }
+    for (let i = 0; i < this.active; i++) {
+      const e = this.sparks[i];
+      c.save();
+      c.translate(e.x, e.y);
+      c.globalAlpha = Math.min(e.life * 3, 1);
+      if (e.label) {
+        c.font = '1000 36px system-ui';
+        c.textAlign = 'center';
+        c.lineWidth = 7;
+        c.strokeStyle = '#461263';
+        c.strokeText(e.label, 0, 0);
+        c.fillStyle = '#fffab0';
+        c.fillText(e.label, 0, 0);
+      } else {
+        c.rotate(e.life * 6 + e.vx);
+        if (e.life > 1) {
+          c.fillStyle = e.color;
+          c.fillRect(-6, -4, 12, 8);
+        } else star(c, 0, 0, 9 * Math.min(1, e.life * 3), e.color);
+      }
+      c.restore();
+    }
   }
 }
 
-export function mountGame(game: Game, background: string | undefined, ready: (paint: () => void) => void) {
+function stream(c: Brush, t: number) {
+  c.beginPath();
+  for (let x = 0; x <= W; x += 8) c.lineTo(x, currentY(x, t));
+  c.strokeStyle = '#19e6fa40';
+  c.lineWidth = 92;
+  c.stroke();
+  c.strokeStyle = '#4bfaff8f';
+  c.lineWidth = 43;
+  c.stroke();
+  c.strokeStyle = '#ccffff9f';
+  c.lineWidth = 3;
+  c.stroke();
+  c.fillStyle = '#b8ffff';
+  const d = Math.sign(Math.cos(t * 0.62));
+  for (let i = 0; i < 8; i++) {
+    const x = (i * 100 + 220 * Math.sin(t * 0.62) + 300) % W;
+    const y = currentY(x, t);
+    poly(c, [x - 9 * d, y - 12, x + 11 * d, y, x - 9 * d, y + 12, x - 2 * d, y], '#dfffff');
+  }
+}
+
+function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progress) {
+  c.lineJoin = c.lineCap = 'round';
+  const { ink, light } = worlds[fx.world],
+    t = g.time;
+  if (g.scene === 'LEVEL_CLEAR') {
+    fx.paint(c, art, g.bucketX);
+    return;
+  }
+  c.save();
+  c.beginPath();
+  c.roundRect(2, 2, W - 4, H - 4, 38);
+  fill(c, shade(c, 0, H, ink + 'bf', ink + '8c', ink + 'b5'), light + 'ab', 4);
+  c.clip();
+  if (g.info.world === 1) stream(c, t);
+  c.translate(fx.shake * 24 * Math.sin(t * 90), fx.shake * 15 * Math.sin(t * 80));
+  const squash = fx.catch * Math.sin(fx.catch * 8) * 0.16;
+  c.save();
+  c.translate(g.bucketX, catchY);
+  c.scale(1 - squash, 1 + squash);
+  c.drawImage(art.dino(profile.skin), -47, -78, 94, 94);
+  c.translate(0, -catchY);
+  bucket(c, 0);
+  c.restore();
+
+  c.save();
+  // Reveal the next chamber from below without blocking input.
+  c.translate(0, g.scrollOffset);
+  if (g.info.boss) {
+    const finale = g.board.mission === 'tickle';
+    const size = finale ? 325 : 104;
+    c.save();
+    c.translate(finale ? 400 : 104, finale ? 406 : 65);
+    const pulse = 0.026 * Math.sin(t * 3) + 0.13 * fx.pulse * Math.sin(fx.pulse * 8);
+    c.scale(1 - pulse, 1 + pulse);
+    c.rotate(0.05 * Math.sin(t * 2.7));
+    c.drawImage(art.dino(g.level), -size / 2, -size / 2, size, size);
+    c.font = '900 ' + (finale ? 38 : 25) + 'px system-ui';
+    c.fillStyle = '#fffbd2';
+    if (!finale || g.remaining > 4) c.fillText('Z z', size * 0.37, -size * 0.22 + 6 * Math.cos(t * 3));
+    c.restore();
+  }
+  for (const path of g.board.paths) {
+    c.beginPath();
+    for (const p of path) c.lineTo(p.x, p.y);
+    c.strokeStyle = light + '50';
+    c.lineWidth = 6;
+    c.stroke();
+    if (path.length > 5) {
+      c.fillStyle = light + '10';
+      c.fill();
+    }
+  }
+  for (const p of g.pegs) {
+    if (p.orbit > 50 && (p.offset === g.level || (g.board.mission === 'tickle' && p.id === 0))) {
+      c.beginPath();
+      c.arc(p.cx, p.cy, p.orbit, 0, tau);
+      c.lineWidth = 4;
+      c.strokeStyle = light + '60';
+      c.stroke();
+    }
+  }
+  if (g.board.mission === 'sky') {
+    c.beginPath();
+    for (const p of g.lit) c.lineTo(p.x, p.y);
+    c.strokeStyle = '#fff5a8';
+    c.lineWidth = 4;
+    c.stroke();
+  }
+  for (const p of g.lit) star(c, p.x, p.y, 14 + 3 * Math.sin(t * 4 + p.x), '#fff587', '#fffde3');
+  for (const p of g.pegs) {
+    c.save();
+    c.translate(p.x, p.y);
+    const bob = Math.sin(t * 3 + p.id * 0.68);
+    if (p.kind === 'star' && !p.target) c.globalAlpha = 0.22;
+    if (p.kind === 'star' && p.target) {
+      c.beginPath();
+      c.arc(0, 0, 39 + 5 * bob, 0, tau);
+      c.strokeStyle = '#fffa92';
+      c.lineWidth = 3;
+      c.stroke();
+    }
+    if (p.kind === 'portal' || p.kind === 'flower') c.rotate(t * (p.kind === 'flower' ? 0.5 : 2.4));
+    if (p.kind === 'feather' || p.kind === 'gold' || p.kind === 'light') c.rotate(bob * 0.09);
+    if (p.kind === 'baby')
+      c.drawImage(
+        art.dino(g.info.world * 8 + 1 + Math.round((p.cx - 119) / 187) + (p.cy > 400 ? 4 : 0)),
+        -29,
+        -30 + bob * 2,
+        58,
+        58,
+      );
+    if (p.target) c.scale(1 + bob * 0.03, 1 - bob * 0.03);
+    c.drawImage(stamp(p.kind), -60, -60, 120, 120);
+    c.restore();
+  }
+  c.restore();
+  launcher(c, g);
+  for (const b of g.balls) {
+    trail(c, [b, ...b.trail], b.r, palette[profile.gift]);
+    c.save();
+    c.translate(b.x, b.y);
+    if (g.power === 'magnet' || b.boost > 0 || b.lock >= 0) {
+      for (let i = 0; i < 6; i++) {
+        const a = t * 6 + (i * tau) / 6;
+        c.beginPath();
+        c.arc(0, 0, b.r + 10 + 4 * Math.sin(t * 9), a, a + 0.9);
+        c.lineWidth = 4;
+        c.strokeStyle = rainbow[i];
+        c.stroke();
+      }
+    }
+    c.rotate(-Math.atan2(b.vx, b.vy));
+    const stretch = 0.16 * fx.pulse * Math.sin(fx.pulse * 9);
+    c.scale((b.r / 20) * (1 - stretch), (b.r / 20) * (1 + stretch));
+    glow(c, 40, '#fff6aca0');
+    egg(c, false);
+    c.restore();
+  }
+  c.restore();
+  fx.paint(c, art, g.bucketX);
+}
+
+export function mountGame(
+  game: Game,
+  fx: Effects,
+  profile: Progress,
+  manifest: AssetManifest,
+  ready: (paint: () => void, art: Gallery) => void,
+) {
   const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
-  const rng = new SeededRng(380);
-  class Cave extends Phaser.Scene {
+  class Adventure extends Phaser.Scene {
     preload() {
-      if (background) this.load.image('cave', background);
+      for (const entry of manifest.assets)
+        if (entry.kind === 'background' || entry.kind === 'sprite') this.load.image(entry.id, entry.path);
     }
     create() {
-      const bg = this.textures.exists('cave') ? this.add.image(0, 0, 'cave') : null;
-      const veil = this.add.rectangle(0, 0, 1, 1, 0x101344, 0.15).setOrigin(0);
-      const lights = Array.from({ length: 65 }, () => ({
-        x: rng.next(),
-        y: rng.next(),
-        dot: this.add.circle(0, 0, rng.range(1, 2.5), rng.pick([0xffea88, 0x9bfffc, 0xffffff])),
-      }));
-      const resolution = 1.5;
-      const texture = this.textures.createCanvas('board', W * resolution, H * resolution)!;
+      const art = new Gallery((id) => this.textures.get(id).getSourceImage() as HTMLImageElement);
+      const sky = this.textures.createCanvas('landscape', 1, 1)!;
+      const bg = this.add.image(0, 0, 'landscape').setOrigin(0);
+      const resolution = 1.25;
+      const texture = this.textures.createCanvas('board', W * resolution, Math.ceil(H * resolution))!;
       const board = this.add.image(0, 0, 'board');
       const ctx = texture.context;
       ctx.scale(resolution, resolution);
+      let last = -Infinity,
+        lastWorld = -1;
+      const field = document.getElementById('field')!;
       const resize = () => {
         const { width: w, height: h } = this.scale;
-        if (bg) bg.setPosition(w / 2, h / 2).setScale(Math.max(w / bg.width, h / bg.height));
-        veil.setSize(w, h);
-        lights.forEach(({ x, y, dot }) => dot.setPosition(x * w, y * h));
-        const field = document.getElementById('field')!.getBoundingClientRect();
+        const ratio = Math.min(1, 1440 / Math.max(w, h));
+        sky.setSize(Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)));
+        bg.setDisplaySize(w, h);
+        const box = field.getBoundingClientRect();
         board
-          .setPosition(field.x + field.width / 2, field.y + field.height / 2)
-          .setDisplaySize(field.width, field.height);
+          .setPosition(box.x + box.width / 2, box.y + box.height / 2)
+          .setDisplaySize(box.width, box.height);
+        last = -Infinity;
+        paint();
+      };
+      const paint = () => {
+        const play = game.scene !== 'MENU';
+        if (fx.clock - last >= 0.032 || lastWorld !== fx.world || board.visible !== play) {
+          scenery(sky.context, fx.world, art, fx.clock, fx.depth, play);
+          last = fx.clock;
+          lastWorld = fx.world;
+        }
+        board.setVisible(play);
+        if (!play) return;
+        ctx.clearRect(0, 0, W, H);
+        drawBoard(ctx, game, art, fx, profile);
       };
       this.scale.on('resize', resize);
-      new ResizeObserver(resize).observe(document.getElementById('field')!);
+      new ResizeObserver(resize).observe(field);
       resize();
-      ready(() => {
-        const inGame = game.scene !== 'MENU';
-        veil.setFillStyle(game.level === 3 && inGame ? 0x30004a : 0x091039, inGame ? 0.44 : 0.15);
-        board.setVisible(inGame);
-        lights.forEach(({ dot }, i) => dot.setAlpha(0.46 + 0.36 * Math.sin(game.time * 2 + i)));
-        if (!inGame) return;
-        ctx.clearRect(0, 0, W, H);
-        drawBoard(ctx, game);
-      });
+      ready(paint, art);
     }
   }
   new Phaser.Game({
     type: Phaser.CANVAS,
     canvas,
-    scene: Cave,
+    scene: Adventure,
     transparent: true,
     banner: false,
     audio: { noAudio: true },

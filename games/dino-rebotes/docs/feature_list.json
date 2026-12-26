@@ -34,6 +34,22 @@
         "m1-gameplay.png",
         "m1-victory.png"
       ]
+    },
+    {
+      "id": "V2",
+      "title": "Aventura de cinco mundos y cuarenta rescates",
+      "status": "ready_for_review",
+      "scope_files": [
+        "games/dino-rebotes/**"
+      ],
+      "acceptance_criteria": [
+        "Cumplir docs/milestones/V2-COMUN.md y V2.md. 5 mundos de 8 niveles con figura propia, fases, jefes y mecánicas diferenciadas.",
+        "Mapa, álbum de 40 dinos, poderes, cofres, progreso v2, voces en cola y música propia. Un dedo, ayuda tras 8 s, pausa y rescate.",
+        "Simulación determinista de todos los niveles. Entre 60 y 360 segundos por nivel y al menos 45 minutos de juego efectivo.",
+        "Typecheck y build del juego, pruebas táctiles en los cuatro tamaños, capturas y revisión de errores."
+      ],
+      "verification_command": "npm -w games/dino-rebotes run check:v2",
+      "verification_notes": "TypeScript, build, comprobaciones sin navegador y tres simulaciones completas en verde. Playwright pendiente del orquestador. El sandbox denegó listen en 127.0.0.1:4272 con EPERM."
     }
   ]
 }

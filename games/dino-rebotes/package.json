@@ -8,6 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --host --port 4272",
     "typecheck": "tsc -p tsconfig.json",
+    "sim": "node scripts/sim-duration.mjs",
+    "check:v2": "npm run typecheck && npm run build && node scripts/check-game.mjs && npm run sim && cd ../.. && npx playwright test games/dino-rebotes/tests/e2e",
     "check:m1": "npm run typecheck && cd ../.. && npx playwright test games/dino-rebotes/tests/e2e/smoke.spec.ts"
   },
   "dependencies": {
