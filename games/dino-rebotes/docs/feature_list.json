@@ -2,7 +2,7 @@
   "game": "dino-rebotes",
   "title": "Dino Rebotes Mágicos",
   "engine": "2d",
-  "reference": "Peggle jurásico (3-5 años, dinosaurios)",
+  "reference": "PopCap Peggle jurásico AAA (3-5 años, dinosaurios)",
   "milestones": [
     {
       "id": "M1",
@@ -36,20 +36,37 @@
       ]
     },
     {
-      "id": "V2",
-      "title": "Aventura de cinco mundos y cuarenta rescates",
-      "status": "ready_for_review",
+      "id": "M2",
+      "title": "Reforma AAA estilo PopCap Peggle: físicas de precisión, Extreme Fever con zoom/slow-mo, mascota Pip animada, 3 mundos pintados y audio armónico sin voz creepy",
+      "status": "pending",
+      "effort": "xhigh",
       "scope_files": [
-        "games/dino-rebotes/**"
+        "games/dino-rebotes/src/**",
+        "games/dino-rebotes/tests/**",
+        "games/dino-rebotes/index.html",
+        "games/dino-rebotes/docs/PLAN.md",
+        "games/dino-rebotes/docs/PROGRESS.md",
+        "games/dino-rebotes/docs/feature_list.json"
       ],
       "acceptance_criteria": [
-        "Cumplir docs/milestones/V2-COMUN.md y V2.md. 5 mundos de 8 niveles con figura propia, fases, jefes y mecánicas diferenciadas.",
-        "Mapa, álbum de 40 dinos, poderes, cofres, progreso v2, voces en cola y música propia. Un dedo, ayuda tras 8 s, pausa y rescate.",
-        "Simulación determinista de todos los niveles. Entre 60 y 360 segundos por nivel y al menos 45 minutos de juego efectivo.",
-        "Typecheck y build del juego, pruebas táctiles en los cuatro tamaños, capturas y revisión de errores."
+        "Cero referencias ni reproducciones de voces creepy (vo_*.mp3 eliminados). Audio musical armónico en Do Mayor / Fa Lidio con notas tipo marimba/arpa ascendentes por combo, chispas de eliminación en cascada, fanfarria Extreme Fever y soporte automático para pistas de música Lyria 4 (bgm_cueva, bgm_cascada, bgm_crater, bgm_fever) desde asset-manifest.json con fallback musical armónico integrado si aún no existen MP3",
+        "Cada uno de los 3 niveles carga su propio fondo pintado de estudio (bg_rebotes_cueva, bg_rebotes_cascada, bg_rebotes_crater) con partículas ambientales vivas (luciérnagas, brillo de cristales, polvo estelar) y mecánicas únicas de tablero (arcos clásicos, parachoques elásticos + rampa de cascada, constelación giratoria lenta)",
+        "Físicas auténticas estilo PopCap Peggle a 60 Hz con 8 substeps: trayectoria de apuntado simulada con el mismo integrador físico incluyendo el primer rebote real, spin visual del huevo, squash-and-stretch al impactar, bordes elásticos en el cubo-dino (rebote cerca del borde vs. captura +1 Huevo Gratis) y anti-atasco inteligente",
+        "Coreografía auténtica de fichas en dos fases: al golpear una ficha hace flash blanco, halo luminoso, pop de puntos (+100/+250/+500) y se queda iluminada mostrando el camino del tiro; al terminar el tiro, todas las fichas tocadas estallan en cascada staccato con notas rápidas y cristales brillantes",
+        "Clímax cinematográfico real de Último Huevo Dorado + Extreme Fever: cuando queda 1 huevo dorado y la bola se acerca en rumbo de colisión, la cámara hace zoom suave (hasta ~1.45x) + cámara lenta dramática (timeScale ~0.24x) + pulso de tensión; al impactar dispara hit-stop, rayos arcoíris giratorios (Extreme Fever), 5 cestas luminosas de bonus abajo, fuegos artificiales continuos y celebración de 3 estrellas",
+        "Mascota jurásica animada 'Pip el Dino' visible en escena que sigue la bola con los ojos en tiempo real, abre la boca sorprendido en casi-golpes, salta en combos y celebra a lo grande en Extreme Fever, junto a un cañón-volcán detallado con retroceso, humo y chispas al disparar",
+        "Los 3 poderes (Huevo Gigante con onda de choque y radio amplio, Lluvia Triple con 3 estelas prismáticas, Imán Arcoíris con arcos de luz visibles hacia los huevos dorados) se sienten radicalmente distintos y espectaculares",
+        "Tests Playwright en puerto 4272 pasan en verde (0 errores consola/red) verificando los 3 mundos, apuntado con rebote, coreografía de encendido y cascada, Extreme Fever/zoom, mascota y vistas tablet/móvil, generando capturas en SHOT_DIR"
       ],
-      "verification_command": "npm -w games/dino-rebotes run check:v2",
-      "verification_notes": "Revisión independiente. TypeScript, build, 216 tableros y 480 recorridos sin navegador en verde. Se revisaron las 60 capturas anteriores. Las cinco pruebas fallaron por el aviso de rendimiento ReadPixels en el pase previo. La nueva spec y sus capturas están pendientes del orquestador."
+      "verification_command": "npm -w games/dino-rebotes run typecheck && npx playwright test games/dino-rebotes/tests/e2e",
+      "screenshots_required": [
+        "m2-menu.png",
+        "m2-level1-cueva.png",
+        "m2-level2-cascada.png",
+        "m2-level3-crater.png",
+        "m2-fever-climax.png",
+        "m2-tablet.png"
+      ]
     }
   ]
 }
