@@ -90,7 +90,6 @@ echo "   Reporte:  ${REPORT_FILE}"
 codex exec \
   -m gpt-6.3-astra \
   --effort "$EFFORT" \
-  -s workspace-write \
   --approve-for-me \
   -C "$WORKTREE_DIR" \
   --add-dir "$RUN_DIR" \
