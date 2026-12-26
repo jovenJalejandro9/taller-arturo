@@ -4,14 +4,15 @@ import { courses, missions, river, wave, worlds, zoneSizes, type Mission } from 
 
 export interface Point { x: number; z: number }
 export interface Item extends Point {
-  kind: string; size: number; yaw: number; collected: boolean;
+  kind: string; size: number; yaw: number; collected: boolean; plantedAt?: number;
 }
 export interface Target extends Item {
   origin: Point; index: number;
 }
 export interface Zone { center: number; radius: number; items: Item[]; scale: number }
-export type Signal = 'pop' | 'bump' | 'jump' | 'task' | 'goal' | 'bridge' | 'win' | 'boost' | 'surprise';
+export type Signal = 'pop' | 'bump' | 'jump' | 'task' | 'goal' | 'bridge' | 'win' | 'boost' | 'surprise' | 'rainbow';
 export const dt = 1 / 60;
+export const stickRadius = 48;
 const identity = { x: 0, y: 0, z: 0, w: 1 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
@@ -28,6 +29,8 @@ const paths = [
 // Spacing and count reflect how each group behaves, rather than a universal quota.
 // Babies scatter in families, drums sound in triplets and arches form slalom pairs.
 const formations: Partial<Record<Mission, number[]>> = {
+  herd: [0, 1, 3, 5, 6, 8], palm: [0, 2, 4, 5, 7, 8], build: [0, 1, 3, 4, 6, 8],
+  slalom: [0, 1, 3, 5, 7, 8], tracks: [0, 1, 2, 4, 5, 7, 8],
   baby: [0, 2, 4, 6, 8], crab: [0, 2, 3, 5, 7, 8], jump: [0, 1, 3, 4, 6, 8],
   arch: [0, 2, 4, 5, 7, 8], break: [0, 2, 4, 7, 8], sing: [0, 1, 2, 5, 6, 7],
   fruit: [0, 1, 2, 3, 4, 6, 7, 8], bloom: [0, 1, 3, 4, 5, 7, 8], pearl: [0, 2, 3, 5, 6, 8],
@@ -53,7 +56,7 @@ function populate(level: number, seed: number, world: RAPIER.World, sensors: Map
     };
     if (!i) {
       for (let n = 0; n < 8; n++) add(biome.small[n % biome.small.length], 1.28 + n * 1.26, Math.sin(n) * 0.27, 0.59 + n * 0.038);
-      add(biome.medium[2], -2.85, -1.7, 1.52);
+      add(biome.medium[2], level % 4 === 0 ? -5.6 : -2.85, -1.7, 1.52);
     }
     // Clusters and clearings at several scales, including toys to come back for after growing.
     for (let j = 0; j < 420; j++) {
@@ -98,12 +101,16 @@ export class Game implements Point {
   private hits: Item[] = [];
   private lastPickup = -5;
   private sinceTask = 0;
+  private lost = 0;
   private earned = 0;
   private loot = 0;
   private searchProgress = 0;
   private regrow: { item: Item; at: number }[] = [];
   private trail: Item[] = [];
+  private airCatch = 0;
+  rainbows = 0;
   gift: Item[] = [];
+  playToys: Item[] = [];
   get airborne() { return this.trail; }
   private rng: SeededRng;
   private lastPad = -2;
@@ -119,6 +126,7 @@ export class Game implements Point {
   count = 0;
   combo = 0;
   boostTime = 0;
+  recharge = 0;
   bounce = 0;
   flight = 0;
   magnet = 0;
@@ -141,7 +149,7 @@ export class Game implements Point {
   flow = false;
 
   constructor(readonly level: number, seed: number, public free = false,
-    private signal: (type: Signal, item?: Item) => void = () => { }) {
+    private signal: (type: Signal, item?: Item) => void = () => { }, checkpoint = 0) {
     this.worldId = Math.floor((level - 1) / 4);
     this.biome = worlds[this.worldId];
     this.course = courses[level - 1];
@@ -150,7 +158,15 @@ export class Game implements Point {
     this.world.timestep = dt;
     this.zones = populate(level, seed, this.world, this.sensors);
     this.total = this.sensors.size;
-    if (!free) this.beginTask();
+    if (free) this.preparePlayground();
+    else {
+      if (checkpoint === 1 || checkpoint === 2) {
+        this.zone = this.stars = checkpoint;
+        this.size = this.island.scale;
+        this.z = this.island.center + this.island.radius - this.size;
+      }
+      this.beginTask();
+    }
   }
 
   get island() { return this.zones[this.zone]; }
@@ -174,9 +190,9 @@ export class Game implements Point {
 
   private beginTask() {
     const { radius, center, scale } = this.island;
-    this.sinceTask = this.assist = 0;
+    this.sinceTask = 0;
     if (this.finale && !this.phase) {
-      this.boss = this.target('king' + this.worldId, -2.6 * scale, center + radius * 0.61, this.goal * 1.32);
+      this.boss = this.target('king' + this.worldId, -2.25 * scale, this.z - 2.45 * scale, this.goal * 1.32);
     }
     if (this.phase < 2) {
       this.mission = this.course[2 + this.zone * 2 + this.phase] as Mission;
@@ -185,10 +201,11 @@ export class Game implements Point {
       const shape = paths[pattern];
       const points = formations[this.mission]?.map(i => shape[i]) ?? shape;
       const kind = missions[this.mission][1];
-      const big = ['arch', 'jump', 'geyser', 'fire', 'break', 'totem'].includes(this.mission);
+      const big = ['arch', 'jump', 'geyser', 'fire', 'break', 'totem', 'palm', 'slalom', 'tracks'].includes(this.mission);
       this.targets = points.map(([u, v], i) => {
-        const x = radius * mirror * u * 0.01;
-        const z = center + radius * v * 0.01;
+        const lane = this.mission === 'slalom' || this.mission === 'tracks';
+        const x = lane ? radius * mirror * (i % 2 ? 0.49 : 0.08) : radius * mirror * u * 0.01;
+        const z = center + radius * (lane ? 0.64 - i * 1.33 / (points.length - 1) : v * 0.01);
         return this.target(kind, x, z, scale * (big ? 1.42 : 1.02) * (this.phase ? 1.26 : 1), i);
       });
     } else if (this.phase === 2) {
@@ -200,14 +217,15 @@ export class Game implements Point {
       this.targets = [this.target('gate', 0, next.center + next.radius - next.scale * 2.58, this.goal * 1.65)];
     } else {
       this.mission = 'boss';
-      this.boss = this.target('king' + this.worldId, radius * 0.42, center - radius * 0.47, this.goal * 0.89);
+      this.boss = this.target('king' + this.worldId, this.x, this.z - 4.5 * this.size, this.goal * 0.89);
       this.targets = [this.boss];
     }
   }
 
   boost() {
-    if (this.done) return;
-    this.boostTime = 1.65;
+    if (this.done || this.recharge > 0) return;
+    this.recharge = 6;
+    this.boostTime = Math.max(this.boostTime, 1.65);
     this.signal('boost');
   }
 
@@ -217,7 +235,20 @@ export class Game implements Point {
     this.targets = [];
     this.boss = null;
     this.gift = [];
+    this.lost = this.assist = this.idle = 0;
+    this.preparePlayground();
+    for (const zone of this.zones) for (const item of zone.items) {
+      if (item.collected) this.regrow.push({ item, at: this.time + 29 });
+    }
     this.loot = Math.max(0, (this.size - 1) / 0.96);
+  }
+
+  private preparePlayground() {
+    const kind = ['mushroom', 'drum', 'pearl', 'ice', 'geyser'][this.worldId];
+    this.playToys = this.zones.flatMap(({ radius, scale, center }) =>
+      [[0, 0.61], [-0.48, 0.29], [0.48, 0.29], [0, 0], [-0.37, -0.5], [0.37, -0.5]].map(([u, v]) => ({
+        kind, x: u * radius, z: center + v * radius, size: 1.45 * scale, yaw: 0, collected: false,
+      })));
   }
 
   private pickup(item: Item) {
@@ -228,6 +259,12 @@ export class Game implements Point {
     this.lastPickup = this.time;
     this.loot += 0.005 + 0.004 * item.size / this.size;
     this.signal('pop', item);
+    if (this.trail.includes(item) && ++this.airCatch === 5) {
+      this.rainbows++;
+      this.boostTime = Math.max(this.boostTime, 2.4);
+      this.magnet = Math.max(this.magnet, 3);
+      this.signal('rainbow', item);
+    }
   }
 
   private hitTarget(t: Target) {
@@ -236,17 +273,32 @@ export class Game implements Point {
     this.sinceTask = 0;
     this.earned++;
     this.searchProgress = Math.min(1, (this.phase + 1 - this.remaining / this.targets.length) * 0.5);
-    if (task === 'baby' || task === 'crab') this.followers.unshift({ x: t.x, z: t.z, kind: task === 'crab' ? 'crab' : this.biome.friend });
+    if (task === 'baby' || task === 'crab' || task === 'herd' || (task === 'tracks' && this.remaining % 3 === 0)) {
+      this.followers.unshift({ x: t.x, z: t.z, kind: task === 'crab' ? 'crab' : this.biome.friend });
+    }
+    if (task === 'build' || task === 'palm') {
+      this.effects.push({ ...t, kind: task === 'build' ? 'castle' : 'palm', plantedAt: this.time, size: this.size * 1.25 });
+      this.scatter(task === 'build' ? 'starfish' : 'fruit', t.x, t.z);
+      this.magnet = Math.max(this.magnet, 1.4);
+    }
+    if (task === 'slalom' && this.next) {
+      const dx = this.next.x - t.x, dz = this.next.z - t.z;
+      this.boostTime = Math.max(this.boostTime, 2.1);
+      this.gift = Array.from({ length: 10 }, (_, i) => ({
+        kind: 'ice', x: t.x + dx * (i + 1) / 11, z: t.z + dz * (i + 1) / 11,
+        size: this.size * 0.48, yaw: 0, collected: false,
+      }));
+    }
     if (task === 'jump' || task === 'geyser' || task === 'arch') this.launch();
     if (task === 'sing' || task === 'totem' || task === 'fire' || task === 'break' || task === 'snowman') {
       // A drumbeat, a small eruption or a pile of logs shakes loose the surrounding snacks.
       const snack = task === 'fire' ? 'spark' : task === 'break' ? 'berry' : task === 'snowman' ? 'snow' : 'fruit';
       this.scatter(snack, t.x, t.z);
     }
-    if (task === 'sing' || task === 'ice' || task === 'fruit') this.boostTime = 1.15;
-    if (task === 'totem' || task === 'pearl' || task === 'flake') this.magnet = 3.4;
+    if (task === 'sing' || task === 'ice' || task === 'fruit') this.boostTime = Math.max(1.15, this.boostTime);
+    if (task === 'totem' || task === 'pearl' || task === 'flake') this.magnet = Math.max(3.4, this.magnet);
     if (['bloom', 'fire', 'snowman', 'sing'].includes(task)) {
-      this.effects.push({ ...t, kind: task === 'fire' ? 'geyser' : task === 'bloom' ? 'tree' : task === 'snowman' ? 'pine' : 'totem' });
+      this.effects.push({ ...t, plantedAt: this.time, kind: task === 'fire' ? 'geyser' : task === 'bloom' ? 'tree' : task === 'snowman' ? 'pine' : 'totem' });
     }
     if (task === 'chest') {
       this.chests++;
@@ -262,7 +314,7 @@ export class Game implements Point {
     this.signal('goal', t);
     if (this.remaining) {
       if (this.remaining === 4) {
-        this.magnet = 4;
+        this.magnet = Math.max(4, this.magnet);
         this.signal('surprise', t);
       }
       return;
@@ -302,6 +354,7 @@ export class Game implements Point {
   }
 
   private launch() {
+    this.airCatch = 0;
     const d = Math.hypot(this.vx, this.vz);
     if (d > 0.1) {
       // Sky snacks follow the takeoff direction, within reach for a single drag.
@@ -316,7 +369,7 @@ export class Game implements Point {
     }
     this.flight = 1;
     this.jumps++;
-    this.boostTime = 1.35;
+    this.boostTime = Math.max(1.35, this.boostTime);
     this.lastPad = this.time;
     this.signal('jump');
   }
@@ -326,6 +379,12 @@ export class Game implements Point {
     for (const t of this.targets) {
       if (t.collected) continue;
       const a = this.time * 1.8 + t.index * 1.7;
+      if (this.mission === 'herd') {
+        const gallop = this.time * 0.83 + t.index * 0.67;
+        t.x = t.origin.x + Math.sin(gallop) * scale * 2.25;
+        t.z = t.origin.z + Math.sin(2 * gallop) * scale;
+        t.yaw = Math.atan2(Math.cos(gallop), Math.cos(2 * gallop));
+      }
       if (this.mission === 'crab' || this.mission === 'baby') {
         t.x = t.origin.x + Math.sin(a) * scale * (this.mission === 'crab' ? 1.6 : 0.65);
         t.z = t.origin.z + Math.cos(a) * scale * 0.52;
@@ -338,16 +397,15 @@ export class Game implements Point {
     const b = this.boss;
     if (this.mission === 'boss') {
       // The giant plays chase, then turns back for a cuddle. No countdown.
-      const speed = this.biome.friend === 'fin' ? 0.41 : 0.34;
-      const a = this.sinceTask * speed;
-      const r = radius * Math.max(0.14, 0.62 - a * 0.048);
-      const turn = a - 0.84;
-      const curve = [Math.sin(turn * 2), Math.cos(turn), Math.sin(turn * 3), Math.cos(turn * 2), Math.sin(turn * 4)][this.worldId];
-      b.x = Math.cos(turn) * r;
-      b.z = center + (Math.sin(turn) * 0.77 + curve * 0.23) * r;
-      if (distance(this, b) < b.size * 1.72) this.magnet = Math.max(this.magnet, 0.25);
+      const a = this.sinceTask * [0.69, 0.76, 0.71, 0.73, 0.8][this.worldId];
+      const r = this.size * Math.max(1.3, 4.5 - a * 0.29);
+      const curve = [0, Math.sin(a * 3), -Math.sin(a * 2), Math.sin(a), Math.sin(a * 4)][this.worldId];
+      // Start in view of the chest. Loop around the landing in smaller arcs,
+      // leaving room for a child to cut across the circle and catch up early.
+      b.x = b.origin.x + (this.worldId % 2 ? -1 : 1) * Math.sin(a) * r;
+      b.z = b.origin.z + this.size * 4.5 - Math.cos(a) * r + curve * this.size * 0.31;
     } else {
-      b.x = b.origin.x + Math.sin(this.time * 0.8) * scale * 1.5;
+      b.x = b.origin.x + Math.sin(this.time * 0.8) * scale * 0.85;
       b.z = b.origin.z - radius * Math.min(1, this.earned / 12);
       if (distance(this, b) < b.size * 0.69 && this.time - this.lastPad > 1.9) {
         this.launch();
@@ -357,38 +415,37 @@ export class Game implements Point {
     b.yaw = Math.atan2(this.x - b.x, this.z - b.z);
   }
 
-  private freeBounds() {
-    // All bridges work in both directions in the sandbox, even after a victory.
-    for (let i = 0; i < 2; i++) {
-      const current = this.zones[i], next = this.zones[i + 1];
-      if (this.z < current.center - current.radius + 0.68 * current.scale && this.z > next.center + next.radius - 0.68 * next.scale
-        && Math.abs(this.x) < 4.5 * current.scale) {
-        this.x = clamp(this.x, -2.61 * current.scale, 2.61 * current.scale);
-        this.zone = this.z > next.center + next.radius ? i : i + 1;
-        return;
-      }
-    }
-    for (let i = 0; i < 3; i++) {
-      const zone = this.zones[i];
-      if (Math.hypot(this.x, this.z - zone.center) <= zone.radius) {
-        this.zone = i;
-        return;
-      }
-    }
-    this.bounds();
-  }
-
   private bounds() {
-    const { center, radius, scale } = this.island;
-    const crossing = this.mission === 'gate' && this.z < center - radius * 0.96;
-    if (crossing && Math.abs(this.x) < 4.5 * scale) {
-      this.x = clamp(this.x, -2.4 * scale, 2.4 * scale);
-      return;
-    }
-    const r = Math.hypot(this.x, this.z - center);
-    if (r > radius) {
-      this.x *= radius / r;
-      this.z = center + (this.z - center) * radius / r;
+    // Stay on the nearest point of the playable surface. At a bridge mouth
+    // sliding along the bank is often closer than snapping to the rail.
+    const { x, z } = this;
+    let best = Infinity;
+    for (let i = 0; i < this.zones.length; i++) {
+      const { center, radius, scale } = this.zones[i];
+      if (this.free || i === this.zone) {
+        const d = Math.hypot(x, z - center);
+        if (d <= radius) {
+          this.x = x;
+          this.z = z;
+          this.zone = i;
+          return;
+        }
+        if (d - radius < best) {
+          best = d - radius;
+          this.x = x * radius / d;
+          this.z = center + (z - center) * radius / d;
+        }
+      }
+      const next = this.zones[i + 1];
+      if (!next || (!this.free && (this.mission !== 'gate' || i !== this.zone))) continue;
+      const bx = clamp(x, -2.5 * scale, 2.5 * scale);
+      const bz = clamp(z, next.center + next.radius - 2.6 * next.scale, center - radius + scale);
+      const d = Math.hypot(x - bx, z - bz);
+      if (d < best) {
+        best = d;
+        this.x = bx;
+        this.z = bz;
+      }
     }
   }
 
@@ -414,11 +471,25 @@ export class Game implements Point {
       }
     }
     for (const t of this.gift) if (!t.collected && distance(this, t) < reach + this.size * 0.3) this.pickup(t);
+    for (const t of this.playToys) {
+      if (t.collected || distance(this, t) > this.size * 0.6 + t.size * 0.45) continue;
+      this.pickup(t);
+      if (t.kind === 'mushroom' || t.kind === 'geyser') this.launch();
+      if (t.kind === 'drum') this.scatter('fruit', t.x, t.z);
+      if (t.kind === 'pearl') this.scatter('shell', t.x, t.z);
+      if (t.kind === 'drum' || t.kind === 'pearl') this.magnet = Math.max(4, this.magnet);
+      if (t.kind === 'ice') this.boostTime = Math.max(2.4, this.boostTime);
+    }
     if (this.flight) {
       for (const t of this.trail) if (!t.collected && distance(this, t) < reach + this.size * 0.68) this.pickup(t);
     } else this.trail.length = 0;
     for (const t of this.targets) {
-      if (!t.collected && distance(this, t) <= this.size * (0.77 + this.assist + (this.magnet > 0 ? 0.5 : 0)) + t.size * 0.43) {
+      if (this.mission === 'gate') {
+        const bank = this.zones[this.zone + 1];
+        if (Math.hypot(this.x, this.z - bank.center) > bank.radius) continue;
+      }
+      const pull = this.magnet > 0 && this.mission !== 'boss' ? 0.5 : 0;
+      if (!t.collected && distance(this, t) <= this.size * (0.77 + this.assist * 0.65 + pull) + t.size * 0.43) {
         this.hitTarget(t);
         break;
       }
@@ -431,24 +502,34 @@ export class Game implements Point {
     this.sinceTask += dt;
     const pressure = Math.hypot(dx, dz);
     this.idle = pressure < 0.03 ? this.idle + dt : 0;
-    this.assist = this.free ? 0 : clamp((this.sinceTask - 7) / 9, 0, 1);
+    this.recharge = Math.max(0, this.recharge - dt);
     this.boostTime = Math.max(0, this.boostTime - dt);
+    // Keep dragging past the stick rim for turbo without lifting the finger.
+    if (pressure >= 1.8 && !this.boostTime && !this.recharge) this.boost();
     this.bounce = Math.max(0, this.bounce - dt);
     this.flight = Math.max(0, this.flight - dt * 1.14);
     this.magnet = Math.max(0, this.magnet - dt);
     this.animateTargets();
     const next = this.next;
     let ux = dx / Math.max(1, pressure), uz = dz / Math.max(1, pressure);
-    if (next && (pressure || this.idle > 12)) {
+    if (next) {
       const d = Math.max(0.01, distance(this, next));
-      const pull = clamp(1 - d / (this.size * 4.6), 0, 0.55);
-      const strength = Math.max(pull, this.assist * 0.92);
-      ux = (1 - strength) * ux + strength * (next.x - this.x) / d;
-      uz = (1 - strength) * uz + strength * (next.z - this.z) / d;
+      const tx = (next.x - this.x) / d, tz = (next.z - this.z) / d;
+      // Judge the finger, not our own steering. Keep the help through pickups,
+      // gates and short lifts until the child is steering towards a goal again.
+      const along = ux * tx + uz * tz;
+      this.lost = clamp(this.lost + dt * (0.8 - along) * (along > 0.9 ? 2 : 1), 0, 10);
+      this.assist = clamp(Math.max((this.lost - 6.5) / 3.5, (this.sinceTask - 8) / 7), 0, 1);
+      if (pressure >= 0.03 || this.assist > 0.35) {
+        const pull = clamp(1 - d / (this.size * 4.6), 0, 0.55);
+        const strength = Math.max(pull, this.assist * (this.mission === 'gate' ? 0.98 : 0.81));
+        ux = (1 - strength) * ux + strength * tx;
+        uz = (1 - strength) * uz + strength * tz;
+      }
     }
     const { center, radius, scale } = this.island;
     const v = (this.z - center) / radius, u = this.x / radius;
-    const wet = Math.abs(u - river(v)) < 0.109;
+    const wet = Math.abs(v) <= 1 && Math.abs(u - river(v)) < 0.109;
     this.flow = false;
     let speed = (3.45 + this.size * 0.95) * (this.boostTime ? 1.7 : 1);
     if (this.worldId === 1 && wet) {
@@ -456,17 +537,19 @@ export class Game implements Point {
       if (ux || uz) {
         speed *= 1.23;
         uz -= 0.24;
-        ux -= 0.28 * Math.cos(v * 6.8);
+        // A straight current at the two landings keeps even a tiny ball
+        // from being pinned against the bank beside the bridge.
+        ux -= 0.28 * Math.cos(v * 6.8) * clamp((0.93 - Math.abs(v)) * 10, 0, 1);
       }
     }
     if (this.worldId === 2 && Math.abs(u) > wave(this.time, v) && this.time - this.lastPad > 1.75) {
       this.waveCount++;
       this.scatter('shell', this.x, this.z);
       this.lastPad = this.time;
-      this.magnet = 2.3;
+      this.magnet = Math.max(2.3, this.magnet);
       this.signal('surprise');
     }
-    if (this.worldId === 4 && wet && this.time - this.lastPad > 2.4 && pressure) this.launch();
+    if (this.worldId === 4 && wet && this.time - this.lastPad > 2.4 && (ux || uz)) this.launch();
     if (this.bounce < 0.257) {
       const grip = this.worldId === 3 ? 0.12 : 0.23;
       this.vx += (ux * speed - this.vx) * grip;
@@ -475,8 +558,7 @@ export class Game implements Point {
     const oldX = this.x, oldZ = this.z;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-    if (this.free) this.freeBounds();
-    else this.bounds();
+    this.bounds();
     const dist = Math.hypot(this.x - oldX, this.z - oldZ);
     this.travelled += dist;
     if (this.worldId === 3) {
@@ -498,10 +580,11 @@ export class Game implements Point {
     const target = this.island.scale + (this.goal - this.island.scale) * part;
     if (this.free) {
       this.size += (Math.min(9, 1 + this.loot * 0.96) - this.size) * 0.13;
-      while (this.regrow.length && this.regrow[0].at < this.time) {
-        const { item } = this.regrow.shift()!;
-        item.collected = false;
+      let restored = 0;
+      while (restored < this.regrow.length && this.regrow[restored].at < this.time) {
+        this.regrow[restored++].item.collected = false;
       }
+      if (restored) this.regrow.splice(0, restored);
     }
     else this.size += Math.max(0, target - this.size) * 0.14;
   }

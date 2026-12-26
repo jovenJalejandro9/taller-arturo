@@ -15,7 +15,7 @@ export class Sound {
   fx = new GameAudio();
   private voices = new Map<string, Howl>();
   private queue: AssetId[] = [];
-  private speaking?: Howl;
+  private speaking?: { voice: Howl; id: number };
   private biome = -1;
   private nextBeat = 0;
   private beat = 0;
@@ -29,48 +29,64 @@ export class Sound {
     for (const entry of manifest.assets) if (entry.kind === 'audio') {
       const voice = new Howl({
         src: [entry.path], volume: 0.94, preload: true,
-        onend: () => this.finish(voice), onplayerror: () => this.finish(voice),
-        onloaderror: () => this.finish(voice),
+        onload: () => this.pump(),
+        onend: id => this.finish(voice, id), onplayerror: id => this.finish(voice, id),
+        onloaderror: () => {
+          this.voices.delete(entry.id);
+          this.pump();
+        },
       });
       this.voices.set(entry.id, voice);
     }
   }
 
   get loaded() { return Array.from(this.voices.values()).filter(v => v.state() === 'loaded').length; }
+  get playing() {
+    let active = 0;
+    for (const voice of this.voices.values()) if (voice.playing()) active++;
+    return active;
+  }
   unlock() {
     this.fx.unlock();
-    if (Howler.ctx?.state === 'suspended') void Howler.ctx.resume();
+    if (Howler.ctx?.state === 'suspended') void Howler.ctx.resume().then(() => this.pump()).catch(() => {});
   }
 
-  private finish(voice: Howl) {
-    if (this.speaking !== voice) return;
+  private finish(voice: Howl, id: number) {
+    if (this.speaking?.voice !== voice || this.speaking.id !== id) return;
     this.speaking = undefined;
     this.pump();
   }
 
   private pump() {
+    if (Howler.ctx && Howler.ctx.state !== 'running') return;
     while (!this.speaking && this.queue.length) {
-      this.speaking = this.voices.get(this.queue.shift()!);
-      this.speaking?.play();
+      const voice = this.voices.get(this.queue[0]);
+      // Only our queue may hold a pending play. A stale Howler load callback
+      // must never start a voice after the player has changed screens.
+      if (voice && voice.state() !== 'loaded') return;
+      this.queue.shift();
+      if (!voice) continue;
+      const id = voice.play();
+      if (id != null) this.speaking = { voice, id };
     }
   }
 
   say(...lines: AssetId[]) {
     if (this.fx.isMuted()) return;
-    for (const line of lines) if (!this.queue.includes(line) && this.speaking !== this.voices.get(line)) this.queue.push(line);
+    for (const line of lines) if (!this.queue.includes(line) && this.speaking?.voice !== this.voices.get(line)) this.queue.push(line);
     this.pump();
   }
 
   replace(...lines: AssetId[]) {
     this.queue = [];
-    this.speaking?.stop();
+    this.speaking?.voice.stop(this.speaking.id);
     this.speaking = undefined;
     this.say(...lines);
   }
 
   instruct(task: Mission) {
     if (task === 'egg') this.say('vo_mision_huevos');
-    if (task === 'baby') this.say('vo_mision_bebes');
+    if (task === 'baby' || task === 'herd') this.say('vo_mision_bebes');
     if (task === 'boss') this.say('vo_ya_cabe');
   }
 
@@ -98,6 +114,7 @@ export class Sound {
 
   // Schedule against audio time, independent of RAF and the manual test clock.
   update() {
+    if (!this.speaking && this.queue.length) this.pump();
     const c = Howler.ctx;
     if (!c || this.biome < 0 || c.state !== 'running' || this.fx.isMuted()) return;
     if (!this.bus) {

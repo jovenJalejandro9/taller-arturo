@@ -9,14 +9,20 @@ export class Book {
     try {
       const raw = JSON.parse(localStorage.getItem(saveKey) ?? 'null');
       if (!raw) return;
-      this.cleared = this.cleared.map((_, i) => raw.cleared?.[i] === true);
-      this.stars = this.stars.map((_, i) => [1, 2, 3].includes(raw.stars?.[i]) ? raw.stars[i] : 0);
+      this.cleared = this.cleared.map((_, i) => Array.isArray(raw.cleared) && raw.cleared[i] === true);
+      this.stars = this.stars.map((_, i) => this.cleared[i] ? 3 :
+        Array.isArray(raw.stars) && [1, 2].includes(raw.stars[i]) ? raw.stars[i] : 0);
       if (Number.isInteger(raw.skin) && raw.skin >= 0 && raw.skin <= 5 && this.owns(raw.skin)) this.skin = raw.skin;
       this.muted = raw.muted === true;
     } catch { /* No storage, or a truncated save. */ }
   }
 
   get stickers() { return this.cleared.flatMap((done, i) => done ? [i * 2, i * 2 + 1] : []); }
+  clearProgress() {
+    this.cleared.fill(false);
+    this.stars.fill(0);
+    this.skin = 0;
+  }
   owns(skin: number) { return skin === 0 || this.cleared[skin * 4 - 1]; }
   open(level: number) { return level === 1 || this.cleared[level - 2] || this.cleared[level - 1]; }
   save() {

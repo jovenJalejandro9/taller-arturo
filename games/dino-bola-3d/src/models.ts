@@ -163,6 +163,29 @@ export function toy(kind: string) {
     return b.bake();
   }
   switch (kind) {
+    case 'bucket':
+      a(0xff3861, 0, 0.32, 0, 0.35, 0.31, 0.35, 0, new T.CylinderGeometry(1, 0.7, 2, 12));
+      a(honey, 0, 0.6, 0, 0.39, 0.05, 0.39, 0, tube);
+      a(0xffeba7, 0, 0.65, 0, 0.34, 0.12, 0.34);
+      a(0x24cfff, 0.17, 0.89, 0, 0.042, 0.31, 0.042, -0.41, tube);
+      a(0x24cfff, 0.28, 1.13, 0, 0.14, 0.09, 0.06, -0.41);
+      a(milk, 0, 0.35, 0.32, 0.105, 0.11, 0.04);
+      break;
+    case 'flags':
+      for (const s of [-1, 1]) {
+        a(0x4470cd, s * 0.58, 0.55, 0, 0.04, 0.56, 0.04, 0, tube);
+        a(0x75edff, s * 0.58, 0.09, 0, 0.2, 0.14, 0.2);
+        a(s < 0 ? berry : orange, s * 0.43, 0.9, 0, 0.17, 0.2, 0.08, s * Math.PI / 2, point);
+      }
+      for (let i = -1; i <= 1; i++) a(0x148bce, i * 0.16, 0.07, Math.abs(i) * 0.14, 0.12, 0.04, 0.11);
+      break;
+    case 'footprint':
+      a(0x54246a, 0, 0.08, 0, 0.54, 0.09, 0.6);
+      a(honey, 0, 0.18, 0.2, 0.29, 0.085, 0.23);
+      for (let i = -1; i <= 1; i++) {
+        a(0xffeb49, i * 0.261, 0.17, -0.28 + i * i * 0.147, 0.107, 0.088, 0.213, 0, bead, -i * 0.53);
+      }
+      break;
     case 'hatchling': b.baby(0xffa4de, 'stego'); break;
     case 'fin': b.baby(0xff7f9f, kind); break;
     case 'wool': b.baby(0x8881ff, kind); break;

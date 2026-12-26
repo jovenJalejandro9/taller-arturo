@@ -33,6 +33,9 @@ export const missions = {
   flake: ['Copos', 'snow'], snowman: ['Muñecos', 'snowman'], ice: ['Cristales', 'ice'],
   geyser: ['Géiseres', 'geyser'], fire: ['Volcancitos', 'volcano'], bone: ['Fósiles', 'bone'],
   arch: ['Arcos', 'arch'], bloom: ['Flores', 'flower'], break: ['Troncos', 'log'],
+  herd: ['La estampida', 'tri'], palm: ['Sacude las palmeras', 'palm'],
+  build: ['Construye castillos', 'bucket'], slalom: ['Pista de hielo', 'flags'],
+  tracks: ['Huellas gigantes', 'footprint'],
   nest: ['Nido', 'nest'], chest: ['Tesoro', 'chest'], boss: ['¡Atrápame!', 'king'],
   gate: ['Puente', 'gate'],
 } as const;
@@ -42,27 +45,27 @@ type Course = [name: string, route: number, ...missions: [Mission, Mission, Miss
 export const courses: Course[] = [
   ['El primer nido', 0, 'egg', 'baby', 'jump', 'bloom', 'break', 'egg'],
   ['Setas hasta el cielo', 2, 'jump', 'egg', 'bloom', 'baby', 'arch', 'jump'],
-  ['La gran estampida', 3, 'baby', 'bloom', 'jump', 'break', 'egg', 'baby'],
+  ['La gran estampida', 3, 'herd', 'bloom', 'jump', 'break', 'egg', 'herd'],
   ['Trufa y el arcoíris', 1, 'egg', 'jump', 'baby', 'break', 'bloom', 'arch'],
 
   ['El río cantor', 1, 'fruit', 'sing', 'egg', 'baby', 'totem', 'sing'],
-  ['Palmeras bailarinas', 3, 'sing', 'bloom', 'fruit', 'totem', 'break', 'baby'],
+  ['Palmeras bailarinas', 3, 'sing', 'palm', 'fruit', 'totem', 'palm', 'baby'],
   ['El templo flotante', 0, 'arch', 'egg', 'baby', 'sing', 'fruit', 'totem'],
   ['El baile de Tambor', 2, 'baby', 'fruit', 'sing', 'totem', 'arch', 'sing'],
 
   ['La marea rosa', 2, 'shell', 'pearl', 'crab', 'baby', 'arch', 'shell'],
   ['Pinzas a la carrera', 0, 'crab', 'shell', 'egg', 'pearl', 'shell', 'crab'],
-  ['Castillos de arena', 1, 'pearl', 'baby', 'shell', 'break', 'crab', 'arch'],
+  ['Castillos de arena', 1, 'pearl', 'build', 'shell', 'baby', 'crab', 'build'],
   ['Coral y las olas', 3, 'shell', 'crab', 'baby', 'egg', 'pearl', 'shell'],
 
   ['Bolas de algodón', 3, 'flake', 'snowman', 'ice', 'baby', 'arch', 'flake'],
   ['La cueva de cristal', 1, 'ice', 'egg', 'snowman', 'arch', 'flake', 'ice'],
-  ['La pista de hielo', 2, 'baby', 'flake', 'ice', 'break', 'egg', 'snowman'],
+  ['La pista de hielo', 2, 'slalom', 'flake', 'ice', 'baby', 'slalom', 'snowman'],
   ['El abrazo de Pompón', 0, 'snowman', 'flake', 'ice', 'baby', 'arch', 'snowman'],
 
   ['Despierta, volcán', 0, 'fire', 'bone', 'geyser', 'egg', 'arch', 'fire'],
   ['La fuente de fuego', 2, 'geyser', 'baby', 'fire', 'arch', 'bone', 'geyser'],
-  ['Huellas gigantes', 3, 'bone', 'egg', 'geyser', 'fire', 'baby', 'break'],
+  ['Huellas gigantes', 3, 'tracks', 'egg', 'geyser', 'fire', 'baby', 'tracks'],
   ['La corona de Candela', 1, 'egg', 'geyser', 'baby', 'bone', 'fire', 'arch'],
 ];
 

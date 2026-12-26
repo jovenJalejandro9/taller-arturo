@@ -53,6 +53,7 @@ function place(mesh: T.InstancedMesh, index: number, x: number, y: number, z: nu
 }
 const transform = new T.Object3D();
 const direction = new T.Vector3();
+const inverse = new T.Quaternion();
 const axis = new T.Vector3();
 
 export class View {
@@ -71,6 +72,10 @@ export class View {
   private shadows!: T.InstancedMesh;
   private glints = new T.InstancedMesh(sparkle, white, 360);
   private attached = new T.Group();
+  private shellIndex = 0;
+  private projected = new T.Vector3();
+  bossScreen: { x: number; top: number; bottom: number } | null = null;
+  closeTarget = false;
   private sparks = new T.InstancedMesh(sparkle, particleMaterial, 48);
   private particles = Array.from({ length: 48 }, () => ({
     pos: new T.Vector3(), velocity: new T.Vector3(), life: 0,
@@ -92,7 +97,7 @@ export class View {
   private skin = 0;
   private shake = 0;
   private halo = new T.InstancedMesh(new T.RingGeometry(0.82, 1, 48).rotateX(-pi / 2),
-    new T.MeshBasicMaterial({ color: 0xffdd13, side: T.DoubleSide }), 14);
+    new T.MeshBasicMaterial({ color: 0xffdd13, side: T.DoubleSide }), 20);
   private path = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6),
     new T.MeshBasicMaterial({ color: 0xffffb1 }), 30);
   private motes = new T.InstancedMesh(sparkle, white, 40);
@@ -150,10 +155,11 @@ export class View {
 
   reset(game: Game) {
     this.effectsRng = new SeededRng(7);
-    this.cameraScale = 1;
+    this.cameraScale = game.size;
     this.shake = 0;
     this.squash = 0;
     this.attached.clear();
+    this.shellIndex = 0;
     this.attached.quaternion.identity();
     this.particles.forEach(p => p.life = 0);
     this.nextParticle = 0;
@@ -167,7 +173,7 @@ export class View {
     const counts = new Map<string, number>();
     for (const zone of game.zones) for (const t of zone.items) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
     for (const k of [...Object.values(missions).map(m => m[1]), 'king' + game.worldId,
-      'tree', 'pine', 'crab', 'egg', 'berry', 'spark', 'snow', 'shell', game.biome.friend]) {
+      'tree', 'pine', 'crab', 'egg', 'berry', 'spark', 'snow', 'shell', 'castle', 'starfish', game.biome.friend]) {
       if (k !== 'king') counts.set(k, (counts.get(k) ?? 0) + 40);
     }
     for (const [kind, n] of counts) {
@@ -214,16 +220,19 @@ export class View {
     this.squash = 1;
     if (special || !item.collected) this.shake = 1;
     if (item.collected && !special) {
-      const mesh = new T.Mesh(model(item.kind), material);
+      const slot = this.shellIndex++ % 22;
+      let mesh = this.attached.children[slot] as T.Mesh;
+      if (!mesh) {
+        mesh = new T.Mesh(model(item.kind), material);
+        this.attached.add(mesh);
+      } else mesh.geometry = model(item.kind);
       // Golden angle distributes successive finds over the rolling shell.
       const angle = game.count * 2.39996;
       direction.set(Math.cos(angle), Math.sin(angle), -0.44 * Math.sin(angle)).normalize();
-      direction.applyQuaternion(this.attached.quaternion.clone().invert());
+      direction.applyQuaternion(inverse.copy(this.attached.quaternion).invert());
       mesh.position.copy(direction).multiplyScalar(0.97);
       mesh.quaternion.setFromUnitVectors(axis.set(0, 1, 0), direction);
       mesh.userData.size = T.MathUtils.clamp(item.size / game.size, 0.29, 0.53);
-      this.attached.add(mesh);
-      if (this.attached.children.length > 22) this.attached.remove(this.attached.children[0]);
     }
     const rng = this.effectsRng;
     for (let i = 0; i < (special ? 36 : 10); i++) {
@@ -280,11 +289,36 @@ export class View {
 
   private field(game: Game) {
     const { x, z, size, time } = game, r = size / 2;
-    const scale = (0.26 + this.cameraScale * 0.78) * Math.max(1, 0.76 / this.camera.aspect);
+    const aspect = this.camera.aspect;
+    let scale = (0.26 + this.cameraScale * 0.78) * Math.max(1, 0.76 / aspect);
+    const boss = game.boss;
+    const chase = game.mission === 'boss' && !!boss;
+    if (boss && (chase || time < 5)) {
+      const intro = T.MathUtils.smoothstep(time, 1.5, 5);
+      const wide = (chase ? 1.58 : 1.86) + (this.height < 520 ? 0.33 : 0);
+      const framing = size * wide * Math.max(1, 0.86 / aspect);
+      scale = chase ? framing : T.MathUtils.lerp(framing, scale, intro);
+    }
     const sway = this.shake * scale * 0.05;
     this.camera.position.set(x + Math.sin(time * 47) * sway, 5.55 * scale + game.height * 0.41, z + 5.33 * scale);
     this.camera.lookAt(x, r + game.height * 0.6, z - 0.64 * scale);
     this.camera.updateMatrixWorld();
+    this.bossScreen = null;
+    if (boss) {
+      const p = this.projected.set(boss.x, boss.size * (game.worldId === 4 ? 1.55 : 1.26), boss.z).project(this.camera);
+      const top = (1 - p.y) * this.height / 2;
+      p.set(boss.x, 0, boss.z).project(this.camera);
+      this.bossScreen = { x: (1 + p.x) * this.width / 2, top, bottom: (1 - p.y) * this.height / 2 };
+    }
+    const dest = game.next;
+    this.closeTarget = false;
+    if (dest) {
+      const p = this.projected.set(dest.x, 0.4 * dest.size, dest.z).project(this.camera);
+      const pixels = Math.hypot(p.x * this.width / 2, (p.y + 0.112) * this.height / 2);
+      const arm = Math.min(this.height * 0.19, this.width * 0.27);
+      this.closeTarget = Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.77 &&
+        pixels < arm + this.height * 0.11 * dest.size / scale + 24;
+    }
     this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     this.fog.near = 9.4 * scale;
     this.fog.far = 19 * scale;
@@ -310,10 +344,21 @@ export class View {
       if (!this.frustum.intersectsSphere(this.volume)) return;
       const batch = this.batches.get(t.kind)!;
       const near = dz > 0 && Math.abs(dx) < r + t.size * 0.55 && dz < t.size * 1.6 + r;
-      const s = near && t.size > size && !goal ? Math.min(t.size, Math.max(0.32, dz * 0.44)) : t.size;
+      let s = near && t.size > size && !goal ? Math.min(t.size, Math.max(0.32, dz * 0.44)) : t.size;
+      if (t.plantedAt !== undefined) {
+        const age = Math.min(1, (time - t.plantedAt) / 0.65);
+        s *= 0.1 + age * 0.9 + 0.41 * Math.sin(pi * age);
+      }
       const bob = (goal ? 0.105 : 0.026) * s * (1 + Math.sin(time * 3 + i));
       const breathing = t.kind.startsWith('king') ? Math.abs(Math.sin(time * 3)) * 0.15 : 0;
-      place(batch, batch.count++, t.x, bob + breathing * s, t.z, s, t.yaw + Math.sin(i + time * 2) * 0.11);
+      const dance = t.kind === 'palm' && (goal || t.plantedAt !== undefined);
+      if (dance) {
+        transform.position.set(t.x, bob, t.z);
+        transform.rotation.set(0, t.yaw, Math.sin(time * 5 + i) * 0.27);
+        transform.scale.setScalar(s);
+        transform.updateMatrix();
+        batch.setMatrixAt(batch.count++, transform.matrix);
+      } else place(batch, batch.count++, t.x, bob + breathing * s, t.z, s, t.yaw + Math.sin(i + time * 2) * 0.11);
       place(this.shadows, this.shadows.count++, t.x, 0.018, t.z, s * 1.54);
       const shine = Math.sin(time * 4 + i * 37);
       if (goal) {
@@ -334,6 +379,7 @@ export class View {
       }
     }
     for (const t of game.effects) draw(t, 1);
+    for (const t of game.playToys) if (!t.collected) draw(t, 1, true);
     for (const t of game.gift) if (!t.collected) draw(t, 2);
     for (const [i, t] of game.airborne.entries()) if (!t.collected) {
       const batch = this.batches.get(t.kind)!;
@@ -355,7 +401,6 @@ export class View {
       tail = t;
     }
     // A dotted path appears in perspective and leads to the nearest mission token.
-    const dest = game.next;
     if (dest) {
       const d = Math.hypot(dest.x - x, dest.z - z);
       for (let step = 0; step < 24; step++) {
@@ -372,10 +417,18 @@ export class View {
       const h = (i * 9.91 + time * 0.76) % 5;
       place(this.motes, i, x + shift * scale, (flakes ? 5 - h : h) * scale, z + depth * scale, (flakes ? 0.054 : 0.043) * scale * Math.sin(h * pi / 5));
     }
-    for (const b of this.batches.values()) if (b.count) b.instanceMatrix.needsUpdate = true;
-    for (const b of [this.shadows, this.halo, this.glints, this.path, this.motes]) b.instanceMatrix.needsUpdate = true;
+    for (const b of this.batches.values()) this.upload(b);
+    for (const b of [this.shadows, this.halo, this.glints, this.path, this.motes]) this.upload(b);
     this.drawEffects(size);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private upload(b: T.InstancedMesh) {
+    b.visible = b.count > 0;
+    if (!b.visible) return;
+    b.instanceMatrix.clearUpdateRanges();
+    b.instanceMatrix.addUpdateRange(0, b.count * 16);
+    b.instanceMatrix.needsUpdate = true;
   }
 
   private pose(won: boolean) {
@@ -391,14 +444,14 @@ export class View {
     cam.updateProjectionMatrix();
     const y = (won ? 0.185 : h <= 520 ? 0.01 : -0.044) * h / radius;
     const t = this.breeze;
-    this.hero.position.set(0, y + 0.079 * Math.sin(t * 3), 0);
+    this.hero.position.set(this.friend.visible ? -0.49 : 0, y + 0.079 * Math.sin(t * 3), 0);
     this.hero.scale.setScalar(1);
     this.body.scale.set(1, 1 + 0.023 * Math.cos(t * 3), 1);
     this.body.rotation.set(-0.11, 0.17 * Math.sin(t * 1.4 + 0.8), -0.11 + Math.sin(t * 2) * 0.063);
     this.prop.position.set(0, y, 0);
     if (this.friend.visible) {
       const leap = Math.min(1, Math.max(0, (t - this.celebrationAt) * 1.8));
-      this.friend.position.set(1.05 * leap, y - 0.8 + Math.abs(Math.sin(t * 3)) * 0.24 + 1.33 * Math.sin(pi * leap), 1.3);
+      this.friend.position.set(1.23 * leap, y - 0.8 + Math.abs(Math.sin(t * 3)) * 0.24 + 1.33 * Math.sin(pi * leap), 1.3);
       this.friend.scale.setScalar(1.26 * leap);
       this.friend.rotation.set(-0.15, -0.36, Math.sin(t * 3) * 0.14);
     }

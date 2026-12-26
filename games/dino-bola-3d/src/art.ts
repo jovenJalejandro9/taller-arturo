@@ -93,8 +93,8 @@ export function landscape() {
     ['#04785a', '#10b564', '#86dc26', '#009c66'][i % 4])).join('');
   return `<svg id="land" aria-hidden="true" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice">
     <defs>
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1cbaff"/><stop offset=".55" stop-color="#a1f4ff"/></linearGradient>
-      <linearGradient id="grass" x2="0" y2="1"><stop stop-color="#f0fa49"/><stop offset=".3" stop-color="#b0ed28"/><stop offset="1" stop-color="#36c447"/></linearGradient>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--zenith,#1cbaff)"/><stop offset=".55" stop-color="var(--horizon,#a1f4ff)"/></linearGradient>
+      <linearGradient id="grass" x2="0" y2="1"><stop stop-color="var(--summit,#f0fa49)"/><stop offset=".3" stop-color="var(--bank,#b0ed28)"/><stop offset="1" stop-color="var(--shore,#36c447)"/></linearGradient>
       <g id="cloud" fill="white"><rect width="250" height="38" rx="20"/><circle cx="78" cy="-6" r="38"/>
         <circle cx="133" cy="-20" r="54"/><circle cx="186" cy="-6" r="35"/></g>
     </defs>
@@ -109,7 +109,7 @@ export function landscape() {
     <path d="M392 366L368 486M415 369L411 465M455 380L464 491M486 374L506 479" stroke="white" opacity=".85" stroke-linecap="round" stroke-width="9"/>
     <path fill="#19c9d7" d="M0 456Q385 436 773 453T1440 451V650H0"/>
     <path stroke="#bafcff" stroke-width="8" stroke-linecap="round" d="M50 489h154m84 -22h42m214 14h119m73 -10h98m372 13h76"/>
-    <rect y="754" width="1440" height="1200" fill="#36c447"/>
+    <rect y="754" width="1440" height="1200" fill="var(--shore,#36c447)"/>
     <ellipse cx="710" cy="762" rx="1060" ry="258" fill="url(#grass)"/>
     ${Array.from({ length: 65 }, (_, i) => `<ellipse cx="${i * 417 % 1492}" cy="${605 + i * 131 % 204}" rx="${7 + i % 14}" ry="${3 + i % 5}" fill="${i % 2 ? '#edff59' : '#30ba3f'}" opacity=".46"/>`).join('')}
     <g class="birds" fill="none" stroke="#1b7bb6" stroke-width="6" stroke-linecap="round">

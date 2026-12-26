@@ -4,7 +4,7 @@ import './style.css';
 import { FixedTimestepLoop, InputController, readGameBootParams, registerGameDebug } from '@arturo/game-core';
 import { createOverlayRoot } from '@arturo/ui-kit';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Game, type Item, type Signal } from './game';
+import { Game, stickRadius, type Item, type Signal } from './game';
 import { View } from './view';
 import { Sound } from './sound';
 import { Book } from './save';
@@ -21,7 +21,8 @@ const view = new View(canvas);
 const sound = new Sound();
 const input = new InputController();
 const el = (id: string) => document.getElementById(id)!;
-let book = new Book(), scene: Scene = 'MENU', previous: Scene = 'MENU', page = 0, world = 0;
+const book = new Book();
+let scene: Scene = 'MENU', previous: Scene = 'MENU', page = 0, world = 0;
 let game: Game | null = null, clock = 0, pointer: number | null = null, ox = 0, oy = 0;
 let batching = false;
 let joy = { x: 0, z: 0 }, lastTask = '', flashEnd = 0, held = 0;
@@ -46,6 +47,7 @@ function show(next: Scene) {
   sound.music(scene === 'PLAYING' ? world : -1);
   if (next === 'LEVEL_CLEAR') view.celebrate(clock);
   root.className = 'arturo-overlay-root ' + scene;
+  el('land').dataset.world = scene === 'LEVEL_CLEAR' ? String(world + 1) : '';
   root.innerHTML = markup(scene, book, scene === 'ALBUM' ? page : world, game);
   canvas.style.visibility = ['MENU', 'LEVEL_CLEAR', 'PLAYING', 'PAUSED'].includes(scene) ? 'visible' : 'hidden';
   view.dress(book.skin);
@@ -53,10 +55,11 @@ function show(next: Scene) {
   render();
 }
 
-function start(level: number, free = false) {
+function start(level: number, free = false, restart = false) {
   if (!courses[level - 1]) return;
   game?.world.free();
-  game = new Game(level, boot.seed, free, handle);
+  const checkpoint = restart || book.cleared[level - 1] ? 0 : book.stars[level - 1];
+  game = new Game(level, boot.seed, free, handle, checkpoint);
   world = game.worldId;
   view.reset(game);
   show('PLAYING');
@@ -80,7 +83,7 @@ function handle(type: Signal, item?: Item) {
   switch (type) {
     case 'pop':
       view.hit(g, item!);
-      sound.pop(g.combo);
+      if (!batching) sound.pop(g.combo);
       if (g.combo === 7 && clock > flashEnd) flash(icon('star') + ' ×8');
       break;
     case 'bump':
@@ -90,10 +93,14 @@ function handle(type: Signal, item?: Item) {
     case 'jump':
       if (!batching) sound.fx.playTone(824, 0.22, 'sine', 0.085);
       break;
-    case 'boost': sound.fx.playTone(660, 0.19, 'sine'); break;
+    case 'boost': if (!batching) sound.fx.playTone(660, 0.19, 'sine'); break;
+    case 'rainbow':
+      flash('🌈 ×' + g.rainbows);
+      if (!batching) sound.fx.playTone(988, 0.24, 'sine', 0.095);
+      break;
     case 'goal':
       view.hit(g, item!, true);
-      sound.pop(6 + g.remaining % 5);
+      if (!batching) sound.pop(6 + g.remaining % 5);
       if (g.mission === 'chest') {
         flash(['', '🧲', '🌈', icon('bolt')][g.prize]);
         sound.say('vo_premio');
@@ -104,15 +111,15 @@ function handle(type: Signal, item?: Item) {
       if (item && g.phase === 0 && !g.zone) sound.say('vo_guau');
       break;
     case 'bridge':
-      if (!g.free) {
-        book.stars[g.level - 1] = Math.max(book.stars[g.level - 1], g.stars);
-        book.save();
-      }
       flash(starFlash(g.stars));
       sound.say(g.zone === 1 ? 'vo_increible_arturo' : 'vo_que_gigante');
       break;
     case 'task':
-      if (g.mission === 'gate') sound.say('vo_ya_cabe');
+      if (g.mission === 'gate') {
+        book.stars[g.level - 1] = Math.max(book.stars[g.level - 1], g.stars);
+        book.save();
+        sound.say('vo_ya_cabe');
+      }
       sound.instruct(g.mission);
       break;
     case 'win': {
@@ -136,7 +143,11 @@ function handle(type: Signal, item?: Item) {
 }
 
 function starFlash(count: number) { return icon('star').repeat(count); }
-function pause() { sound.replace('vo_descanso'); show('PAUSED'); }
+function pause() {
+  if (document.hidden) sound.replace();
+  else sound.replace('vo_descanso');
+  show('PAUSED');
+}
 function resume() {
   sound.replace();
   if (game && !game.free) sound.instruct(game.mission);
@@ -179,7 +190,7 @@ root.addEventListener('click', e => {
       break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
-    case 'restart': start(game!.level, game!.free); sound.say('vo_otra_vez'); break;
+    case 'restart': start(game!.level, game!.free, true); sound.say('vo_otra_vez'); break;
     case 'continue': game!.continueFree(); sound.replace(); show('PLAYING'); break;
     case 'next':
       if (game!.level === 20) { sound.replace('vo_elige_mundo'); show('MAP'); }
@@ -208,16 +219,23 @@ root.addEventListener('pointerdown', e => {
   reset.setPointerCapture(e.pointerId);
   held = window.setTimeout(() => {
     held = 0;
-    book = new Book();
-    book.cleared.fill(false);
-    book.stars.fill(0);
-    book.skin = 0;
+    game?.world.free();
+    game = null;
+    book.clearProgress();
     book.save();
+    sound.replace();
     world = page = 0;
     show('MENU');
   }, 4000);
 });
 function cancelHold() { clearTimeout(held); held = 0; }
+root.addEventListener('pointermove', e => {
+  if (!held) return;
+  const reset = el('reset');
+  if (!reset.hasPointerCapture(e.pointerId)) return;
+  const r = reset.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) cancelHold();
+});
 for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
   root.addEventListener(evt, cancelHold);
   canvas.addEventListener(evt, e => { if (pointer === e.pointerId) release(); });
@@ -237,16 +255,21 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerId !== pointer) return;
-  const dx = e.clientX - ox, dz = e.clientY - oy, d = Math.max(48, Math.hypot(dx, dz));
-  joy = { x: dx / d, z: dz / d };
-  el('knob').style.transform = 'translate(' + joy.x * 40 + 'px,' + joy.z * 40 + 'px)';
+  const dx = e.clientX - ox, dz = e.clientY - oy, d = Math.max(stickRadius, Math.hypot(dx, dz));
+  joy = { x: dx / stickRadius, z: dz / stickRadius };
+  el('knob').style.transform = 'translate(' + dx / d * 40 + 'px,' + dz / d * 40 + 'px)';
 });
 window.addEventListener('keydown', e => {
   if (e.code === 'Escape') back();
   if (e.code === 'Space' && scene === 'PLAYING') e.preventDefault();
 });
 window.addEventListener('blur', () => { release(); cancelHold(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'PLAYING') pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  cancelHold();
+  if (scene === 'PLAYING') pause();
+  else sound.replace();
+});
 
 function render() {
   if (batching) return;
@@ -257,26 +280,32 @@ function render() {
       lastTask = tag;
       el('mission').hidden = !next;
       if (next) {
-        view.thumbnail(next.kind, el('sample') as HTMLCanvasElement);
+        const sample = el('sample') as HTMLCanvasElement;
+        if (sample.dataset.kind !== next.kind) {
+          view.thumbnail(next.kind, sample);
+          sample.dataset.kind = next.kind;
+        }
         el('count').textContent = g.targets.length === 1 ? '' : String(g.targets.length - g.remaining) + '/' + g.targets.length;
         el('mission').setAttribute('aria-label', missions[g.mission][0]);
       }
       el('track').querySelectorAll('i').forEach((e, i) => e.classList.toggle('lit', i < g.stars));
     }
-    const arrow = el('pointer');
-    arrow.hidden = !next;
+    const gesture = el('gesture');
+    gesture.hidden = g.idle < 8 || (g.idle - 8) % 16 > 5;
     if (next) {
       const a = Math.atan2(next.x - g.x, g.z - next.z);
-      arrow.style.transform = 'rotate(' + a + 'rad) translateY(calc(-1 * var(--arm)))';
+      el('pointer').style.transform = 'rotate(' + a + 'rad) translateY(calc(-1 * var(--arm)))';
+      if (!gesture.hidden) gesture.style.setProperty('--swipe', a + 'rad');
     }
     const meter = (g.free ? '∞ ' : '') + g.size.toFixed(1).replace('.', ',') + ' m';
     if (el('size').textContent !== meter) el('size').textContent = meter;
     el('fill').style.transform = 'scaleX(' + g.progress + ')';
-    el('gesture').hidden = g.idle < 8;
-    el('feedback').hidden = clock >= flashEnd;
+    el('feedback').hidden = clock >= flashEnd || g.mission === 'boss';
     el('turbo').classList.toggle('active', g.boostTime > 0);
+    el('turbo').classList.toggle('charging', g.recharge > 0 && !g.boostTime);
   }
   view.render(game, scene, clock);
+  if (scene === 'PLAYING' && game) el('pointer').hidden = !game.next || view.closeTarget;
   sound.update();
 }
 
@@ -300,15 +329,20 @@ function state() {
     size: g?.size, player: g ? { x: g.x, z: g.z, y: g.size / 2 + g.height } : undefined, stars: g?.stars, zone: g?.zone, phase: g?.phase,
     mission: g?.mission, next: g?.next, remaining: g?.remaining, absorbedCount: g?.count, boss: g?.boss,
     befriended: g?.befriended, chests: g?.chests, followers: g?.followers.length, assist: g?.assist, idle: g?.idle,
-    turbo: g?.boostTime, bounce: g?.bounce, muted: book.muted, voices: sound.loaded, cleared: book.cleared,
+    turbo: g?.boostTime, recharge: g?.recharge, rainbows: g?.rainbows, bounce: g?.bounce,
+    muted: book.muted, voices: sound.loaded, activeVoices: sound.playing, cleared: book.cleared, savedStars: book.stars,
+    bossScreen: g?.boss ? view.bossScreen : null,
     stickers: book.stickers, skin: book.skin, jumps: g?.jumps, snow: g?.snow, waves: g?.waveCount
   };
 }
 export type State = ReturnType<typeof state>;
 
-const loop = new FixedTimestepLoop({ onUpdate: update, onRender: render, manualOnly: boot.testMode });
+const loop = new FixedTimestepLoop({
+  onUpdate: update, manualOnly: boot.testMode,
+  onRender: () => { if (scene !== 'PAUSED') render(); },
+});
 async function bootGame() {
-  await Promise.all([RAPIER.init(), sound.load()]);
+  await Promise.all([RAPIER.init(), sound.load().catch(() => console.warn('Voces no disponibles'))]);
   sound.mute(book.muted);
   input.attach();
   window.addEventListener('resize', render);
@@ -318,7 +352,7 @@ async function bootGame() {
   if (boot.testMode || import.meta.env.DEV) registerGameDebug({
     getState: state,
     advanceTime: ms => loop.advanceTime(ms),
-    loadLevel: id => start(Number(id)),
+    loadLevel: id => start(Number(id), false, true),
     teleport: (x, y, z) => { if (game) { game.x = x; game.z = z ?? y; game.vx = game.vz = 0; render(); } },
     triggerAction: (action, payload) => {
       if (action === 'batch') batching = payload === true && boot.testMode;

@@ -5,12 +5,12 @@ import { worlds } from './content';
 
 const pi = Math.PI;
 
-function floorMap(id: number) {
+function floorMap(id: number, stop: number) {
   const colors = worlds[id].ground;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 768;
   const c = canvas.getContext('2d')!;
-  const rng = new SeededRng(1647 + id);
+  const rng = new SeededRng(1647 + id + stop * 31);
   c.fillStyle = colors[0];
   c.fillRect(0, 0, 768, 768);
   function ellipse(x: number, y: number, w: number, h: number, color: string, a = 0) {
@@ -23,6 +23,40 @@ function floorMap(id: number) {
     const x = rng.range(0, 768), y = rng.range(0, 768), r = rng.range(5, i < 40 ? 64 : 14);
     for (const dx of [-768, 0, 768]) for (const dy of [-768, 0, 768]) {
       ellipse(x + dx, y + dy, r, r * 0.68, colors[1 + i % 2]);
+    }
+  }
+  // Bake landmarks into the ground once, keeping the playfield clear of extra meshes.
+  if (stop > 0) {
+    c.fillStyle = [
+      ['', '#fff47233', '#00825430', '#ff96ae24'],
+      ['', '#ffef4230', '#07559535', '#55ffff24'],
+      ['', '#ff698830', '#fffce743', '#ff8b472c'],
+      ['', '#ae8cff3b', '#00cceb36', '#ffe8fd49'],
+      ['', '#ffad533b', '#52289548', '#ff395a32'],
+    ][id][stop];
+    c.fillRect(0, 0, 768, 768);
+    for (let i = 0; i < 16; i++) {
+      const x = 95 + (i % 4) * 192 + rng.range(-50, 50);
+      const y = 95 + Math.floor(i / 4) * 192 + rng.range(-50, 50);
+      if (stop === 1) {
+        // Rings of petals, shells or ice facets.
+        for (let j = 0; j < 6; j++) {
+          const a = j * pi / 3;
+          ellipse(x + Math.sin(a) * 14, y + Math.cos(a) * 14, 5, 10, '#fffde863', -a);
+        }
+        ellipse(x, y, 5, 5, '#fffedd9c');
+      } else if (stop === 2) {
+        const ink = colors[3] + '82';
+        ellipse(x, y, 14, 11, ink);
+        for (let j = -1; j <= 1; j++) ellipse(x + j * 13, y - 22 + Math.abs(j) * 6, 5, 8, ink, j * 0.6);
+      } else {
+        c.fillStyle = '#fffed076';
+        c.beginPath();
+        c.moveTo(x - 15, y + 11);
+        for (const [dx, dy] of [[-21, -12], [-9, -4], [0, -21], [9, -4], [21, -12], [15, 11]]) c.lineTo(x + dx, y + dy);
+        c.fill();
+        c.fillRect(x - 14, y + 15, 28, 4);
+      }
     }
   }
   for (let i = 0; i < 164; i++) {
@@ -67,13 +101,16 @@ void main(){
   if(sea) d=-1.;
   float edge = sin(q.x*32.+sin(q.y*13.+t*2.))*sin(q.y*18.-t)*.008;
   d += edge;
-  float ripple = sin(q.y*30.-t*3.+sin(13.*q.x+t)+cos(7.*q.y+q.x*5.-t*2.));
-  float shine = sin(q.x*16.+sin(q.y*15.+t)+t)*ripple;
   vec3 froth = biome==4?vec3(1.,.89,.12):vec3(.85,1.,.96);
-  vec3 water = mix(blue, froth, .10+.078*ripple + .42*smoothstep(.78,.97,shine));
-  water = mix(water, froth, .72*smoothstep(-.02,.0,d));
-  vec3 strip = mix(water,sand,smoothstep(.0,.004,d));
-  vec3 color = sea ? water : mix(strip, mix(sand,froth,.36),smoothstep(.977,.996,length(p)));
+  vec3 strip = sand;
+  if (d < .004) {
+    float ripple = sin(q.y*30.-t*3.+sin(13.*q.x+t)+cos(7.*q.y+q.x*5.-t*2.));
+    float shine = sin(q.x*16.+sin(q.y*15.+t)+t)*ripple;
+    vec3 water = mix(blue, froth, .10+.078*ripple + .42*smoothstep(.78,.97,shine));
+    water = mix(water, froth, .72*smoothstep(-.02,.0,d));
+    strip = mix(water,sand,smoothstep(.0,.004,d));
+  }
+  vec3 color = sea ? strip : mix(strip, mix(sand,froth,.36),smoothstep(.977,.996,length(p)));
   gl_FragColor = vec4(color,1.);
   #include <colorspace_fragment>
 }`;
@@ -82,9 +119,10 @@ const circle = new T.CircleGeometry(1, 128);
 const box = new T.BoxGeometry();
 const bridgeColors = [0xffba57, 0xffd883, 0xd66e31, 0xff6742].map(color => new T.Color(color));
 const wood = new T.MeshPhongMaterial();
-const floorMaps = new Map<number, T.Texture>();
 
 export class Terrain extends T.Group {
+  private floor?: T.Texture;
+  private level = 0;
   private water: T.ShaderMaterial[] = [];
   private bridges: T.InstancedMesh[] = [];
   private rim = new T.MeshLambertMaterial({ color: 0xe49954 });
@@ -96,16 +134,21 @@ export class Terrain extends T.Group {
     this.water.forEach(m => m.dispose());
     this.water = [];
     const id = game.worldId;
-    if (!floorMaps.has(id)) floorMaps.set(id, floorMap(id));
+    if (this.level !== game.level) {
+      this.floor?.dispose();
+      this.floor = floorMap(id, (game.level - 1) % 4);
+      this.level = game.level;
+    }
     const surface = (z: number, r: number, repeats: number, sea = false) => {
       const material = new T.ShaderMaterial({
         vertexShader, fragmentShader, uniforms: {
-          time: { value: 0 }, pattern: { value: floorMaps.get(id) }, blue: { value: new T.Color(game.biome.sea) },
+          time: { value: 0 }, pattern: { value: this.floor }, blue: { value: new T.Color(game.biome.sea) },
           repeats: { value: repeats }, biome: { value: id }, sea: { value: sea },
         }
       });
       this.water.push(material);
       const top = new T.Mesh(circle, material);
+      if (sea) top.renderOrder = 1;
       top.rotation.x = -pi / 2;
       top.position.set(0, sea ? -0.46 : 0, z);
       top.scale.setScalar(r);

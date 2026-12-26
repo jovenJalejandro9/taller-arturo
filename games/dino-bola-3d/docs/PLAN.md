@@ -38,3 +38,10 @@ El encargo V2-COMUN y V2 sustituye el objetivo de M1. Un solo hito para los 20 n
 - Limitar la colección visible a 22 juguetes y los destellos de contacto a 48 partículas. Combinar cada puente en una malla por instancias y descartar piezas fuera de la cámara antes de enviar las transformaciones.
 - En modo libre se puede volver por ambos puentes y las piezas recogidas durante el paseo se regeneran. La victoria en aventura es el único evento que abre otra parada o entrega pegatinas.
 - En Chromium las pruebas de recorrido agrupan el dibujo mientras el reloj sigue avanzando fotograma a fotograma. La entrada pasa por el joystick. El guion de duración en Node funciona sin DOM ni motores de dibujo o sonido.
+
+## Decision Log · Revisión crítica V2
+
+- Medir también el arrastre largo que activa turbo. Aplicar los mínimos tanto con ese gesto como con el normal. Comprobar inactividad, dirección fija, giros erráticos y arrastres intermitentes en el mismo motor.
+- Conservar la ayuda entre objetivos y centrar más al cruzar. Guardar la entrega antes de cruzar el puente. Al volver, reanudar únicamente niveles pendientes y ofrecer el reinicio en pausa.
+- Distinguir las rutas con manada, palmeras, construcción, eslalon y huellas. Premiar las recogidas en vuelo y dejar juguetes renovables en los cinco modos libres.
+- Abrir el encuadre en la presentación y la persecución. Evitar que la flecha tape un objetivo cercano. Mantener el hito en revisión hasta comprobar las nuevas capturas y los E2E del orquestador.
