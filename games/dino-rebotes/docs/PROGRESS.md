@@ -1,5 +1,26 @@
 # Progress — Dino Rebotes Mágicos
 
+## M3 · 27 de diciembre de 2026
+
+Implementado en `milestone/dino-rebotes-M3`. Estado `ready_for_review`. Los cinco teatros, anfitriones cosidos y accesorios del manifiesto se usan en la partida y el libro. El mapa tiene costura dorada y pestañas de mundo. El HUD, la pausa, el álbum y el premio comparten cartulina, remaches y sombras. La fiesta abre un abanico plisado, con confeti y cinco bolsillos de bonus. Se conserva el guardado `arturo_dino_rebotes_v2` y la campaña de 40 niveles.
+
+### Verificación de M3
+
+| Comando | Resultado |
+| --- | --- |
+| `npm -w games/dino-rebotes run typecheck` | Correcto, incluidos los tests. |
+| `npm -w games/dino-rebotes run build` | Correcto. Vite avisa del tamaño del paquete principal con Phaser, 1606,66 kB y 385,38 kB gzip. |
+| `node games/dino-rebotes/scripts/check-game.mjs` | 216 tableros, 120 secuencias de ayuda, cinco finales, guía, pausa, antiatasco, progresión y 23 entradas del manifiesto. |
+| `npm -w games/dino-rebotes run sim` | 480 recorridos superados. El bot de referencia tarda 65,23 min con lluvia, 68,50 min con gigante y 69,11 min con imán. El caso de ayuda más lento dura 155,37 s. |
+| `SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-rebotes-M3/screenshots" npx playwright test games/dino-rebotes/tests/e2e` | 10/10 en Chromium con semilla 12345 y puerto 4272. Sin errores de consola, ejecución, red ni WebGL. Servidor cerrado. |
+
+Se revisaron 100 PNG del viewport completo en 1280 × 720, 1024 × 768, 768 × 1024 y 390 × 844. Se corrigieron la alineación de los medallones en vertical, las proporciones de la cesta, la iluminación durante el zoom y los fragmentos de cromos vecinos. El juego y los controles quedan visibles. Playwright comprueba también la carga de los 14 recursos de papel, la posición de la costura, el espacio del HUD, la guía, el gesto, la cascada, el bonus, la reanudación y el álbum completo.
+
+- Las ocho capturas del contrato son `m3-menu.png`, `m3-world1-cueva.png`, `m3-world2-cascada.png`, `m3-world3-lago.png`, `m3-world4-bosque.png`, `m3-world5-crater.png`, `m3-fever.png` y `m3-tablet.png`.
+- `m3-disparo.png`, `m3-triple.png`, `m3-iman.png`, `m3-huevo-gratis.png`, `m3-cascada-fichas.png` y `m3-ultimo-objetivo.png` muestran momentos del tiro. `m3-mapa-completo.png` y `m3-album-1.png` a `m3-album-5.png` usan una partida de prueba con los 40 cromos para inspeccionar cada ilustración.
+
+El manifiesto actual carece de pistas Lyria. Se probó la síntesis, la emisión de muestras de foley y el silencio. La prueba de cambio de pistas decodifica un WAV estéreo silencioso en memoria. Queda la revisión independiente de Alex y Gemini antes de integrar en `main`. Conviene escuchar la mezcla y comprobar la fluidez en una tablet física.
+
 ## M2 · 27 de diciembre de 2026
 
 Implementado en `milestone/dino-rebotes-M2`. Estado `ready_for_review`. Se conservan los cinco mundos, 40 niveles, 216 tableros, rescates, guardianes, cofres, álbum y la clave de progreso `arturo_dino_rebotes_v2`. Las cifras de duración y notas de audio de las secciones anteriores de desarrollo son históricas.

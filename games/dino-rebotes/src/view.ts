@@ -3,7 +3,7 @@ import { sprite, logo, icon } from './art';
 import { worlds, levels, chapters, missions } from './content';
 import { powers, type Game } from './game';
 import { trails, type Progress } from './progress';
-import type { Gallery } from './scenery';
+import { grain, type Gallery } from './scenery';
 
 export const root = createOverlayRoot();
 export const el = (id: string) => document.getElementById(id)!;
@@ -31,6 +31,7 @@ root.innerHTML = `${sprite}
     <div id="adventure">
       <div id="hero">
         <canvas id="host"></canvas>
+        <canvas id="friend" hidden></canvas>
         <button id="start" data-testid="game-menu-action" class="action"></button>
       </div>
       <div id="island">
@@ -38,9 +39,8 @@ root.innerHTML = `${sprite}
         <div id="route">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <g stroke-linecap="round" stroke-linejoin="round" fill="none">
-              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#381d61a8" stroke-width="24"/>
-              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#ffb237" stroke-width="15"/>
-              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#fff9b8" stroke-dasharray="4 14" stroke-width="9"/>
+              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#905725" stroke-width="6" stroke-dasharray="9 12"/>
+              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#f4bc4e" stroke-dasharray="9 12" stroke-width="3"/>
             </g>
           </svg>
           <div id="nodes"></div>
@@ -118,13 +118,16 @@ export class View {
   private data: Progress;
   private art: Gallery;
   constructor(game: Game, data: Progress, art: Gallery) {
+    const fibres = grain.toDataURL();
+    root.style.setProperty('--grain', 'url(' + fibres + ')');
+    el('grain').setAttribute('href', fibres);
     this.game = game;
     this.data = data;
     this.art = art;
     el('worlds').innerHTML = worlds
       .map(
         (w, i) =>
-          `<button data-world="${i + 1}" aria-label="${w.title}"><canvas width="248" height="154"></canvas>
+          `<button data-world="${i + 1}" aria-label="${w.title}"><canvas width="288" height="162"></canvas>
         <b>${i + 1}</b>${icon('lock')}</button>`,
       )
       .join('');
@@ -167,7 +170,13 @@ export class View {
         ? '★ ' + levels[data.skin - 1].name + ' · Estela ' + trails[data.gift]
         : 'Elige a tu compañero';
     } else {
-      this.art.portrait(canvas('host'), data.skin || 41 + world, 432);
+      const host = canvas('host');
+      host.width = host.height = 512;
+      const ctx = host.getContext('2d')!;
+      if (world > 1) ctx.setTransform(-1, 0, 0, 1, 512, 0);
+      ctx.drawImage(this.art.host(world), 0, 0);
+      el('friend').hidden = !data.skin;
+      if (data.skin) this.art.portrait(canvas('friend'), data.skin);
       el('world-name').textContent = worlds[world].title;
       el('start').innerHTML = locked ? icon('back') + ' Mi mundo' : icon('play') + ' ¡Jugar!';
       el('book').innerHTML = icon('book') + `<b>${data.count}</b>`;

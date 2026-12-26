@@ -16,7 +16,7 @@ export type Checkpoint = {
   catches: number;
   bonus: boolean;
 };
-export const rainbow = ['#ff4e83', '#ff933a', '#ffeb44', '#6aff80', '#39eafa', '#a883ff'];
+export const rainbow = ['#d34d48', '#ed8951', '#ffda69', '#85bb72', '#48abad', '#637eb1'];
 const speed = 615,
   gravity = 580,
   substeps = 8,
