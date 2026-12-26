@@ -67,6 +67,40 @@
         "m2-fever-climax.png",
         "m2-tablet.png"
       ]
+    },
+    {
+      "id": "M3",
+      "title": "Dirección de Arte AAA Estilo 4: Libro Pop-Up de Papel Recortado, Pan de Oro y Papel Vegetal Retroiluminado",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-rebotes/src/**",
+        "games/dino-rebotes/tests/**",
+        "games/dino-rebotes/scripts/**",
+        "games/dino-rebotes/index.html",
+        "games/dino-rebotes/docs/PLAN.md",
+        "games/dino-rebotes/docs/PROGRESS.md",
+        "games/dino-rebotes/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Los 5 mundos usan los 5 escenarios Pop-Up de papel recortado (bg_paper_world0..4) con partículas ambientales artesanales y sin marco neón genérico",
+        "El juego renderiza los sprites reales de papel/cartón/origami (spr_paper_cannon con retroceso y humo recortado, spr_paper_bucket sobre puente curvo ranurado, spr_paper_egg con pan de oro, spr_paper_crystal retroiluminado y spr_paper_host0..4 cosidos) con sombras paralelas coherentes",
+        "Toda la UI (menú Libro Pop-Up, mapa cosido, marcapáginas de mundos, HUD de etiquetas kraft con remaches, álbum y pausa) es 100% coherente con el Estilo 4 sin botones morados genéricos",
+        "Extreme Fever usa abanico plisado en acordeón, 5 bolsillos de origami con pan de oro y confeti metálico girando",
+        "Sonido armónico + foley táctil de papel/madera/celesta, cero voces creepy y soporte Lyria 4 intacto",
+        "Se conservan los 5 mundos, 40 niveles, 216 tableros, físicas 60Hz x 8 substeps y 480 simulaciones; typecheck, build, check-game, sim y Playwright pasan en verde con todas las capturas M3 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-rebotes run typecheck && npm -w games/dino-rebotes run build && npx playwright test games/dino-rebotes/tests/e2e",
+      "screenshots_required": [
+        "m3-menu.png",
+        "m3-world1-cueva.png",
+        "m3-world2-cascada.png",
+        "m3-world3-lago.png",
+        "m3-world4-bosque.png",
+        "m3-world5-crater.png",
+        "m3-fever.png",
+        "m3-tablet.png"
+      ]
     }
   ]
 }
