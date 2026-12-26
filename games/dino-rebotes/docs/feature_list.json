@@ -1,0 +1,39 @@
+{
+  "game": "dino-rebotes",
+  "title": "Dino Rebotes Mágicos",
+  "engine": "2d",
+  "reference": "Peggle jurásico (3-5 años, dinosaurios)",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Juego completo v1: 3 niveles jurásicos, 3 poderes, música pentatónica, voces y QA visual",
+      "status": "pending",
+      "effort": "high",
+      "scope_files": [
+        "games/dino-rebotes/src/**",
+        "games/dino-rebotes/tests/**",
+        "games/dino-rebotes/index.html",
+        "games/dino-rebotes/package.json",
+        "games/dino-rebotes/docs/PLAN.md",
+        "games/dino-rebotes/docs/PROGRESS.md",
+        "games/dino-rebotes/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Arranca con Phaser 3 sin errores de consola en ?testMode=true&seed=12345",
+        "Menú principal grande con selector de los 3 niveles jurásicos y 3 poderes (Huevo Gigante, Lluvia Triple, Imán Arcoíris)",
+        "Apuntado táctil con 1 dedo + trayectoria de puntos + lanzamiento del Huevo-Estrella con rebotes nítidos y notas musicales ascendentes",
+        "Cubo-dino móvil abajo que devuelve bola gratis y rescate amistoso '+5 Huevos de Dino' si se agotan",
+        "Al limpiar todos los huevos dorados dispara cámara lenta/confeti, estrellas guardadas en localStorage y paso al siguiente nivel",
+        "Carga fondo IA y voces de asset-manifest.json mediante GameAudio + botón de silencio",
+        "Expone window.__GAME_DEBUG__ con getState(), advanceTime(ms), loadLevel(id) y triggerAction() (ej. fire, clearLevel)",
+        "Tests E2E en Playwright pasan en verde (puerto 4272) y generan capturas de menú, disparo/rebote activo y victoria"
+      ],
+      "verification_command": "npm -w games/dino-rebotes run typecheck && npx playwright test games/dino-rebotes/tests/e2e",
+      "screenshots_required": [
+        "m1-menu.png",
+        "m1-gameplay.png",
+        "m1-victory.png"
+      ]
+    }
+  ]
+}

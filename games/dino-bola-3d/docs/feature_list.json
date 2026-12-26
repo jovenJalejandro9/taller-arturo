@@ -1,0 +1,39 @@
+{
+  "game": "dino-bola-3d",
+  "title": "Dino Bola Tragona 3D",
+  "engine": "3d",
+  "reference": "Katamari Damacy / Hole.io (3-5 años, dinosaurios)",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Juego completo v1: 3 niveles jurásicos, Modo Libre, audio/voces y QA visual",
+      "status": "pending",
+      "effort": "high",
+      "scope_files": [
+        "games/dino-bola-3d/src/**",
+        "games/dino-bola-3d/tests/**",
+        "games/dino-bola-3d/index.html",
+        "games/dino-bola-3d/package.json",
+        "games/dino-bola-3d/docs/PLAN.md",
+        "games/dino-bola-3d/docs/PROGRESS.md",
+        "games/dino-bola-3d/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Arranca en Three.js sin errores de consola ni WebGL en modo ?testMode=true&seed=12345",
+        "Menú principal grande y alegre para 3-5 años con selector de los 3 niveles jurásicos y botón de Modo Libre",
+        "Bola 3D con carita simpática que se mueve con 1 dedo (joystick flotante táctil) y teclado, con botón Turbo",
+        "Absorbe objetos más pequeños pegándolos a la bola, crece suavemente, ajusta la cámara, lanza partículas y rebota con boing sin penalizar ante objetos grandes",
+        "Completa nivel al alcanzar la meta de tamaño con fiesta visual, estrellas guardadas en localStorage y opción de siguiente nivel o seguir en Modo Libre",
+        "Integra GameAudio (@arturo/game-core) con SFX y voces de asset-manifest.json + botón de silencio",
+        "Expone window.__GAME_DEBUG__ con getState(), advanceTime(ms), loadLevel(id), triggerAction() y teleport()",
+        "Tests E2E en Playwright pasan en verde (puerto 4271) y generan capturas de menú, gameplay en acción y victoria/crecimiento"
+      ],
+      "verification_command": "npm -w games/dino-bola-3d run typecheck && npx playwright test games/dino-bola-3d/tests/e2e",
+      "screenshots_required": [
+        "m1-menu.png",
+        "m1-gameplay.png",
+        "m1-growth-win.png"
+      ]
+    }
+  ]
+}

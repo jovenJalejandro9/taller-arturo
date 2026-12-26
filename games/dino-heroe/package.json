@@ -1,0 +1,23 @@
+{
+  "name": "@arturo/game-dino-heroe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 4173",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:m1": "npm run typecheck && npx playwright test games/dino-heroe/tests/e2e/smoke.spec.ts"
+  },
+  "dependencies": {
+    "@arturo/game-core": "*",
+    "@arturo/ui-kit": "*",
+    "phaser": "^3.90.0",
+    "howler": "^2.2.4"
+  },
+  "devDependencies": {
+    "@arturo/qa-harness": "*",
+    "@types/howler": "^2.2.12"
+  }
+}

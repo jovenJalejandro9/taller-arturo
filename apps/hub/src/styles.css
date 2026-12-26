@@ -22,7 +22,24 @@ body {
 
 .hub-header {
   text-align: center;
-  margin-bottom: 40px;
+  margin-bottom: 36px;
+}
+
+.hub-banner-wrap {
+  max-width: 780px;
+  margin: 0 auto 20px;
+  border-radius: 26px;
+  overflow: hidden;
+  border: 3px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.hub-banner {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
 }
 
 .hub-badge {
@@ -77,6 +94,11 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.game-emoji {
+  font-size: 46px;
+  line-height: 1;
 }
 
 .chip {

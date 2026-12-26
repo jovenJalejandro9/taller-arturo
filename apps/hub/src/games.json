@@ -1,1 +1,29 @@
-[]
+[
+  {
+    "slug": "dino-bola-3d",
+    "title": "Dino Bola Tragona 3D",
+    "engine": "3d",
+    "emoji": "🦕",
+    "description": "Rueda con un dedo por mundos jurásicos, pega huevos y palmeras y hazte gigante sin prisas.",
+    "status": "Jugable",
+    "accent": "#22c55e"
+  },
+  {
+    "slug": "dino-rebotes",
+    "title": "Dino Rebotes Mágicos",
+    "engine": "2d",
+    "emoji": "🥚",
+    "description": "Dispara huevos-estrella con notas musicales, poderes arcoíris y lluvia de confeti.",
+    "status": "Jugable",
+    "accent": "#f59e0b"
+  },
+  {
+    "slug": "dino-heroe",
+    "title": "Súper Dino vs. Oleadas",
+    "engine": "2d",
+    "emoji": "🦖",
+    "description": "Mueve a Súper Rex con un dedo, recoge gemas brillantes, elige poderes y vence al Mega-Spino.",
+    "status": "Jugable",
+    "accent": "#38bdf8"
+  }
+]

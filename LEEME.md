@@ -2,14 +2,6 @@
 
 Monorepo central para diseñar juegos web (2D y 3D) con **Gemini (Antigravity)** y construirlos por hitos cerrados con **GPT-6.3 Astra (Codex)**, con verificación automatizada en Playwright y pipeline de arte y sonido IA.
 
-## Cómo trabajar en el día a día
-
-1. **Diseñar un juego nuevo (aquí en Antigravity):** describe tu idea o una referencia de juego a tu manera. Gemini activará la skill `game-design-spec`, identificará la referencia/mecánicas, te hará **las 5 preguntas que más cambian el plan**, y creará el juego + `GDD.md`, `PLAN.md` y `feature_list.json`.
-2. **Despachar un hito a Astra:** cuando un hito esté listo, pide despacharlo (`astra-handoff`). Puedes:
-   - **Lanzarlo desde aquí:** Gemini ejecuta `./scripts/dispatch-astra.sh <slug> <milestone-id>` sobre una rama/worktree dedicado con `gpt-6.3-astra`.
-   - **Abrirlo tú en Codex Desktop:** abre la carpeta `.worktrees/<slug>-<milestone-id>` (o la rama creada) y pasa el archivo `games/<slug>/docs/milestones/<milestone-id>.md`.
-3. **Revisar y probar:** Gemini audita el diff + `report.json` + capturas de Playwright y te abre el juego en local para probarlo antes de hacer merge a `main`.
-
 ## Comandos principales
 
 ```bash
@@ -29,8 +21,10 @@ npm run dev:hub
 npm run build:pages
 ```
 
-## Catálogo de juegos
+## Catálogo de juegos (Aventura Jurásica para Arturo, 3–5 años)
 
 | Juego | Slug | Motor | Estado | Notas |
-| :--- | :--- | :--- | :--- | :--- |
-| *(Aún sin juegos — listo para el primero)* | — | — | — | Usa `game-design-spec` para diseñar el primero |
+| :--- | :--- | :-: | :--- | :--- |
+| **Dino Bola Tragona 3D** | `dino-bola-3d` | 3D (Three.js) | En construcción | 3 niveles jurásicos + Modo Libre sin reloj, voces ElevenLabs |
+| **Dino Rebotes Mágicos** | `dino-rebotes` | 2D (Phaser 3) | En construcción | Peggle jurásico musical, 3 niveles, 3 poderes, sin pérdida frustrante |
+| **Súper Dino vs. Oleadas** | `dino-heroe` | 2D (Phaser 3) | En construcción | 1 dedo, disparo automático, 3 fases + Jefe Mega-Spino |
