@@ -1,0 +1,299 @@
+import { createOverlayRoot } from '@arturo/ui-kit';
+import { sprite, logo, icon } from './art';
+import { worlds, levels, chapters, missions } from './content';
+import { powers, type Game } from './game';
+import { trails, type Progress } from './progress';
+import type { Gallery } from './scenery';
+
+export const root = createOverlayRoot();
+export const el = (id: string) => document.getElementById(id)!;
+const canvas = (id: string) => document.getElementById(id) as HTMLCanvasElement;
+const powerNames = ['Huevo gigante', 'Lluvia triple', 'Imán arcoíris'];
+const route = [
+  [11, 71],
+  [36, 82],
+  [61, 64],
+  [87, 78],
+  [89, 27],
+  [63, 14],
+  [38, 31],
+  [12, 17],
+];
+const line = route.map((p) => p.join(',')).join(' ');
+const stars = (n: number) => icon('star').repeat(n) + icon('empty').repeat(3 - n);
+const disc = (id: string, label: string, symbol: string) =>
+  `<button id="${id}" class="disc" aria-label="${label}">${icon(symbol)}</button>`;
+
+root.style.visibility = 'hidden';
+root.innerHTML = `${sprite}
+  <section id="menu" data-testid="game-menu-overlay">
+    <h1 aria-label="Dino Rebotes Mágicos">${logo}</h1>
+    <div id="adventure">
+      <div id="hero">
+        <canvas id="host"></canvas>
+        <button id="start" data-testid="game-menu-action" class="action"></button>
+      </div>
+      <div id="island">
+        <h2 id="world-name"></h2>
+        <div id="route">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#381d61a8" stroke-width="24"/>
+              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#ffb237" stroke-width="15"/>
+              <polyline vector-effect="non-scaling-stroke" points="${line}" stroke="#fff9b8" stroke-dasharray="4 14" stroke-width="9"/>
+            </g>
+          </svg>
+          <div id="nodes"></div>
+        </div>
+      </div>
+    </div>
+    <section id="album" hidden>
+      <h2></h2>
+      <div id="stickers"></div>
+      <p id="worn"></p>
+    </section>
+    <nav id="worlds" aria-label="Mundos"></nav>
+    <a class="disc" id="arcade" aria-label="Volver al Arcade" href="../../index.html">${icon('back')}</a>
+    ${disc('book', 'Álbum de pegatinas', 'book')}
+  </section>
+  <div id="field"><div id="hand" hidden>${icon('hand')}</div></div>
+  <section id="hud" data-testid="game-hud" hidden>
+    <div id="status">
+      <div id="identity"><canvas id="companion"></canvas><b id="level-title"></b></div>
+      <div id="phase-meter"></div>
+      <div id="goal"></div>
+      <div id="points"></div>
+    </div>
+    <div id="controls">
+      <div id="supply"></div>
+      ${powers.map((p, i) => `<button data-power="${p}" class="disc" aria-label="${powerNames[i]}">${icon(p)}${icon('check')}</button>`).join('')}
+      <button id="fire" aria-label="Lanzar" class="action">${icon('rocket')}<span>¡Lanza!</span></button>
+    </div>
+    ${disc('pause', 'Pausa', 'pause')}
+    <div id="callout" hidden></div>
+  </section>
+  <section id="break" class="curtain" hidden>
+    <div class="panel">
+      <h2>¡Un descansito!</h2>
+      <button id="resume" class="action">${icon('play')} Seguir</button>
+      <button id="reset">Solo adultos · Mantén 4 s<br>para borrar la aventura</button>
+      <div id="confirm" hidden>
+        <button id="erase">Borrar todo</button><button id="cancel">Cancelar</button>
+      </div>
+    </div>
+  </section>
+  <section id="victory" class="curtain" hidden>
+    <div class="rays"></div>
+    <div id="prize">
+      <div class="stars"></div>
+      <h2></h2>
+      <button id="open" aria-label="Abrir cofre">${icon('chest')}</button>
+      <div id="reward">
+        <canvas id="sticker"></canvas><b id="sticker-name"></b>
+      </div>
+      <div id="actions">
+        ${disc('wear', 'Elegir este dino', 'dino')}
+        <button class="action" id="next"></button>
+      </div>
+    </div>
+  </section>
+  ${disc('home', 'Volver al mapa', 'home')}
+  ${disc('sound', 'Silenciar', 'sound')}
+  <div id="nudge" hidden>${icon('hand')}</div>`;
+
+export function theme(world: number) {
+  const { accent, light, ink } = worlds[world];
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--light', light);
+  root.style.setProperty('--ink', ink);
+}
+
+export class View {
+  private lastHud = '';
+  private lastScene = '';
+  private lastPhase = '';
+  private lastMute?: boolean;
+  private game: Game;
+  private data: Progress;
+  private art: Gallery;
+  constructor(game: Game, data: Progress, art: Gallery) {
+    this.game = game;
+    this.data = data;
+    this.art = art;
+    el('worlds').innerHTML = worlds
+      .map(
+        (w, i) =>
+          `<button data-world="${i + 1}" aria-label="${w.title}"><canvas width="248" height="154"></canvas>
+        <b>${i + 1}</b>${icon('lock')}</button>`,
+      )
+      .join('');
+    root
+      .querySelectorAll<HTMLCanvasElement>('#worlds canvas')
+      .forEach((item, i) => art.landscape(item.getContext('2d')!, i));
+  }
+
+  map(world: number, album: boolean) {
+    theme(world);
+    const data = this.data;
+    const visible = levels.slice(world * 8, world * 8 + 8);
+    const locked = data.unlocked <= world * 8;
+    this.lastHud = this.lastPhase = '';
+    root.classList.toggle('album', album);
+    el('album').hidden = !album;
+    el('adventure').hidden = el('arcade').hidden = el('book').hidden = album;
+    el('home').hidden = !album;
+    el('worlds')
+      .querySelectorAll('button')
+      .forEach((b, i) => {
+        b.setAttribute('aria-pressed', String(i === world));
+        b.querySelector('svg')!.style.display = data.unlocked <= i * 8 ? '' : 'none';
+      });
+    if (album) {
+      el('album').querySelector('h2')!.textContent = 'Mis dinos · ' + data.count + '/40';
+      el('stickers').innerHTML = visible
+        .map((l) => {
+          const r = data.records[l.id];
+          return `<button data-skin="${l.id}" aria-pressed="${l.id === data.skin}" ${r ? '' : 'disabled'}
+          aria-label="${r ? 'Elegir ' + l.name : 'Pegatina ' + l.id + ' por descubrir'}">
+          <canvas></canvas><span>${r ? l.name : '?'}</span>${r ? icon('check') : icon('lock')}
+          ${r?.gift ? icon('chest') : ''}</button>`;
+        })
+        .join('');
+      el('stickers')
+        .querySelectorAll('canvas')
+        .forEach((c, i) => this.art.portrait(c, visible[i].id));
+      el('worn').textContent = data.skin
+        ? '★ ' + levels[data.skin - 1].name + ' · Estela ' + trails[data.gift]
+        : 'Elige a tu compañero';
+    } else {
+      this.art.portrait(canvas('host'), data.skin || 41 + world, 432);
+      el('world-name').textContent = worlds[world].title;
+      el('start').innerHTML = locked ? icon('back') + ' Mi mundo' : icon('play') + ' ¡Jugar!';
+      el('book').innerHTML = icon('book') + `<b>${data.count}</b>`;
+      el('nodes').innerHTML = visible
+        .map((l, i) => {
+          const [x, y] = route[i];
+          const record = data.records[l.id],
+            next = l.id === data.unlocked && !record;
+          const blocked = l.id > data.unlocked;
+          return `<button data-level="${l.id}" aria-label="Nivel ${l.id} · ${l.title}" ${blocked ? 'disabled' : ''}
+            class="${next ? 'current' : ''} ${l.boss ? 'boss' : ''}" style="left:${x}%;top:${y}%">
+            ${l.boss ? '<canvas id="boss"></canvas>' : '<strong>' + (i + 1) + '</strong>'}
+            ${l.chest && !l.boss && !record ? icon('chest') : ''}
+            ${blocked ? icon('lock') : ''}
+            ${record ? '<div class="stars">' + stars(record.stars) + '</div>' : ''}
+          </button>`;
+        })
+        .join('');
+      this.art.portrait(canvas('boss'), world * 8 + 8);
+    }
+  }
+
+  prize(open: boolean) {
+    const g = this.game;
+    const record = this.data.records[g.level];
+    const chest = g.info.chest && !open;
+    el('victory').classList.toggle('finale', g.info.boss);
+    el('prize').querySelector('.stars')!.innerHTML = stars(record.stars);
+    el('prize').querySelector('h2')!.textContent = chest
+      ? '¡Sorpresa!'
+      : g.level === 40
+        ? '¡Lo lograste, Arturo!'
+        : g.info.boss
+          ? '¡Un nuevo amigo!'
+          : '¡Genial, Arturo!';
+    el('open').hidden = !chest;
+    el('reward').hidden = el('actions').hidden = chest;
+    if (chest) return;
+    this.art.portrait(canvas('sticker'), g.level, 432);
+    el('sticker-name').textContent = g.info.name + (record.gift ? ' · ' + trails[record.gift] : '');
+    el('wear').setAttribute('aria-pressed', String(this.data.skin === g.level));
+    el('wear').innerHTML = icon(this.data.skin === g.level ? 'check' : 'dino');
+    el('next').innerHTML =
+      g.level === 40 ? icon('book') + ' Álbum' : icon('play') + (g.info.boss ? ' ¡Vamos!' : ' Seguir');
+  }
+
+  sync(muted: boolean, hint: boolean) {
+    const g = this.game;
+    const playing = g.scene === 'PLAYING',
+      menu = g.scene === 'MENU',
+      paused = g.scene === 'PAUSED';
+    const won = g.scene === 'LEVEL_CLEAR' && g.victoryTime >= 0.5;
+    const key = g.scene + won;
+    if (this.lastScene !== key) {
+      this.lastScene = key;
+      el('menu').hidden = !menu;
+      el('hud').hidden = !playing;
+      el('break').hidden = !paused;
+      el('victory').hidden = !won;
+      el('home').hidden = menu && !root.classList.contains('album');
+      el('sound').hidden = playing;
+    }
+    if (this.lastMute !== muted) {
+      this.lastMute = muted;
+      el('sound').innerHTML = icon(muted ? 'silent' : 'sound');
+      el('sound').setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
+    }
+    const show = hint && g.ready;
+    if (el('hand').hidden === show) el('hand').hidden = !show;
+    if (show) {
+      const p = g.suggestion();
+      el('hand').classList.toggle('from-left', p.x > 640);
+      el('hand').style.left = p.x / 8 + '%';
+      el('hand').style.top = (p.y + g.scrollOffset) / 8.26 + '%';
+    }
+    const target = menu
+      ? root.classList.contains('album')
+        ? 'home'
+        : 'start'
+      : paused
+        ? 'resume'
+        : won
+          ? el('open').hidden
+            ? 'next'
+            : 'open'
+          : '';
+    const nudge = hint && Boolean(target);
+    if (el('nudge').hidden === nudge) el('nudge').hidden = !nudge;
+    if (hint && target) {
+      const rect = el(target).getBoundingClientRect();
+      el('nudge').style.left = rect.x + rect.width / 2 + 'px';
+      el('nudge').style.top = rect.y + rect.height / 2 + 'px';
+    }
+    if (!playing) return;
+    const phaseKey = g.level + '-' + g.phase;
+    if (this.lastPhase !== phaseKey) {
+      this.lastPhase = phaseKey;
+      this.art.portrait(canvas('companion'), this.data.skin);
+      el('level-title').textContent = g.level + ' · ' + g.info.title;
+      el('phase-meter').innerHTML = chapters(g.level)
+        .map((_, i) => `<i class="${i <= g.phase ? 'on' : ''}"></i>`)
+        .join('');
+    }
+    const hud = [phaseKey, g.power, g.score, g.ballsLeft, g.ready, g.assisted].join('-');
+    if (this.lastHud === hud) return;
+    this.lastHud = hud;
+    const symbol = {
+      figure: 'gold',
+      rescue: 'dino',
+      wheels: 'gold',
+      sky: 'star',
+      flight: 'star',
+      lights: 'light',
+      duet: 'note',
+      tickle: 'feather',
+    }[g.board.mission];
+    el('goal').innerHTML =
+      icon(symbol) +
+      `<b>${g.remaining}</b><span>${missions[g.board.mission]}</span>`;
+    el('points').innerHTML = icon('star') + g.score;
+    el('supply').innerHTML = icon('giant') + g.ballsLeft;
+    el('field').classList.toggle('aim', g.ready);
+    el('fire').toggleAttribute('disabled', !g.ready);
+    el('fire').classList.toggle('boost', g.assisted);
+    root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach((b) => {
+      b.disabled = !g.ready;
+      b.setAttribute('aria-pressed', String(b.dataset.power === g.power));
+    });
+  }
+}
