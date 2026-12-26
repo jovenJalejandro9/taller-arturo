@@ -7,7 +7,7 @@
     {
       "id": "M1",
       "title": "Juego completo v1: 3 niveles jurásicos, Modo Libre, audio/voces y QA visual",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "high",
       "scope_files": [
         "games/dino-bola-3d/src/**",
