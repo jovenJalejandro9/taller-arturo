@@ -1,131 +1,251 @@
+/// <reference types="vite/client" />
 import '@arturo/ui-kit/styles.css';
+import './style.css';
 import {
   FixedTimestepLoop,
+  GameAudio,
   InputController,
-  SeededRng,
   readGameBootParams,
   registerGameDebug,
 } from '@arturo/game-core';
-import { createHudBar, createMenuOverlay, createOverlayRoot, createTouchPad } from '@arturo/ui-kit';
+import { createOverlayRoot } from '@arturo/ui-kit';
+import { icon, logo, sprite } from './art';
+import { Game, W, H, levels, powers, type Power } from './game';
+import { mountGame } from './render';
 
 const boot = readGameBootParams();
-const rng = new SeededRng(boot.seed);
 const input = new InputController();
-input.attach();
+const audio = new GameAudio();
+const game = new Game(boot.seed, audio);
+const root = createOverlayRoot();
+root.style.visibility = 'hidden';
+const titles = ['Huevo Gigante', 'Lluvia Triple', 'Imán Arcoíris'];
+const stars = (won: boolean) => icon(won ? 'star' : 'empty').repeat(3);
+const choices = powers
+  .map(
+    (name, i) => `
+  <button data-power="${name}" aria-label="${titles[i]}">
+    ${icon(name)}<span>${titles[i].replace(' ', '<br>')}</span>${icon('check')}
+  </button>`,
+  )
+  .join('');
 
-const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
-const ctx = canvas.getContext('2d')!;
+root.innerHTML = `${sprite}
+  <section id="menu" data-testid="game-menu-overlay">
+    <h1 aria-label="Dino Rebotes Mágicos">${logo}</h1>
+    <div id="levels" role="group" aria-label="Elige tu nivel">
+      ${levels
+        .map(
+          (name, i) => `
+      <button data-level="${i + 1}" aria-label="${name}">
+        ${icon('world' + i)}<b>${i + 1}</b>${icon('check')}
+        <span>${name}</span><div class="stars"></div>
+      </button>`,
+        )
+        .join('')}
+    </div>
+    <h2>Elige tu poder</h2>
+    <div class="powers">${choices}</div>
+    <button class="action" id="start" data-testid="game-menu-action">${icon('play')}¡JUGAR!</button>
+  </section>
+  <div id="field"></div>
+  <div id="hud" data-testid="game-hud">
+    <div class="counts">
+      <div aria-label="Huevos">${icon('giant')}<span id="balls"></span></div>
+      <div aria-label="Dorados">${icon('gold')}<span id="gold"></span></div>
+      <div aria-label="Puntos">${icon('star')}<span id="score"></span></div>
+    </div>
+    <div class="controls">
+      <div class="powers">${choices}</div>
+      <button class="action" id="fire">${icon('rocket')}¡LANZA!</button>
+    </div>
+    <button class="action" id="rescue">${icon('dino')}+5 Huevos de Dino</button>
+  </div>
+  <section id="victory">
+    <div class="stars">${stars(true)}</div>
+    <h2>¡Increíble, Arturo!</h2>
+    <div id="result"></div>
+    <button class="action" id="next">${icon('play')}<span></span></button>
+  </section>
+  <a class="corner" id="arcade" href="../../index.html">${icon('back')}Arcade</a>
+  <button class="corner" id="home" aria-label="Menú">${icon('home')}</button>
+  <button class="corner" id="sound"></button>`;
 
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-resize();
-window.addEventListener('resize', resize);
+const el = (id: string) => document.getElementById(id)!;
+const fire = root.querySelector<HTMLButtonElement>('#fire')!;
+const field = el('field');
+const levelButtons = root.querySelectorAll<HTMLButtonElement>('[data-level]');
+const powerButtons = root.querySelectorAll<HTMLButtonElement>('[data-power]');
 
-let scene: 'MENU' | 'PLAYING' = 'MENU';
-let score = 0;
-let elapsedSeconds = 0;
-const player = { x: 240, y: 360, speed: 300 };
-const target = { x: 400 + rng.range(80, 320), y: 220 + rng.range(0, 220) };
-
-const overlay = createOverlayRoot();
-const hud = createHudBar([
-  { id: 'score', label: 'Puntos', initialValue: '0' },
-  { id: 'engine', label: 'Modo', initialValue: '2D' },
-]);
-hud.setVisible(false);
-
-const menu = createMenuOverlay({
-  title: 'Dino Rebotes Mágicos',
-  subtitle: 'Plantilla lista para implementar el Hito M1 (Greybox jugable).',
-  buttonLabel: 'Jugar',
-  onAction: startGame,
-});
-
-const touchPad = createTouchPad(
-  [
-    { label: '◀', code: 'ArrowLeft', group: 'left' },
-    { label: '▶', code: 'ArrowRight', group: 'left' },
-    { label: '▲', code: 'ArrowUp', group: 'right' },
-    { label: '▼', code: 'ArrowDown', group: 'right' },
-  ],
-  (code, pressed) => input.setVirtualKey(code, pressed),
-);
-touchPad.classList.add('arturo-hidden');
-
-overlay.append(hud.element, touchPad, menu.element);
-
-function startGame() {
-  scene = 'PLAYING';
-  score = 0;
-  elapsedSeconds = 0;
-  hud.setValue('score', '0');
-  hud.setVisible(true);
-  touchPad.classList.remove('arturo-hidden');
-  menu.hide();
-}
-
-function update(dt: number) {
-  if (scene !== 'PLAYING') {
-    input.endFrame();
-    return;
+let lastView = '';
+function sync() {
+  const menu = game.scene === 'MENU';
+  const won = game.scene === 'LEVEL_CLEAR' && game.victoryTime >= 0.85;
+  const key = [
+    game.scene,
+    game.level,
+    game.power,
+    game.score,
+    game.ballsLeft,
+    game.ready,
+    game.rescue,
+    won,
+    audio.isMuted(),
+  ].join('/');
+  if (lastView === key) return;
+  lastView = key;
+  el('menu').hidden = el('arcade').hidden = !menu;
+  el('hud').hidden = game.scene !== 'PLAYING';
+  el('home').hidden = menu;
+  el('rescue').hidden = !game.rescue;
+  el('victory').hidden = !won;
+  field.classList.toggle('aim', game.ready);
+  fire.disabled = !game.ready;
+  el('balls').textContent = String(game.ballsLeft);
+  el('gold').textContent = String(game.goldenRemaining);
+  el('score').textContent = String(game.score);
+  el('sound').innerHTML = icon(audio.isMuted() ? 'silent' : 'sound');
+  el('sound').setAttribute('aria-label', audio.isMuted() ? 'Activar sonido' : 'Silenciar');
+  levelButtons.forEach((btn, i) => {
+    btn.setAttribute('aria-pressed', String(i + 1 === game.level));
+    if (menu) btn.querySelector('.stars')!.innerHTML = stars(!!game.records[i + 1]);
+  });
+  powerButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(game.power === btn.dataset.power));
+    btn.disabled = !menu && !game.ready;
+  });
+  if (won) {
+    el('result').textContent = levels[game.level - 1] + ' · ' + game.score + ' puntos';
+    el('next').querySelector('span')!.textContent = game.level === 3 ? '¡Otra vez!' : 'Siguiente nivel';
   }
-  elapsedSeconds += dt;
-  if (input.isDown('ArrowRight', 'KeyD')) player.x += player.speed * dt;
-  if (input.isDown('ArrowLeft', 'KeyA')) player.x -= player.speed * dt;
-  if (input.isDown('ArrowUp', 'KeyW')) player.y -= player.speed * dt;
-  if (input.isDown('ArrowDown', 'KeyS')) player.y += player.speed * dt;
+}
 
-  player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
-  player.y = Math.max(80, Math.min(canvas.height - 24, player.y));
-
-  const dx = player.x - target.x;
-  const dy = player.y - target.y;
-  if (Math.hypot(dx, dy) < 42) {
-    score += 10;
-    hud.setValue('score', String(score));
-    target.x = rng.range(120, Math.max(240, canvas.width - 120));
-    target.y = rng.range(120, Math.max(240, canvas.height - 120));
+function selectPower(name: unknown) {
+  if (game.scene !== 'MENU' && !game.ready) return;
+  if (!powers.includes(name as Power)) return;
+  game.power = name as Power;
+  audio.playPop(powers.indexOf(game.power) + 3);
+}
+function connect(paint: () => void) {
+  function render() {
+    sync();
+    paint();
   }
-  input.endFrame();
+  function click(id: string, action: () => void) {
+    el(id).onclick = () => {
+      action();
+      render();
+    };
+  }
+  input.attach();
+  window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+  click('start', () => game.start());
+  click('home', () => game.menu());
+  click('sound', () => {
+    audio.unlock();
+    if (!audio.toggleMute()) audio.playPop(4);
+  });
+  click('next', () => game.start((game.level % 3) + 1));
+  click('fire', () => game.fire());
+  click('rescue', () => game.grantExtraBalls());
+  levelButtons.forEach(
+    (btn, i) =>
+      (btn.onclick = () => {
+        game.menu(i + 1);
+        audio.playPop(i);
+        render();
+      }),
+  );
+  powerButtons.forEach(
+    (btn) =>
+      (btn.onclick = () => {
+        selectPower(btn.dataset.power);
+        render();
+      }),
+  );
+
+  function aimPointer(e: PointerEvent) {
+    const rect = field.getBoundingClientRect();
+    game.aimAt(((e.clientX - rect.x) * W) / rect.width, ((e.clientY - rect.y) * H) / rect.height);
+    paint();
+  }
+  field.onpointerdown = (e) => {
+    if (!game.ready || !e.isPrimary || e.button !== 0) return;
+    field.setPointerCapture(e.pointerId);
+    aimPointer(e);
+  };
+  field.onpointermove = (e) => {
+    if (game.ready && (field.hasPointerCapture(e.pointerId) || e.pointerType === 'mouse')) aimPointer(e);
+  };
+  field.onpointerup = (e) => {
+    if (!field.hasPointerCapture(e.pointerId)) return;
+    aimPointer(e);
+    game.fire();
+    render();
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || game.scene !== 'PLAYING') return;
+    e.preventDefault();
+    if (!e.repeat) {
+      game.fire();
+      render();
+    }
+  });
+
+  const loop = new FixedTimestepLoop({
+    manualOnly: boot.testMode,
+    onUpdate(dt) {
+      const pressed = (key: string) => Number(input.isDown(key) || input.wasJustPressed(key));
+      game.aim(game.angle + dt * 1.35 * (pressed('ArrowRight') - pressed('ArrowLeft')));
+      game.step(dt);
+      input.endFrame();
+    },
+    onRender: render,
+  });
+  if (boot.level) game.start(Number(boot.level));
+  if (import.meta.env.DEV || boot.testMode)
+    registerGameDebug({
+      getState: () => game.snapshot(),
+      advanceTime: (ms) => loop.advanceTime(ms),
+      loadLevel: (id) => {
+        game.start(Number(id));
+        render();
+      },
+      triggerAction: (action, payload) => {
+        const args = payload as
+          | { angle?: number; x?: number; y?: number; power?: Power; level?: number }
+          | undefined;
+        switch (action) {
+          case 'start':
+            game.start(args?.level ?? (typeof payload === 'number' ? payload : game.level));
+            break;
+          case 'aim':
+            if (args?.x !== undefined && args.y !== undefined) game.aimAt(args.x, args.y);
+            else game.aim(Number(args?.angle ?? payload));
+            break;
+          case 'fire':
+            game.fire();
+            break;
+          case 'selectPower':
+            selectPower(args?.power ?? payload);
+            break;
+          case 'clearLevel':
+            game.clearLevel();
+            break;
+          case 'grantExtraBalls':
+            game.grantExtraBalls();
+            break;
+        }
+        render();
+      },
+    });
+  loop.start();
+  root.style.visibility = 'visible';
 }
 
-function render() {
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-const loop = new FixedTimestepLoop({
-  onUpdate: update,
-  onRender: render,
-  manualOnly: boot.testMode,
+sync();
+// GameAudio uses loadAssetManifest internally. Reuse its result for Phaser.
+void audio.loadFromManifest().then((manifest) => {
+  const background = manifest?.assets.find((asset) => asset.id === 'bg_rebotes_cueva');
+  mountGame(game, background?.path, connect);
 });
-
-registerGameDebug({
-  getState: () => ({
-    game: 'dino-rebotes',
-    scene,
-    score,
-    elapsedSeconds: Number(elapsedSeconds.toFixed(3)),
-    player: { x: Math.round(player.x), y: Math.round(player.y) },
-  }),
-  advanceTime: (ms) => loop.advanceTime(ms),
-  triggerAction: (action) => {
-    if (action === 'start') startGame();
-    if (action === 'moveRight') input.setVirtualKey('ArrowRight', true);
-    if (action === 'stopMove') input.setVirtualKey('ArrowRight', false);
-  },
-});
-
-loop.start();
