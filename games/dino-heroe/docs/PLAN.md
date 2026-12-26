@@ -19,3 +19,18 @@ Construir **Súper Dino vs. Oleadas** completo y pulido con Phaser 3: 3 fases ju
 ## Surprises & Discoveries
 - El fondo del menú dejaba franjas en tablet por la proporción del SVG. Se adaptó al viewport y se revisaron las capturas en las tres resoluciones. En vertical se apilan el título y Rex y se reserva espacio para la estrella de nivel.
 - Durante una mejora, el tiempo solicitado por `advanceTime` deja de consumir invulnerabilidad. La prueba de rescate consulta el tiempo restante y resuelve las mejoras antes de simular otro golpe.
+
+## Decision Log · V2 · 26 de diciembre de 2026
+
+- Se ejecutó el encargo cerrado de V2-COMUN.md y V2.md en el worktree dedicado. La versión anterior queda como antecedente. El contrato de M1 permanece intacto.
+- Las 15 fases tienen seis capítulos de objetivos encadenados. La victoria depende de completar la ruta y los abrazos. Se eliminaron la salida por tiempo y la cuota de rivales de M1. Las posiciones del mundo son independientes de la pantalla para conservar el recorrido al girar y poder simular el mismo juego en Node.
+- Un toque sigue una pista, mantener sigue enlazando destinos y arrastrar da control directo. Se permiten elecciones de destino sin exigir precisión. El contacto con el jefe concede un escudo. Se guarda cada capítulo en una clave nueva, con opción de cambiar de dino al volver.
+- Se eligieron mapas y personajes vectoriales locales para compartir la ilustración exacta entre navegador, álbum y nido. Las texturas se generan una vez. Los diálogos se encadenan al recibir el evento de fin de Howler. El reloj musical usa una semilla separada para que el audio no consuma el azar de los objetivos.
+- El simulador comparte clases, radio del joystick y paso fijo con el juego. La verificación adicional recorre los puntos de guardado y ambas decisiones de portal. El permiso de escucha impidió Playwright. Según V2-COMUN.md, se deja la ejecución al orquestador y el hito en revisión.
+
+## Decision Log · Revisión de V2
+
+- La ayuda observa el gesto original. Si el propio guía acerca al héroe, mantiene el rumbo hasta que el niño vuelve a dirigirlo. En cartas, tras la pista a los ocho segundos, el guía elige a los diez. La pausa del jugador queda fuera de esta automatización.
+- Se miden por separado el juego activo y el rescate con cartas incluidas. El joystick y el dedo mantenido deben superar los mínimos sin ayuda. Para los otros cinco perfiles se exige terminar cada fase en seis minutos, dejando todas las elecciones al juego.
+- La misma clave admite los guardados por capítulo anteriores y los nuevos por objetivo. Repetir y después pulsar «Siguiente fase» reanuda el progreso de esa fase. Los visitantes y avisos temporales vuelven a aparecer al cargar.
+- Los toques tienen respuesta inmediata sobre visitantes, globos y patrones de jefe. Los regalos requieren llegar caminando. Las segundas fases tienen globos musicales y las terceras anuncian su fiesta con banderines. Se ha reservado espacio para los regalos y el héroe según la dimensión útil menor de la pantalla.
