@@ -226,8 +226,15 @@ const dir = new URL('../public/', import.meta.url);
 const { assets } = JSON.parse(readFileSync(new URL('assets/asset-manifest.json', dir)));
 const ids = new Set(assets.map((a) => a.id));
 assert.equal(ids.size, assets.length);
-for (const id of ['bg_rebotes_cueva', 'bg_rebotes_cascada', 'bg_rebotes_crater', 'bg_vistas',
-  'spr_dinos1', 'spr_dinos2', 'spr_dinos3', 'spr_dinos4', 'spr_dinos5']) assert(ids.has(id), id);
+function required(id, kind) {
+  assert.equal(assets.find(a => a.id === id)?.kind, kind, id);
+}
+for (let world = 0; world < 5; world++) {
+  required('bg_paper_world' + world, 'background');
+  required('spr_paper_host' + world, 'sprite');
+  required('spr_dinos' + (world + 1), 'sprite');
+}
+for (const prop of ['cannon','bucket','egg','crystal']) required('spr_paper_' + prop, 'sprite');
 for (const asset of assets) {
   if (asset.kind === 'audio') assert(/^bgm_(world[0-4]|cueva|cascada|lago|bosque|crater|fever)$/.test(asset.id));
   assert(asset.path.startsWith('./'));

@@ -1,4 +1,4 @@
-import type { AssetManifest } from '@arturo/game-core';
+import { SeededRng, type AssetManifest } from '@arturo/game-core';
 import type { Cue } from './game';
 
 // C major and F Lydian share the same seven notes. All the upper notes
@@ -20,6 +20,8 @@ type Layer = { key: string; gain: GainNode; track?: AudioBufferSourceNode };
 export class Sound {
   private ctx?: AudioContext;
   private master!: GainNode;
+  private paper!: AudioBuffer;
+  private nextClack = 0;
   private bed!: GainNode;
   private layer?: Layer;
   private buffers = new Map<string, AudioBuffer | null>();
@@ -28,6 +30,7 @@ export class Sound {
   private beat = 0;
   private next = 0;
   private nextHit = 0;
+  private nextPop = 0;
   private world = 0;
   private duck = 1;
   muted = false;
@@ -49,6 +52,11 @@ export class Sound {
     if (!this.ctx) {
       if (!window.AudioContext) return;
       const ctx = this.ctx = new AudioContext();
+      // One short noise sample, independent of the campaign and FX streams.
+      this.paper = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .32), ctx.sampleRate);
+      const data = this.paper.getChannelData(0);
+      const noise = new SeededRng(753);
+      for (let i = 0; i < data.length; i++) data[i] = noise.range(-1, 1);
       this.master = ctx.createGain();
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -15;
@@ -170,12 +178,36 @@ export class Sound {
     this.next = start + duration;
   }
 
+  // Sliding the band-pass down the same sheet gives either a long rustle,
+  // the dry contact of two wooden surfaces or a short foil crackle.
+  private foley(start: number, duration: number, from: number, to: number, level: number) {
+    const ctx = this.ctx!;
+    const sample = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const envelope = ctx.createGain();
+    sample.buffer = this.paper;
+    filter.type = 'bandpass';
+    filter.Q.value = duration < .05 ? 3 : .85;
+    filter.frequency.setValueAtTime(from, start);
+    filter.frequency.exponentialRampToValueAtTime(to, start + duration);
+    const peak = start + duration * (duration > .12 ? .24 : .06);
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(level, peak);
+    envelope.gain.exponentialRampToValueAtTime(.00005, start + duration);
+    sample.connect(filter).connect(envelope).connect(this.master);
+    sample.start(start, 0, duration);
+  }
+
   effect(cue: Cue, combo: number, world = this.world) {
     if (!this.ctx || this.muted || this.hidden) return;
     const now = this.ctx.currentTime, { root } = worlds[world];
     const chime = (interval: number, delay: number, level: number, pan = 0) =>
       this.note(pitch(root, interval), now + delay, 0.83, level, pan);
     if (cue === 'fever') {
+      this.foley(now, .29, 650, 5400, .087);
+      // A soft orchestral swell beneath the clockwork chimes.
+      [0, 7, 12, 16].forEach((v, i) =>
+        this.note(pitch(root, v), now + i * .04, 1.65, .032, (i - 1.5) * .32, this.master, true));
       // Original call and response in parallel thirds and sixths.
       [[12, 16], [19, 24], [16, 21], [19, 26], [24, 28], [21, 28], [19, 24]].forEach(([low, high], i) => {
         chime(low, i * 0.155, 0.084, -0.27);
@@ -186,19 +218,36 @@ export class Sound {
     } else if (cue === 'pulse') {
       this.note(root * 0.5, now, 0.24, 0.12, 0);
       this.note(root * 0.5, now + 0.12, 0.14, 0.075, 0);
-    } else if (cue === 'fire' || cue === 'rim' || cue === 'wall' || cue === 'quake' || cue === 'return') {
-      const bounce = cue === 'rim';
-      this.note(root * (bounce ? 1.5 : 1), now, bounce ? 0.32 : 0.19, 0.08, 0, this.master, false, bounce ? 2 : 0.5);
-      if (cue === 'fire') this.nextHit = now;
+    } else if (cue === 'fire') {
+      this.nextHit = this.nextPop = now;
+      this.foley(now, .24, 3600, 460, .14);
+      this.note(root * 2, now + .012, .22, .102, 0, this.master, false, .47);
+    } else if (cue === 'rim' || cue === 'wall') {
+      if (now < this.nextClack) return;
+      this.nextClack = now + .032;
+      const rim = cue === 'rim';
+      this.foley(now, .043, rim ? 2300 : 1600, 850, .16);
+      this.note(root * (rim ? 3 : 2), now, .096, .064, 0, this.master, false, .83);
+    } else if (cue === 'quake' || cue === 'return') {
+      this.note(root, now, .19, .08, 0, this.master, false, .5);
     } else {
       const pop = cue === 'pop';
       const n = Math.min(16, Math.max(0, combo - 1));
       const interval = pentatonic[n % 5] + (pop ? 24 : Math.floor(n / 5) * 12);
-      const start = Math.max(now, this.nextHit);
+      // A dense combo can fill the arpeggio queue. Give the staccato
+      // its own clock so the first pieces always crackle on removal.
+      const start = Math.max(now, pop ? this.nextPop : this.nextHit);
       if (start - now > 0.45) return;
-      this.nextHit = start + (pop ? 0.055 : 0.037);
+      if (pop) this.nextPop = start + .055;
+      else this.nextHit = start + .037;
       this.note(pitch(root, interval), start, pop ? 0.34 : 0.68, pop ? 0.052 : 0.114, n % 2 ? 0.21 : -0.21);
-      if (!pop) chime(interval + 12, start - now + 0.024, 0.023);
+      if (pop) {
+        this.foley(start, .092, 2600 + n * 117, 900, .07);
+        this.foley(start + .023, .034, 5300, 2600, .04);
+      } else {
+        chime(interval + 12, start - now + .024, .023);
+        chime(interval + 19, start - now + .056, .015, n % 2 ? -.32 : .32);
+      }
     }
   }
 }

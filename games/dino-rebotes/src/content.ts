@@ -1,9 +1,9 @@
 export const worlds = [
-  { title: 'Cueva de Cristales', light: '#8dfbff', ink: '#191455', accent: '#8255ff' },
-  { title: 'Cascada Jurásica', light: '#caff81', ink: '#003956', accent: '#02a276' },
-  { title: 'Lago de las Burbujas', light: '#83ffff', ink: '#08255c', accent: '#007ed7' },
-  { title: 'Bosque Nocturno', light: '#ebffa1', ink: '#20124f', accent: '#9944d7' },
-  { title: 'Cráter de las Estrellas', light: '#ffe782', ink: '#321451', accent: '#e34474' },
+  { title: 'Cueva de Cristales', light: '#ffe2a5', ink: '#213d40', accent: '#28665b' },
+  { title: 'Cascada Jurásica', light: '#fff1ae', ink: '#174137', accent: '#507337' },
+  { title: 'Lago de las Burbujas', light: '#b5e5db', ink: '#153947', accent: '#23707a' },
+  { title: 'Bosque Nocturno', light: '#ffdd93', ink: '#372941', accent: '#a25042' },
+  { title: 'Cráter de las Estrellas', light: '#ffce88', ink: '#422831', accent: '#ad4e36' },
 ];
 
 // Each pair is a point in a 10 × 8 drawing grid (a = 10). Spaces lift the pencil.

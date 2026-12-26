@@ -27,7 +27,7 @@ type State = ReturnType<Game['snapshot']> & {
   stars: number;
 };
 const url = 'http://127.0.0.1:4272/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-rebotes-M2', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-rebotes-M3', 'screenshots');
 let server: ChildProcess;
 
 test.beforeAll(async () => {
@@ -125,10 +125,12 @@ async function shot(page: Page, name: string) {
     const canvas = node as HTMLCanvasElement;
     const c = canvas.getContext('2d')!;
     const unique = new Set<string>();
-    // Cuadricula completa: en vertical la franja central del fondo puede ser de un solo tono.
+    // Sample all 25 locations with a single GPU readback.
+    const { width, height, data } = c.getImageData(0, 0, canvas.width, canvas.height);
     for (let i = 1; i <= 5; i++) {
       for (let j = 1; j <= 5; j++) {
-        const px = c.getImageData((canvas.width * i) / 6, (canvas.height * j) / 6, 1, 1).data;
+        const index = (Math.floor(height * j / 6) * width + Math.floor(width * i / 6)) * 4;
+        const px = data.subarray(index, index + 4);
         if (px[3] > 0) unique.add(px.toString());
       }
     }
@@ -172,17 +174,35 @@ for (const [width, height] of [
       const guard = guardPage(page);
       const files = new Set<string>();
       page.on('response', (r) => {
-        if (r.ok() && /\.(webp|mp3|jpg)$/.test(r.url())) files.add(r.url());
+        if (r.ok()) files.add(r.url());
       });
+      const response = page.waitForResponse('**/asset-manifest.json');
       await page.goto(url);
       await waitForGameReady(page);
-      expect([...files].filter((file) => !file.endsWith('.mp3'))).toHaveLength(9);
-      expect([...files].filter((file) => file.endsWith('.mp3') && !file.includes('bgm_'))).toEqual([]);
+      const manifest = await response;
+      const { assets } = await manifest.json() as { assets: { id: string; path: string }[] };
+      const expected = ['spr_paper_cannon', 'spr_paper_bucket', 'spr_paper_egg', 'spr_paper_crystal'];
+      for (let i = 0; i < 5; i++) expected.push('bg_paper_world' + i, 'spr_paper_host' + i, 'spr_dinos' + (i + 1));
+      for (const id of expected) {
+        const path = assets.find(asset => asset.id === id)?.path;
+        expect(path, id).toBeTruthy();
+        expect(files.has(new URL(path!, url).href), id).toBe(true);
+      }
+      expect([...files].filter(file => /vo_|bg_rebotes_|bg_vistas/.test(file))).toEqual([]);
       expect(await read(page)).toMatchObject({ scene: 'MENU', unlocked: 1, stickers: 0 });
       await expect(page.locator('[data-world]')).toHaveCount(5);
       await expect(page.locator('[data-level]:enabled')).toHaveCount(1);
+      const offsets = await page.locator('#route polyline').first().evaluate(path => {
+        const line = path as SVGPolylineElement;
+        return Array.from(document.querySelectorAll('[data-level]'), (node, i) => {
+          const point = line.points.getItem(i).matrixTransform(line.getScreenCTM()!);
+          const box = node.getBoundingClientRect();
+          return Math.hypot(point.x - box.x - box.width / 2, point.y - box.y - box.height / 2);
+        });
+      });
+      expect(Math.max(...offsets)).toBeLessThan(1);
       await expect(page.locator('#arcade')).toHaveAttribute('href', '../../index.html');
-      await shot(page, width === 1280 ? 'm2-menu' : size + '-mapa');
+      await shot(page, width === 1280 ? 'm3-menu' : size + '-mapa');
       await page.locator('#sound').tap();
       expect((await read(page)).muted).toBe(true);
       await page.locator('#sound').tap();
@@ -223,9 +243,10 @@ for (const [width, height] of [
       await session.detach();
       expect(await read(page)).toMatchObject({ activeBalls: 1, ballsLeft: 11, hint: false });
       await advanceGameTime(page, 450);
-      await shot(page, width === 1024 ? 'm2-tablet' : size + '-rebote');
+      await shot(page, width === 1024 ? 'm3-tablet' : size + '-rebote');
       await page.locator('#pause').tap();
       const paused = await read(page);
+      await shot(page, size + '-pausa');
       await advanceGameTime(page, 1000);
       expect((await read(page)).elapsedSeconds).toBe(paused.elapsedSeconds);
       await page.locator('#reset').tap();
@@ -353,19 +374,24 @@ test('teclado, repetición, ayuda progresiva y guardado corrupto', async ({ page
   guard.assertNoErrors();
 });
 
-test('M2 · guía física, combo, cascada, poderes y cubo elástico', async ({ page }) => {
+test('M3 · guía física, combo, cascada, poderes y cubo elástico', async ({ page }) => {
   const guard = guardPage(page);
   await page.goto(url);
   await waitForGameReady(page);
   await page.locator('#start').click();
+  await advanceGameTime(page, 700);
+  await shot(page, 'm3-world1-cueva');
+  await load(page, 1);
   await triggerGameAction(page, 'aim', 0);
   const preview = await read(page);
   expect(preview.firstBounce).toBeTruthy();
   expect(preview.guide.length).toBeGreaterThan(10);
   expect(preview.guide.at(-1)!.y).toBeLessThan(preview.firstBounce!.y);
-  expect(preview).toMatchObject({ bgmSource: 'synth', background: 'bg_rebotes_cueva', mascotMood: 'idle' });
+  expect(preview).toMatchObject({ bgmSource: 'synth', background: 'bg_paper_world0', mascotMood: 'idle' });
   await triggerGameAction(page, 'fire');
-  await advanceGameTime(page, 250);
+  await advanceGameTime(page, 100);
+  await shot(page, 'm3-disparo');
+  await advanceGameTime(page, 150);
   const hit = await read(page);
   expect(hit.activeBalls).toBe(3);
   expect(hit.balls[0]).toMatchObject(preview.guide[7]);
@@ -377,13 +403,14 @@ test('M2 · guía física, combo, cascada, poderes y cubo elástico', async ({ p
   await advanceGameTime(page, 550);
   expect(await read(page)).toMatchObject({ mascotMood: 'combo', popped: 0 });
   await advanceGameTime(page, 500);
-  await shot(page, 'm2-level1-cueva');
+  await shot(page, 'm3-triple');
   await advanceGameTime(page, 3550);
   const cascade = await read(page);
   expect(cascade).toMatchObject({ cascading: true, ready: false });
   expect(cascade.litPegsCount).toBeGreaterThan(3);
   await advanceGameTime(page, 166.67);
   const later = await read(page);
+  await shot(page, 'm3-cascada-fichas');
   expect(later.litPegsCount).toBe(cascade.litPegsCount - 3);
   expect(later.score).toBe(cascade.score);
   await advanceGameTime(page, 600);
@@ -392,19 +419,26 @@ test('M2 · guía física, combo, cascada, poderes y cubo elástico', async ({ p
   await load(page, 9);
   await triggerGameAction(page, 'selectPower', 'giant');
   const waterfall = await read(page);
-  expect(waterfall).toMatchObject({ world: 2, background: 'bg_rebotes_cascada' });
+  expect(waterfall).toMatchObject({ world: 2, background: 'bg_paper_world1' });
   expect(waterfall.pegs.some((p) => p.kind === 'spring')).toBe(true);
-  await shot(page, 'm2-level2-cascada');
+  await advanceGameTime(page, 900);
+  await shot(page, 'm3-world2-cascada');
   await triggerGameAction(page, 'fire');
   expect((await read(page)).balls[0].r).toBe(32);
+  for (const [level, world, name] of [[17, 3, 'lago'], [25, 4, 'bosque']] as const) {
+    await load(page, level);
+    await advanceGameTime(page, 700);
+    expect(await read(page)).toMatchObject({ world, background: 'bg_paper_world' + (world - 1) });
+    await shot(page, 'm3-world' + world + '-' + name);
+  }
   await load(page, 33);
   await triggerGameAction(page, 'selectPower', 'magnet');
   await triggerGameAction(page, 'aim', -0.3);
-  expect(await read(page)).toMatchObject({ world: 5, background: 'bg_rebotes_crater' });
-  await shot(page, 'm2-level5-crater');
+  expect(await read(page)).toMatchObject({ world: 5, background: 'bg_paper_world4' });
+  await shot(page, 'm3-world5-crater');
   await triggerGameAction(page, 'fire');
   await advanceGameTime(page, 300);
-  await shot(page, 'm2-level3-crater');
+  await shot(page, 'm3-iman');
 
   await load(page, 1);
   await triggerGameAction(page, 'aim', -1.15);
@@ -418,11 +452,11 @@ test('M2 · guía física, combo, cascada, poderes y cubo elástico', async ({ p
   await triggerGameAction(page, 'fire');
   await advanceGameTime(page, 4370);
   expect(await read(page)).toMatchObject({ catches: 1, ballsLeft: 12 });
-  await shot(page, 'm2-huevo-gratis');
+  await shot(page, 'm3-huevo-gratis');
   guard.assertNoErrors();
 });
 
-test('M2 · último objetivo, pausa de impacto, cestas físicas y fiesta de tres estrellas', async ({ page }) => {
+test('M3 · último objetivo, pausa de impacto, cestas físicas y fiesta de tres estrellas', async ({ page }) => {
   const guard = guardPage(page);
   await page.goto(url);
   await waitForGameReady(page);
@@ -434,7 +468,7 @@ test('M2 · último objetivo, pausa de impacto, cestas físicas y fiesta de tres
     targetsRemaining: 1, bulletTimeActive: true, cameraZoom: 1.42,
     timeScale: 0.24, mascotMood: 'surprised', musicLevel: 0.22,
   });
-  await shot(page, 'm2-ultimo-objetivo');
+  await shot(page, 'm3-ultimo-objetivo');
   await advanceGameTime(page, 300);
   const impact = await read(page);
   expect(impact).toMatchObject({ targetsRemaining: 0, feverActive: true, hitStop: 0.065, timeScale: 0 });
@@ -444,7 +478,7 @@ test('M2 · último objetivo, pausa de impacto, cestas físicas y fiesta de tres
   expect(await read(page)).toMatchObject({
     cameraZoom: 1, bulletTimeActive: false, feverActive: true, mascotMood: 'celebrate', musicLevel: 1,
   });
-  await shot(page, 'm2-fever-climax');
+  await shot(page, 'm3-fever');
   await advanceGameTime(page, 850);
   const prize = await read(page);
   expect([1000, 2500, 5000]).toContain(prize.bonusScore);
@@ -458,7 +492,7 @@ test('M2 · último objetivo, pausa de impacto, cestas físicas y fiesta de tres
   guard.assertNoErrors();
 });
 
-test('M2 · pistas estéreo opcionales por alias, mundo y fiesta con vuelta a síntesis', async ({ page }) => {
+test('M3 · pistas estéreo opcionales por alias, mundo y fiesta con vuelta a síntesis', async ({ page }) => {
   const guard = guardPage(page);
   // A short, silent stereo PCM fixture exercises the real Web Audio decoder
   // without depending on optional music files or shipping any test audio.
@@ -500,5 +534,72 @@ test('M2 · pistas estéreo opcionales por alias, mundo y fiesta con vuelta a s�
   await expect.poll(source).toBe('bgm_fever');
   await load(page, 33);
   expect(await source()).toBe('synth');
+  guard.assertNoErrors();
+});
+
+test('M3 · el papel suena al disparar y en la cascada, y respeta el silencio', async ({ page }) => {
+  const guard = guardPage(page);
+  // Observe real buffer starts, leaving the stereo musical sources out.
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.numberOfChannels === 1 && this.buffer.getChannelData(0).some(sample => sample !== 0))
+        performance.mark('foley');
+      start.apply(this, args);
+    };
+  });
+  const starts = () => page.evaluate(() => performance.getEntriesByName('foley').length);
+  await page.goto(url);
+  await waitForGameReady(page);
+  await page.locator('#sound').click();
+  await page.locator('#start').click();
+  await triggerGameAction(page, 'fire');
+  await advanceGameTime(page, 5600);
+  expect(await starts()).toBe(0);
+  await triggerGameAction(page, 'home');
+  await page.locator('#sound').click();
+  await load(page, 1);
+  await triggerGameAction(page, 'aim', 0);
+  await triggerGameAction(page, 'fire');
+  expect(await starts()).toBe(1);
+  await advanceGameTime(page, 4850);
+  expect((await read(page)).cascading).toBe(true);
+  const hits = await starts();
+  await advanceGameTime(page, 167);
+  expect(await starts()).toBeGreaterThan(hits);
+  guard.assertNoErrors();
+});
+
+test('M3 · los 40 cromos y el compañero elegido en los cinco mapas', async ({ page }) => {
+  const guard = guardPage(page);
+  // A complete save lets us inspect every atlas cell. The campaign tests
+  // above earn their own stickers through real shots and guardian rescues.
+  await page.addInitScript(key => {
+    const records = Object.fromEntries(Array.from({ length: 40 }, (_, i) =>
+      [i + 1, { stars: 3, score: 8000, gift: 2 }]));
+    localStorage.setItem(key, JSON.stringify({ records, skin: 1 }));
+  }, saveKey);
+  await page.goto(url);
+  await waitForGameReady(page);
+  expect(await read(page)).toMatchObject({ unlocked: 40, stickers: 40 });
+  const hosts = new Set<number>();
+  for (let world = 1; world <= 5; world++) {
+    await page.locator('[data-world="' + world + '"]').click();
+    await expect(page.locator('#friend')).toBeVisible();
+    hosts.add(await page.locator('#host').evaluate(node => {
+      const canvas = node as HTMLCanvasElement;
+      const frame = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      return frame.data.reduce((sum, channel) => sum + channel, 0);
+    }));
+    await expect(page.locator('[data-level]:enabled')).toHaveCount(8);
+    if (world === 4) await shot(page, 'm3-mapa-completo');
+    await page.locator('#book').click();
+    await expect(page.locator('[data-skin]:enabled')).toHaveCount(8);
+    await page.locator('[data-skin="' + world * 8 + '"]').click();
+    expect((await read(page)).skin).toBe(world * 8);
+    await shot(page, 'm3-album-' + world);
+    await page.locator('#home').click();
+  }
+  expect(hosts.size).toBe(5);
   guard.assertNoErrors();
 });

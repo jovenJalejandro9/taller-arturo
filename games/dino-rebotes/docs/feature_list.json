@@ -71,7 +71,7 @@
     {
       "id": "M3",
       "title": "Dirección de Arte AAA Estilo 4: Libro Pop-Up de Papel Recortado, Pan de Oro y Papel Vegetal Retroiluminado",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-rebotes/src/**",

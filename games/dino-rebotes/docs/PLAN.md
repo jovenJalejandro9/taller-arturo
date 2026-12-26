@@ -1,8 +1,16 @@
 # ExecPlan · Dino Rebotes Mágicos V2
 
-El contrato vigente es M2 en `feature_list.json` y [el encargo de M2](milestones/M2.md). La campaña sigue siendo la de V2. Las comprobaciones y tiempos se registran en [PROGRESS.md](PROGRESS.md).
+El contrato vigente es M3 en `feature_list.json` y [el encargo de M3](milestones/M3.md). La campaña sigue siendo la de V2. Las comprobaciones y tiempos se registran en [PROGRESS.md](PROGRESS.md).
 
 ## Decision Log
+
+### M3 · 27 de diciembre de 2026
+
+- Se usan los cinco teatros, los cinco anfitriones cosidos y los cuatro accesorios de papel ya aprobados. Phaser resuelve los identificadores en el manifiesto y omite los cuatro fondos históricos. El mapa y el juego comparten el encuadre. En vertical se conservan las esquinas con nueve regiones y se estrechan los laterales para dejar espacio a las fichas.
+- El mapa sigue el orden de desbloqueo original. Cada punto de costura y su botón comparten coordenadas. El anfitrión mira al tablero desde la izquierda y el amigo elegido aparece a su lado como pegatina y viaja en la cesta. Se limpian fragmentos del recorte antes de dar a los 40 cromos su borde blanco. El grano de papel se genera una vez con semilla fija para el lienzo y el DOM.
+- La simulación y los gestos conservan el tablero de 800 × 826, el paso de 60 Hz y los ocho subpasos. El eje del cañón sigue un arco alrededor del origen del tiro. La curva del puente queda bajo la línea de captura y los topes de latón señalan los dos rebotes de la cesta. La luz del último objetivo se proyecta en el teatro completo y los cinco bolsillos coinciden con los divisores físicos del bonus.
+- Se precalculan las fichas, las sombras de las piezas y el puente. El tinte cambia el papel vegetal según su luminosidad y respeta el soporte kraft. Phaser pinta el último estado antes de cada fotograma, incluso si llegan varios movimientos del dedo o acciones de depuración entre dos imágenes.
+- El foley reutiliza un búfer corto de ruido filtrado con semilla propia. Disparo, madera y cascada comparten el volumen y silencio de Web Audio. La retirada de fichas tiene una cola de notas independiente para que un combo simultáneo no agote su margen de programación. Se conservan las pistas estéreo opcionales por mundo, alias y fiesta y la síntesis original en su ausencia.
 
 ### M2 · 27 de diciembre de 2026
 
