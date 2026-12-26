@@ -3,10 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Arcade de Arturo</title>
+    <meta name="theme-color" content="#149ae9" />
+    <link rel="icon" type="image/svg+xml" href="./scene/flyer.svg" />
+    <title>Arcade Jurásico de Arturo</title>
   </head>
   <body>
-    <div id="app"></div>
+    <main class="hub">
+      <div class="aurora" aria-hidden="true"></div>
+      <div class="canopy" aria-hidden="true"></div>
+      <header class="sky">
+        <div class="islands" aria-hidden="true"></div>
+        <div class="bubbles" aria-hidden="true"></div>
+        <div class="flyer" aria-hidden="true"></div>
+        <h1><img src="./logo.svg" alt="Arcade Jurásico de Arturo" /></h1>
+      </header>
+      <nav class="games" aria-label="Elige un juego"></nav>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

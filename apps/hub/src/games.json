@@ -1,29 +1,29 @@
 [
   {
     "slug": "dino-bola-3d",
-    "title": "Dino Bola Tragona 3D",
+    "title": "Bola",
     "engine": "3d",
-    "emoji": "🦕",
-    "description": "Rueda con un dedo por mundos jurásicos, pega huevos y palmeras y hazte gigante sin prisas.",
-    "status": "Jugable",
-    "accent": "#22c55e"
+    "art": "bola",
+    "worlds": 5,
+    "levels": 20,
+    "saveKey": "arturo_dino_bola_v2"
   },
   {
     "slug": "dino-rebotes",
-    "title": "Dino Rebotes Mágicos",
+    "title": "Rebotes",
     "engine": "2d",
-    "emoji": "🥚",
-    "description": "Dispara huevos-estrella con notas musicales, poderes arcoíris y lluvia de confeti.",
-    "status": "Jugable",
-    "accent": "#f59e0b"
+    "art": "rebotes",
+    "worlds": 5,
+    "levels": 40,
+    "saveKey": "arturo_dino_rebotes_v2"
   },
   {
     "slug": "dino-heroe",
-    "title": "Súper Dino vs. Oleadas",
+    "title": "Súper Dino",
     "engine": "2d",
-    "emoji": "🦖",
-    "description": "Mueve a Súper Rex con un dedo, recoge gemas brillantes, elige poderes y vence al Mega-Spino.",
-    "status": "Jugable",
-    "accent": "#38bdf8"
+    "art": "heroe",
+    "worlds": 5,
+    "levels": 15,
+    "saveKey": "arturo_dino_heroe_v2"
   }
 ]

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 420" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#b2f6ff"/>
+    </linearGradient>
+    <linearGradient id="jungle" x2="0" y2="1">
+      <stop stop-color="#67e894"/><stop offset="1" stop-color="#18b4ac"/>
+    </linearGradient>
+    <linearGradient id="rock" x2=".2" y2="1">
+      <stop stop-color="#74629d"/><stop offset="1" stop-color="#389cc0"/>
+    </linearGradient>
+    <linearGradient id="lava" x2="0" y2="1">
+      <stop stop-color="#fff566"/><stop offset=".23" stop-color="#ffac46"/><stop offset="1" stop-color="#ff6461"/>
+    </linearGradient>
+    <g id="cloudbank">
+      <path d="M0 94Q1 69 36 70Q32 37 81 40C104-18 205-12 210 54Q232 39 252 67Q299 54 302 92Q358 91 361 104H6Z" fill="url(#cloud)"/>
+      <path d="M51 52Q64 41 86 47Q121-21 189 21Q129-6 97 55Q79 47 51 52Z" fill="white"/>
+    </g>
+    <g id="palm">
+      <path d="M-12 8Q18 61-5 133L16 132Q25 51-12 8Z" fill="#087e87"/>
+      <path d="M-7 12Q-44-31-78 7Q-57-1-45 3L-41-3V4L-21 10Q-72 7-64 61Q-53 40-44 38L-49 32L-39 36Q-25 23-11 20Q-50 47-20 77Q-17 42-7 25Q18 29 36 57Q45 24 6 14Q23 4 38 7L42 1L41 8Q55 6 71 15Q45-25-3 6Q14-23 42-31Q1-41-7 0Q-15-40-48-34Q-15-14-7 12Z" fill="#0b9b89"/>
+      <path d="M-7 12Q-41-30-78 7Q-45-12-7 12Q-69 7-64 61Q-51 17-7 12Q27-8 71 15Q43-22-7 12" fill="#56df7e"/>
+    </g>
+    <path id="gull" d="M0 0Q14-3 22 9Q30-4 46-6Q29 2 23 17Q13 4 0 0Z" fill="#297eb5"/>
+  </defs>
+
+  <g opacity=".9">
+    <use xlink:href="#cloudbank" transform="translate(-90 63) scale(1.17)"/>
+    <use xlink:href="#cloudbank" transform="translate(222 164) scale(.74)"/>
+    <use xlink:href="#cloudbank" transform="translate(986 121) scale(-.71 .71)"/>
+    <use xlink:href="#cloudbank" transform="translate(1500 50) scale(-1.16 1.16)"/>
+    <use xlink:href="#cloudbank" transform="translate(835 191) scale(1.4)"/>
+  </g>
+  <g opacity=".7">
+    <use xlink:href="#gull" transform="translate(962 93) rotate(-8) scale(.72)"/>
+    <use xlink:href="#gull" transform="translate(1004 72) rotate(12) scale(.5)"/>
+    <use xlink:href="#gull" transform="translate(942 65) scale(.36)"/>
+  </g>
+  <path fill="#68d9d4" d="M0 268Q124 120 265 246Q333 143 409 225T608 257Q665 178 749 242Q824 206 876 246Q976 133 1068 201T1228 214Q1369 112 1440 158V310H0Z"/>
+  <path fill="#32c5be" d="M0 136Q56 92 147 166T311 247Q360 217 416 254T519 282Q618 239 700 283Q831 223 965 297Q1099 210 1207 269Q1350 103 1440 139V310H0Z"/>
+  <g>
+    <path fill="#fff" opacity=".8" d="M1171 138Q1148 116 1164 99C1140 76 1170 46 1195 65Q1213 31 1253 47C1267 20 1321 23 1325 51Q1370 60 1361 78C1344 61 1314 100 1291 75Q1262 93 1239 79Q1222 98 1206 93Q1209 110 1188 111L1180 135Z"/>
+    <path fill="url(#rock)" d="M939 313Q1087 233 1134 132Q1177 118 1216 131Q1266 237 1410 313Z"/>
+    <path fill="#85abc8" d="M1134 132Q1082 238 939 313L1030 299 1102 231 1093 257 1145 186 1128 254 1170 135Z"/>
+    <path fill="#436ba0" d="M1216 131Q1266 237 1410 313L1323 297 1241 222 1250 254 1204 187 1212 225 1181 132Z"/>
+    <path fill="url(#lava)" d="M1134 132Q1173 114 1216 131L1242 175Q1248 193 1229 177L1202 152Q1194 152 1199 168T1194 184Q1187 184 1180 162Q1170 144 1165 164L1149 207Q1139 218 1139 204L1144 162Q1144 153 1137 159L1110 183Q1099 187 1104 181Z"/>
+    <ellipse cx="1176" cy="133" rx="35" ry="5" fill="#ff8956"/>
+    <path fill="#ffea6e" d="M1127 119Q1104 111 1110 105T1127 119M1207 115Q1223 89 1227 97T1207 115M1148 114Q1129 84 1140 86T1148 114"/>
+  </g>
+  <path fill="url(#jungle)" d="M0 198Q56 177 109 217Q145 145 219 221Q267 212 285 256Q346 239 397 279Q445 258 516 314H0ZM925 312Q980 266 1027 283Q1055 233 1112 253Q1159 207 1204 255Q1258 204 1308 228Q1354 144 1440 181V335Z"/>
+  <path fill="#77eeeb" d="M188 201Q228 211 248 226L294 315H151Q185 257 188 201Z"/>
+  <path d="M204 210Q201 249 185 281M218 215 214 252M231 220 243 267" fill="none" stroke="#d3fffa" stroke-width="8" stroke-linecap="round"/>
+  <use xlink:href="#palm" transform="translate(135 146) rotate(13) scale(1.22)"/>
+  <use xlink:href="#palm" transform="translate(318 229) rotate(-8) scale(.58)"/>
+  <use xlink:href="#palm" transform="translate(1310 172) rotate(-18) scale(1.13)"/>
+  <use xlink:href="#palm" transform="translate(1400 205) rotate(22) scale(.76)"/>
+  <path fill="#008f94" d="M0 226Q57 203 89 251Q137 225 155 268Q181 255 220 303Q278 284 337 319L0 356ZM1082 334Q1112 279 1196 289Q1227 253 1270 267Q1296 236 1338 252Q1402 196 1440 211V361Z"/>
+  <path fill="#5adfd4" d="M0 364Q308 290 717 303T1440 354V419H0Z"/>
+  <path fill="#2fced8" d="M0 347Q465 298 914 331T1440 351V420H0Z"/>
+  <path d="M0 351H180M194 351H228M40 378H100M1320 370H1440M1247 388H1339M1075 348H1158" stroke="#cefff2" opacity=".75" stroke-width="6" stroke-linecap="round"/>
+</svg>

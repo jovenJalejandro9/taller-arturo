@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#1cbfff"/><stop offset=".6" stop-color="#b2f8ff"/>
+    </linearGradient>
+    <linearGradient id="grass" x2="0" y2="1">
+      <stop stop-color="#edff55"/><stop offset=".7" stop-color="#87e22c"/><stop offset="1" stop-color="#3dc541"/>
+    </linearGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#18901e"/><stop offset="1" stop-color="#18901e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="280" fill="url(#sky)"/>
+  <g fill="#fff" opacity=".92">
+    <path d="M0 50Q29 36 42 57Q65 55 68 75H0ZM271 78Q273 67 292 69Q304 46 322 57Q347 16 375 57Q396 51 400 72V78Z"/>
+  </g>
+  <g fill="none" stroke-width="9" opacity=".75">
+    <path d="M42 171A158 158 0 0 1 358 171" stroke="#ff7592"/>
+    <path d="M50 171A150 150 0 0 1 350 171" stroke="#ffe46e"/>
+    <path d="M58 171A142 142 0 0 1 342 171" stroke="#5fe686"/>
+    <path d="M66 171A134 134 0 0 1 334 171" stroke="#68bdff"/>
+  </g>
+  <path d="M0 88Q37 68 65 122Q101 87 134 146L246 152Q281 67 322 118Q355 79 400 96V182H0Z" fill="#77eb87"/>
+  <path d="M0 115Q12 94 52 137Q102 102 161 173L308 165Q338 119 369 140L400 110V193H0Z" fill="#21cf84"/>
+  <path d="M0 160H400V218H0Z" fill="#1ed9d1"/>
+  <path d="M0 201Q193 148 400 193V280H0Z" fill="url(#grass)"/>
+  <ellipse cx="198" cy="228" rx="162" ry="29" fill="url(#shadow)"/>
+  <g fill="#fff">
+    <path d="M70 54Q71 70 84 71Q71 72 70 88Q68 73 56 71Q68 69 70 54ZM334 103Q335 114 344 115Q335 116 334 127Q332 116 324 115Q332 114 334 103Z"/>
+    <circle cx="102" cy="100" r="3"/><circle cx="305" cy="81" r="4"/>
+    <rect x="11" y="168" width="57" height="4" rx="2"/><rect x="332" y="175" width="44" height="4" rx="2"/>
+  </g>
+  <path d="M0 280V191Q26 206 30 242Q41 211 59 207Q55 238 50 247Q69 229 94 235L63 280ZM400 280V168Q369 196 374 238Q354 205 335 207L348 243Q325 231 307 237L327 280Z" fill="#08b868"/>
+  <path d="M0 280V222Q30 238 37 269Q57 246 102 254L76 280ZM400 280V209Q370 214 362 264Q341 248 312 251L339 280Z" fill="#009c69"/>
+</svg>
