@@ -59,7 +59,8 @@ root.innerHTML = `${sprite}
   <div id="field"><div id="hand" hidden>${icon('hand')}</div></div>
   <section id="hud" data-testid="game-hud" hidden>
     <div id="status">
-      <div id="identity"><canvas id="companion"></canvas><b id="level-title"></b></div>
+      <canvas id="companion" aria-label="Pip"></canvas>
+      <div id="identity"><b id="level-title"></b></div>
       <div id="phase-meter"></div>
       <div id="goal"></div>
       <div id="points"></div>
@@ -264,13 +265,12 @@ export class View {
     const phaseKey = g.level + '-' + g.phase;
     if (this.lastPhase !== phaseKey) {
       this.lastPhase = phaseKey;
-      this.art.portrait(canvas('companion'), this.data.skin);
       el('level-title').textContent = g.level + ' · ' + g.info.title;
       el('phase-meter').innerHTML = chapters(g.level)
         .map((_, i) => `<i class="${i <= g.phase ? 'on' : ''}"></i>`)
         .join('');
     }
-    const hud = [phaseKey, g.power, g.score, g.ballsLeft, g.ready, g.assisted].join('-');
+    const hud = [phaseKey, g.power, g.score, g.ballsLeft, g.ready, g.assisted, g.remaining, g.feverActive].join('-');
     if (this.lastHud === hud) return;
     this.lastHud = hud;
     const symbol = {
@@ -284,8 +284,8 @@ export class View {
       tickle: 'feather',
     }[g.board.mission];
     el('goal').innerHTML =
-      icon(symbol) +
-      `<b>${g.remaining}</b><span>${missions[g.board.mission]}</span>`;
+      icon(g.feverActive ? 'star' : symbol) +
+      (g.feverActive ? '<b>×3</b><span>¡Fiesta!</span>' : `<b>${g.remaining}</b><span>${missions[g.board.mission]}</span>`);
     el('points').innerHTML = icon('star') + g.score;
     el('supply').innerHTML = icon('giant') + g.ballsLeft;
     el('field').classList.toggle('aim', g.ready);

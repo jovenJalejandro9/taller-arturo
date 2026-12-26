@@ -497,9 +497,9 @@ h2 {
   text-wrap: balance;
 }
 #companion {
-  width: min(90%, 21dvh);
+  width: min(98%, 28dvh);
   filter: drop-shadow(0 5px 5px #1c12449a);
-  animation: breathe 3s ease-in-out infinite;
+  pointer-events: none;
 }
 #phase-meter {
   display: flex;
@@ -620,7 +620,8 @@ h2 {
   background: #aa2754;
 }
 #victory {
-  overflow: hidden;
+  /* Selecting a sticker must not scroll the oversized sunburst into view. */
+  overflow: clip;
   background: radial-gradient(closest-side, #30134cd1, #17113355);
 }
 .rays {
@@ -756,6 +757,12 @@ h2 {
   #identity {
     display: none;
   }
+  #companion {
+    position: absolute;
+    top: calc(49dvh - var(--board) * 0.51625 - var(--edge));
+    right: calc(50% + var(--board) * 0.31);
+    width: calc(var(--board) * 0.17);
+  }
   #controls {
     top: auto;
     bottom: max(22px, env(safe-area-inset-bottom));
@@ -771,7 +778,7 @@ h2 {
     display: none;
   }
   #supply {
-    display: none;
+    font-size: 19px;
   }
   #fire {
     font-size: clamp(22px, 3.8vw, 32px);
@@ -856,6 +863,11 @@ h2 {
     font-size: clamp(14px, 4vw, 21px);
   }
   #companion {
+    top: calc(49dvh - var(--board-height) / 2 - var(--edge));
+    width: calc(var(--board) * 0.2);
+    right: calc(50% + var(--board) * 0.28);
+  }
+  #supply {
     display: none;
   }
   #controls {
@@ -1008,6 +1020,22 @@ h2 {
   }
   #fire {
     width: 72px;
+  }
+}
+@media (min-height: 800px) and (max-width: 680px) and (orientation: portrait) {
+  #hud:has(#callout[hidden]) :is(#points, #supply) {
+    display: flex;
+    position: absolute;
+    height: 28px;
+    font-size: 15px;
+  }
+  #points {
+    top: calc(49dvh + var(--board-height) / 2 - var(--edge) + 4px);
+    right: calc(50% + 5px);
+  }
+  #supply {
+    bottom: calc(51dvh - var(--board-height) / 2 - max(3.2dvh, 17px, env(safe-area-inset-bottom)) - 32px);
+    left: calc(50% + 5px);
   }
 }
 @media (max-height: 730px) and (orientation: portrait) {
