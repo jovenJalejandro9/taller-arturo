@@ -1,6 +1,10 @@
 # ExecPlan — Dino Bola Tragona 3D
 
-## Objetivo
+## Objetivo vigente
+
+V2 reúne cinco mundos, 20 niveles de tres islas y un modo libre por mundo. El contenido jugable y las mediciones están en GDD.md y PROGRESS.md.
+
+## Histórico de M1
 Construir **Dino Bola Tragona 3D** completo y pulido: 3 niveles jurásicos + Modo Libre sin reloj, bola 3D que pega objetos y crece fluidamente a 60fps, controles 1-dedo para tablet, audio musical + voces de Arturo (ElevenLabs), guardado en `localStorage`, contrato `window.__GAME_DEBUG__` y verificación Playwright con capturas visuales.
 
 ## Decisiones de arquitectura
@@ -20,3 +24,17 @@ Construir **Dino Bola Tragona 3D** completo y pulido: 3 niveles jurásicos + Mod
 ## Surprises & Discoveries
 - Al probar el contacto con el triceratops, el rebote conduce a una baya. La prueba aísla el contacto en el primer paso de simulación para comprobar que se mantiene el tamaño.
 - El worktree enlaza `node_modules` del repositorio principal. La caché temporal de Vite en ese enlace necesitó ejecución autorizada fuera del sandbox.
+
+## Decision Log · V2 (26 de diciembre)
+
+El encargo V2-COMUN y V2 sustituye el objetivo de M1. Un solo hito para los 20 niveles de aventura, cinco finales y cinco zonas libres. Se conserva el puerto 4271 y la revisión previa al merge. Sin dependencias ni recursos remotos.
+
+- Hacer tres islas por nivel. Cada una tiene dos búsquedas de distinta naturaleza y un destino. El tamaño ganado abre el puente hasta la siguiente. La brújula, las pistas en el suelo y la ayuda gradual siempre comparten el objetivo de juego.
+- Resolver en un único motor de paso fijo tanto la partida de navegador como la medición en Node. Rapier consulta el escenario estático. Los objetivos animados y los seguidores se calculan sobre el plano de juego.
+- Impedir que el azar bloquee el álbum. Cada primera victoria otorga dos dibujos únicos y cada jefe, un aspecto. Las estrellas miden las etapas, nunca se gastan. Separar el guardado de M1.
+- Usar las voces del manifiesto con una cola que escucha el fin de cada audio, y componer los ambientes en Web Audio. Ilustrar el mapa y las pegatinas en SVG y modelar la partida con geometría local.
+
+- Los recorridos de prueba mostraron que nueve piezas en cada grupo hacían demasiado parecidos los rescates, los saltos y los ritmos. Se distribuyen entre cinco y nueve según la acción, con premios aéreos, estallidos y sorpresas de marea.
+- Limitar la colección visible a 22 juguetes y los destellos de contacto a 48 partículas. Combinar cada puente en una malla por instancias y descartar piezas fuera de la cámara antes de enviar las transformaciones.
+- En modo libre se puede volver por ambos puentes y las piezas recogidas durante el paseo se regeneran. La victoria en aventura es el único evento que abre otra parada o entrega pegatinas.
+- En Chromium las pruebas de recorrido agrupan el dibujo mientras el reloj sigue avanzando fotograma a fotograma. La entrada pasa por el joystick. El guion de duración en Node funciona sin DOM ni motores de dibujo o sonido.

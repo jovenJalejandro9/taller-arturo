@@ -1,175 +1,203 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
-import {
-  advanceGameTime, attachErrorGuards, captureScreenshot, getGameState,
-  triggerGameAction, waitForGameReady,
-} from '@arturo/qa-harness';
-import type { Game } from '../../src/game';
+import { advanceGameTime, attachErrorGuards, captureScreenshot, getGameState, waitForGameReady } from '@arturo/qa-harness';
+import type { State } from '../../src/main';
+import { worlds } from '../../src/content';
+import { saveKey } from '../../src/save';
 
-const URL = 'http://127.0.0.1:4271/?testMode=true&seed=12345';
-const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-bola-3d-M1', 'screenshots');
+const url = 'http://127.0.0.1:4271/?testMode=true&seed=12345';
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-bola-3d-v2', 'screenshots');
 let server: ViteDevServer;
 test.beforeAll(async () => {
   server = await createServer({
     root: join(process.cwd(), 'games', 'dino-bola-3d'),
-    server: { host: '127.0.0.1', port: 4271, strictPort: true },
+    server: { host: '127.0.0.1', port: 4271, strictPort: true }
   });
   await server.listen();
 });
 test.afterAll(async () => { await server?.close(); });
+const state = async (page: Page) => await getGameState(page) as State;
 
-async function state(page: Page) {
-  return await getGameState(page) as ReturnType<Game['state']>;
-}
 async function start(page: Page) {
   const guard = attachErrorGuards(page);
   page.on('console', msg => {
-    if (/WebGL.*(INVALID|error|CONTEXT_LOST)/i.test(msg.text())) guard.errors.push(msg.text());
+    if (/WebGL.*(INVALID|error|CONTEXT_LOST)|shader error/i.test(msg.text())) guard.errors.push(msg.text());
   });
-  await page.goto(URL);
+  page.on('requestfailed', req => {
+    if (!req.url().includes('favicon')) guard.errors.push('request failed ' + req.url());
+  });
+  await page.goto(url);
   await waitForGameReady(page);
+  await expect.poll(async () => (await state(page)).voices).toBe(27);
   return guard;
 }
-const shot = (page: Page, name: string) => captureScreenshot(page, join(SHOT_DIR, 'm1-' + name + '.png'));
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-test('Valle · movimiento, absorción, crecimiento, premio y persistencia', async ({ page }) => {
-  const voices = new Set<string>();
-  page.on('response', res => {
-    if (res.url().endsWith('.mp3') && res.ok()) voices.add(res.url());
-  });
-  const guard = await start(page);
-  expect((await state(page)).scene).toBe('MENU');
-  await expect(page.getByRole('navigation').getByRole('button')).toHaveCount(4);
-  await expect(page.getByRole('link')).toHaveAttribute('href', '../../index.html');
-  await shot(page, 'menu');
-  await button(page, 'Valle de Huevos').click();
-  expect(await state(page)).toMatchObject({ scene: 'PLAYING', level: 1, size: 1, targetSize: 3.2, absorbedCount: 0 });
-  await page.keyboard.down('ArrowRight');
-  await advanceGameTime(page, 300);
-  await page.keyboard.up('ArrowRight');
-  const moved = await state(page);
-  expect(moved.player.x).toBeGreaterThan(0.9);
-  expect(moved.absorbedCount).toBeGreaterThan(0);
-  expect(moved.size).toBeGreaterThan(1);
-  await triggerGameAction(page, 'moveRight');
-  await advanceGameTime(page, 400);
-  await triggerGameAction(page, 'turbo');
-  await advanceGameTime(page, 438);
-  await triggerGameAction(page, 'stopMove');
-  await shot(page, 'gameplay');
-  await advanceGameTime(page, 700);
-  const earned = new Set([moved.stars]);
-  // Exercise collision and growth on real map objects, without forcing a win.
-  for (let i = 0; i < 32; i++) {
-    await triggerGameAction(page, 'absorbNearby');
-    await advanceGameTime(page, 550);
-    const current = await state(page);
-    earned.add(current.stars);
-    if (current.scene === 'LEVEL_CLEAR') break;
-  }
-  expect(earned).toEqual(new Set([0, 1, 2, 3]));
-  expect(await state(page)).toMatchObject({ scene: 'LEVEL_CLEAR', size: 3.2, stars: 3 });
-  await shot(page, 'growth-win');
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('arturo_dino_bola_v1')!));
-  expect(saved[1]).toEqual({ stars: 3, bestSize: 3.2 });
-  await button(page, 'Seguir en Modo Libre').click();
-  await triggerGameAction(page, 'absorbNearby');
-  await advanceGameTime(page, 1700);
-  expect((await state(page)).size).toBeGreaterThan(3.2);
-  expect((await state(page)).freeMode).toBe(true);
-  await page.reload();
-  await waitForGameReady(page);
-  await expect(page.locator('#level0 .lit')).toHaveCount(3);
-  expect(voices.size).toBe(5);
-  guard.assertNoErrors();
-});
+// Only batch drawing. Every frame runs game.step, collision queries, UI transitions
+// and effects with real stick values. No completeLevel action or teleport.
+async function drive(page: Page, untilBoss = false) {
+  return page.evaluate(stop => {
+    const debug = window.__GAME_DEBUG__!;
+    const read = () => debug.getState() as State;
+    const visited = new Set<string>();
+    let x = 0, z = 0;
+    debug.triggerAction!('batch', true);
+    try {
+      for (let i = 0; i < 1800; i++) {
+        const s = read(), t = s.next;
+        if (!t || s.scene !== 'PLAYING') break;
+        visited.add(s.mission!);
+        if (stop && s.mission === 'boss') break;
+        const dx = t.x - s.player!.x, dz = t.z - s.player!.z;
+        const dist = Math.max(0.01, Math.hypot(dx, dz));
+        for (let j = 0; j < 12; j++) {
+          const change = Math.max(1, Math.hypot(dx / dist - x, dz / dist - z) / 0.125);
+          x += (dx / dist - x) / change;
+          z += (dz / dist - z) / change;
+          debug.triggerAction!('stick', [x, z]);
+          debug.advanceTime(1000 / 60);
+        }
+      }
+    } finally {
+      debug.triggerAction!('stick', [0, 0]);
+      debug.triggerAction!('batch', false);
+    }
+    return [...visited];
+  }, untilBoss);
+}
 
-test('Rebote, turbo, niveles y modo libre', async ({ page }) => {
-  const guard = await start(page);
-  await button(page, 'Sonido').click();
-  expect((await state(page)).muted).toBe(true);
-  await triggerGameAction(page, 'start');
-  await page.evaluate(() => window.__GAME_DEBUG__!.teleport!(-2.85, 0, -1.7));
-  await advanceGameTime(page, 17);
-  const hit = await state(page);
-  expect(hit.bounce).toBeGreaterThan(0);
-  expect(hit.player.x).not.toEqual(-2.85);
-  expect(hit.size).toBe(1);
-  await triggerGameAction(page, 'completeLevel');
-  await button(page, 'Siguiente nivel').click();
-  expect(await state(page)).toMatchObject({ level: 2, targetSize: 4.2 });
-  await page.keyboard.down('KeyD');
-  await page.keyboard.press('Space');
-  await advanceGameTime(page, 420);
-  await page.keyboard.up('KeyD');
-  expect((await state(page)).player.x).toBeGreaterThan(2.5);
-  await shot(page, 'selva');
-  await advanceGameTime(page, 1500);
-  expect((await state(page)).turbo).toBe(0);
-  await page.evaluate(() => window.__GAME_DEBUG__!.loadLevel!(3));
-  await page.evaluate(() => window.__GAME_DEBUG__!.teleport!(4.8, 0, 0));
-  await advanceGameTime(page, 50);
-  expect(await state(page)).toMatchObject({ level: 3, targetSize: 5.2, turbo: 1.5 });
-  await shot(page, 'volcan');
-  await button(page, 'Menú').click();
-  await button(page, 'Modo Libre').click();
-  expect(await state(page)).toMatchObject({ freeMode: true, scene: 'PLAYING' });
-  guard.assertNoErrors();
-});
+const devices = [[1280, 720], [1024, 768], [768, 1024], [390, 844]] as const;
+for (const [width, height] of devices) test.describe(width + '×' + height, () => {
+  test.use({ hasTouch: true, viewport: { width, height } });
+  const shot = async (page: Page, name: string) => {
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(a => a.effect?.getTiming().iterations !== Infinity)
+      .map(a => a.finished.catch(() => { }))));
+    const bad = await page.locator('button:visible, a:visible').evaluateAll(nodes => nodes.filter(node => {
+      const r = node.getBoundingClientRect();
+      return r.left < -2 || r.right > innerWidth + 2 || r.top < -2 || r.bottom > innerHeight + 2 || r.height < 70 || r.width < 70;
+    }).map(n => n.id));
+    expect(bad).toEqual([]);
+    await captureScreenshot(page, join(shots, (width === 1280 ? '' : width + '-') + name + '.png'));
+  };
 
-test.describe('Táctil', () => {
-  test.use({ hasTouch: true, viewport: { width: 768, height: 1024 } });
-  test('Joystick flotante de un dedo, turbo y rotación', async ({ page }) => {
+  test('Archipiélago, gesto, ayuda, victoria, álbum y persistencia', async ({ page }) => {
+    test.setTimeout(100_000);
     const guard = await start(page);
-    await shot(page, 'tablet-menu');
-    await button(page, 'Valle de Huevos').tap();
+    const tap = (id: string) => page.locator('#' + id).tap();
+    expect((await state(page)).scene).toBe('MENU');
+    await shot(page, 'inicio');
+    await tap('sound');
+    expect((await state(page)).muted).toBe(true);
+    await tap('sound');
+    await tap('play');
+    await expect(page.locator('.world')).toHaveCount(5);
+    await expect(page.locator('#world2')).toBeDisabled();
+    await shot(page, 'mapa');
+    await tap('world1');
+    await expect(page.locator('#level2')).toBeDisabled();
+    await shot(page, 'ruta');
+    await tap('level1');
+    await advanceGameTime(page, 8100);
+    await expect(page.locator('#gesture')).toBeVisible();
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 135, y: 705 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 212, y: 704 }] });
+    const x = Math.floor(width * 0.27), y = Math.floor(height * 0.72);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 73, y }] });
     await expect(page.locator('#stick')).toBeVisible();
-    await advanceGameTime(page, 520);
-    expect((await state(page)).player.x).toBeGreaterThan(1.7);
-    await shot(page, 'tablet-gameplay');
+    await advanceGameTime(page, 560);
+    const moved = await state(page);
+    expect(moved.player!.x).toBeGreaterThan(1.3);
+    expect(moved.absorbedCount!).toBeGreaterThan(0);
+    expect(moved.size!).toBeGreaterThan(1);
+    await shot(page, 'jugando');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(page.locator('#stick')).toBeHidden();
-    await button(page, 'Turbo').tap();
-    await advanceGameTime(page, 100);
+    await tap('turbo');
     expect((await state(page)).turbo).toBeGreaterThan(1);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await advanceGameTime(page, 100);
-    await shot(page, 'mobile-gameplay');
-    await button(page, 'Menú').tap();
-    await shot(page, 'mobile-menu');
-    await button(page, 'Volcán de Gigantes').tap();
-    await triggerGameAction(page, 'completeLevel');
-    await shot(page, 'mobile-win');
-    await button(page, 'Seguir en Modo Libre').tap();
-    expect(await state(page)).toMatchObject({ level: 3, freeMode: true, size: 5.2 });
+    await tap('pause');
+    await advanceGameTime(page, 1300);
+    expect((await state(page)).elapsedSeconds).toBe(moved.elapsedSeconds);
+    await shot(page, 'pausa');
+    await tap('resume');
+    const tasks = await drive(page);
+    expect(tasks).toEqual(expect.arrayContaining(['baby', 'jump', 'egg', 'gate', 'chest']));
+    expect(await state(page)).toMatchObject({ scene: 'LEVEL_CLEAR', stars: 3, stickers: [0, 1] });
+    await shot(page, 'victoria');
+    await tap('album');
+    await expect(page.locator('.found')).toHaveCount(2);
+    await shot(page, 'album');
+    await tap('nextPage');
+    await expect(page.locator('.found')).toHaveCount(0);
+    await tap('back');
+    await tap('continue');
+    expect((await state(page)).freeMode).toBe(true);
+    await tap('home');
+    await tap('world1');
+    await tap('free');
+    expect(await state(page)).toMatchObject({ scene: 'PLAYING', freeMode: true });
+    await page.reload();
+    await waitForGameReady(page);
+    await tap('play');
+    await tap('world1');
+    await expect(page.locator('#level2')).toBeEnabled();
+    await expect(page.locator('#level1 .lit')).toHaveCount(3);
+    expect((await state(page)).stickers).toEqual([0, 1]);
+    guard.assertNoErrors();
+  });
+
+  test('Los cinco gigantes se vuelven amigos y se pueden vestir', async ({ page }) => {
+    test.setTimeout(150_000);
+    const guard = await start(page);
+    for (let i = 1; i <= 5; i++) {
+      await page.evaluate(id => window.__GAME_DEBUG__!.loadLevel!(id), i * 4);
+      expect(await state(page)).toMatchObject({ world: i, befriended: false });
+      await advanceGameTime(page, 180);
+      await shot(page, 'jefe-' + i);
+      expect(await drive(page, true)).toContain('boss');
+      const chase = await state(page);
+      expect(chase.boss!.size).toBeLessThan(chase.size!);
+      await shot(page, 'reto-' + i);
+      await drive(page);
+      expect(await state(page)).toMatchObject({ scene: 'LEVEL_CLEAR', befriended: true, stars: 3 });
+      await advanceGameTime(page, 720);
+      await shot(page, 'amigo-' + i);
+      await page.locator('#skins').tap();
+      await shot(page, 'dinos-' + i);
+      await page.locator('#skin' + i).tap();
+      expect((await state(page)).skin).toBe(i);
+      if (i < 5) {
+        await page.locator('#home').tap();
+        await expect(page.getByRole('button', { name: worlds[i].title })).toBeEnabled();
+      }
+    }
+    await page.reload();
+    await waitForGameReady(page);
+    expect((await state(page)).skin).toBe(5);
+    await page.locator('#skins').tap();
+    await page.locator('#reset').tap();
+    expect((await state(page)).skin).toBe(5);
+    if (width === 1280) {
+      const rect = await page.locator('#reset').boundingBox();
+      await page.mouse.move(rect!.x + 36, rect!.y + 36);
+      await page.mouse.down();
+      await expect(page.locator('#play')).toBeVisible();
+      await page.mouse.up();
+      await page.reload();
+      await waitForGameReady(page);
+      expect(await state(page)).toMatchObject({ skin: 0, stickers: [] });
+    }
     guard.assertNoErrors();
   });
 });
 
-test('Los tres mundos se pueden ganar solo rodando con teclado', async ({ page }) => {
+test('Tolera un guardado truncado y el teclado controla la partida', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, '{"cleared":'), saveKey);
   const guard = await start(page);
-  await button(page, 'Valle de Huevos').click();
-  for (let level = 1; level <= 3; level++) {
-    for (const [key, ms] of [
-      ['d', 1700], ['w', 950], ['a', 2350], ['s', 1500], ['d', 1800],
-      ['s', 1200], ['a', 2600], ['w', 2700], ['d', 1800], ['s', 1700],
-      ['a', 1850], ['w', 1800], ['d', 2300], ['s', 2600], ['a', 2000],
-    ] as const) {
-      await page.keyboard.down(key);
-      await advanceGameTime(page, ms);
-      await page.keyboard.up(key);
-      const current = await state(page);
-      if (current.scene === 'LEVEL_CLEAR') break;
-    }
-    expect(await state(page)).toMatchObject({ level, scene: 'LEVEL_CLEAR', stars: 3 });
-    if (level < 3) await button(page, 'Siguiente nivel').click();
-  }
-  await button(page, 'Volver a jugar').click();
-  expect(await state(page)).toMatchObject({ level: 1, scene: 'PLAYING', size: 1 });
+  expect((await state(page)).stickers).toEqual([]);
+  await page.evaluate(() => window.__GAME_DEBUG__!.loadLevel!(14));
+  await page.keyboard.down('KeyD');
+  await advanceGameTime(page, 1100);
+  await page.keyboard.up('KeyD');
+  expect((await state(page)).snow).toBeGreaterThan(1);
   guard.assertNoErrors();
 });
