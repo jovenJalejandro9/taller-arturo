@@ -11,6 +11,9 @@ El contrato vigente es V2 en `feature_list.json` y los dos encargos de `mileston
 - El progreso lo determina el primer nivel sin completar. Las estrellas miden destrezas opcionales. Se conservan las mejores marcas por separado y el premio inicial de cada cofre. No se toca el guardado de V1.
 - Se conservaron las voces del manifiesto. El cargador compartido da las rutas a Howler. Su evento de fin permite serializar las frases y descartar instrucciones de la vista anterior. Los cinco acompañamientos originales se generan con WebAudio. La semilla rige efectos, variaciones musicales y premios.
 - El modo de prueba admite `?testMode=true&seed=12345&level=40`, `loadLevel(1…40)`, `advanceTime`, `getState` y las acciones `aim`, `fire`, `selectPower`, `start`, `pause` y `home`. Playwright conserva el puerto 4272. El encargo reserva la ejecución al orquestador si el sandbox bloquea ese puerto.
+- Revisión independiente del 26 de diciembre. Se corrige el conteo del relevo de estrellas. Se equilibra el gigante con una onda y el imán con dos enlaces. Se añaden duetos, rescates en círculo y dos cambios de giro por guardián. Hay 216 tableros. La guía ensaya el tiro en una copia del juego sin efectos.
+- La ayuda aumenta por intentos y duración de fase. Ante inactividad completa el compañero enseña el gesto y puede terminar el nivel actual. Un toque le devuelve el control a Arturo. El nivel en curso se reanuda al inicio de su última fase para tolerar salidas accidentales. Los saltos de depuración cargan un nivel limpio.
+- En móvil se separan las filas en vertical y se compensa la escala de los personajes al dibujar. La simulación y el gesto siguen usando el mismo tablero lógico. Las pruebas separan las tres campañas de referencia de las nueve de rescate y se conserva la revisión visual externa pendiente.
 
 ## Historial de M1
 

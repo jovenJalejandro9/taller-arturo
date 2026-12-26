@@ -37,11 +37,15 @@ function message(text: string) {
   calloutTime = 1.15;
 }
 
-const signal: Signal = (cue, x, y) => {
+const signal: Signal = (cue, x, y, peg) => {
   fx.burst(cue, x, y, game.hits, game.info.boss);
   sound.effect(cue, game.hits);
   switch (cue) {
     case 'phase':
+      if (game.level === profile.unlocked && !profile.records[game.level]) {
+        profile.checkpoint = game.checkpoint();
+        profile.save();
+      }
       message(missions[game.board.mission]);
       if (game.board.mission === 'tickle') sound.narrate('vo_jefe');
       else sound.cheer(game.phase % 2 ? 'vo_genial' : 'vo_muy_bien');
@@ -61,8 +65,11 @@ const signal: Signal = (cue, x, y) => {
       sound.cheer('vo_poder_nuevo');
       break;
     case 'baby':
-      fx.rescue(x, y, world * 8 + 1 + Math.round((x - 119) / 187) + (y > 400 ? 4 : 0));
+      fx.rescue(x, y, peg!.skin!);
       if (game.rescued % 8 === 1) sound.say('vo_bebe_rescatado');
+      break;
+    case 'note':
+      if (game.lit.length % 2 === 0) fx.flash(game.lit.at(-2)!, game.lit.at(-1)!);
       break;
     case 'light':
       if (game.lit.length > 1) fx.flash(game.lit.at(-2)!, game.lit.at(-1)!);
@@ -94,6 +101,7 @@ fx.world = world;
 function interact() {
   idle = 0;
   hintSpoken = false;
+  game.interact();
 }
 function render() {
   const hint = game.scene === 'PLAYING' ? game.hint : idle >= 8;
@@ -105,8 +113,10 @@ function render() {
   paint();
 }
 function menu(nextWorld = world, book = false) {
+  cancelDrag();
   if (game.scene !== 'MENU') fx.reset();
   game.scene = 'MENU';
+  game.balls.length = 0;
   album = book;
   world = fx.world = nextWorld;
   view.map(world, album);
@@ -117,17 +127,21 @@ function start(id: number, bypass = false) {
   interact();
   album = false;
   root.classList.remove('album');
-  game.start(id);
+  cancelDrag();
+  game.start(id, bypass ? undefined : profile.checkpoint);
   fx.reset();
   world = fx.world = game.info.world;
   theme(world);
   el('callout').hidden = true;
-  const guide = game.info.boss ? 'vo_jefe' : game.level === 1 ? 'vo_como' : 'vo_rompe_huevos';
+  const guide = game.board.mission === 'tickle'
+    ? 'vo_jefe'
+    : game.level === 1 || game.phase > 0 ? 'vo_como' : 'vo_rompe_huevos';
   if (!greeted) sound.narrate('vo_hola_arturo', guide, worldVoice());
   else sound.narrate(worldVoice(), guide);
   greeted = true;
 }
 function pause() {
+  cancelDrag();
   interact();
   if (game.scene === 'PAUSED') {
     stopHold();
@@ -142,7 +156,7 @@ function pause() {
 }
 function select(power: Power) {
   if (!powers.includes(power) || !game.ready) return;
-  game.idle = 0;
+  game.interact();
   game.power = profile.power = power;
   profile.save();
   sound.effect('green', powers.indexOf(power) + 3);
@@ -159,6 +173,12 @@ function wear(id: number) {
 }
 
 let hold = 0;
+let drag: number | undefined;
+function cancelDrag() {
+  if (drag !== undefined && field.hasPointerCapture(drag)) field.releasePointerCapture(drag);
+  drag = undefined;
+  game.holding = false;
+}
 function stopHold() {
   clearTimeout(hold);
   el('reset').classList.remove('holding');
@@ -167,7 +187,6 @@ function wire() {
   input.attach();
   function gesture() {
     interact();
-    game.idle = 0;
     sound.unlock();
   }
   window.addEventListener('pointerdown', gesture, { capture: true });
@@ -175,13 +194,14 @@ function wire() {
     gesture();
     if (e.repeat) return;
     if (e.code === 'Escape' || e.code === 'KeyP') pause();
-    if (e.code === 'Space' && game.scene === 'PLAYING') {
+    if (e.code === 'Space' && game.scene === 'PLAYING' && !game.holding) {
       e.preventDefault();
       game.fire();
     }
     render();
   });
   document.addEventListener('visibilitychange', () => {
+    sound.background(document.hidden);
     if (document.hidden && game.scene === 'PLAYING') {
       pause();
       render();
@@ -226,7 +246,7 @@ function wire() {
         case 'open':
           view.prize(true);
           sound.say('vo_dino_nuevo');
-          sound.effect('win', 0);
+          sound.effect('green', 6);
           fx.burst('win', 400, 415, 0, true);
           break;
         case 'wear':
@@ -270,7 +290,10 @@ function wire() {
     }, 4000);
   };
   reset.onlostpointercapture = reset.onpointerup = reset.onpointercancel = stopHold;
-  window.addEventListener('blur', stopHold);
+  window.addEventListener('blur', () => {
+    stopHold();
+    cancelDrag();
+  });
 
   function aimPointer(e: PointerEvent) {
     const r = field.getBoundingClientRect();
@@ -279,19 +302,25 @@ function wire() {
       y: ((e.clientY - r.top) * H) / r.height - game.scrollOffset,
     });
     interact();
-    render();
+    if (boot.testMode) render();
   }
   field.onpointerdown = (e) => {
-    if (!game.ready || !e.isPrimary || e.button !== 0) return;
+    if (!game.ready || !e.isPrimary || e.button !== 0 || game.holding) return;
     field.setPointerCapture(e.pointerId);
+    drag = e.pointerId;
+    game.holding = true;
     aimPointer(e);
   };
   field.onpointermove = (e) => {
-    if (game.ready && (field.hasPointerCapture(e.pointerId) || e.pointerType === 'mouse')) aimPointer(e);
+    if (game.ready && (drag === e.pointerId || (!game.holding && e.pointerType === 'mouse'))) aimPointer(e);
+  };
+  field.onpointercancel = field.onlostpointercapture = (e) => {
+    if (drag === e.pointerId) cancelDrag();
   };
   field.onpointerup = (e) => {
-    if (!field.hasPointerCapture(e.pointerId) || !game.ready) return;
+    if (drag !== e.pointerId || !game.ready) return;
     aimPointer(e);
+    cancelDrag();
     game.fire();
     render();
   };
@@ -305,7 +334,7 @@ function connect() {
     onUpdate(dt) {
       const key = (k: string) => Number(input.isDown(k) || input.wasJustPressed(k));
       const direction = key('ArrowRight') - key('ArrowLeft');
-      if (direction) game.aim(game.angle + dt * 1.35 * direction);
+      if (direction && !game.holding) game.aim(game.angle + dt * 1.35 * direction);
       game.tick();
       fx.tick(game);
       if (game.scene !== 'PAUSED' && calloutTime > 0 && (calloutTime -= dt) <= 0) el('callout').hidden = true;

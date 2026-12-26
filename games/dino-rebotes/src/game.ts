@@ -7,11 +7,28 @@ export const W = 800,
   bucketWidth = 206;
 export const powers = ['giant', 'triple', 'magnet'] as const;
 export type Power = (typeof powers)[number];
+export type Checkpoint = {
+  level: number;
+  phase: number;
+  score: number;
+  ballsLeft: number;
+  bestCombo: number;
+  catches: number;
+  bonus: boolean;
+};
 export const rainbow = ['#ff4e83', '#ff933a', '#ffeb44', '#6aff80', '#39eafa', '#a883ff'];
 const speed = 615,
   gravity = 580,
   step = 1 / 240;
 const clamp = (x: number, max: number) => Math.max(-max, Math.min(max, x));
+function angleTo({ x, y }: Point) {
+  const dx = x - W / 2,
+    dy = Math.max(1, y - launchY);
+  const v2 = speed * speed;
+  const discriminant = v2 * v2 + 2 * gravity * dy * v2 - (gravity * dx) ** 2;
+  const t2 = (2 * (dx * dx + dy * dy)) / (v2 + gravity * dy + Math.sqrt(Math.max(0, discriminant)));
+  return clamp(Math.atan2(dx, dy - (gravity * t2) / 2), 1.47);
+}
 type Ball = Point & {
   vx: number;
   vy: number;
@@ -22,8 +39,8 @@ type Ball = Point & {
   last: number;
   trail: Point[];
 };
-export type Cue = 'fire' | 'return' | 'catch' | 'refill' | 'phase' | 'win' | 'wall' | Kind;
-export type Signal = (cue: Cue, x: number, y: number) => void;
+export type Cue = 'fire' | 'return' | 'catch' | 'refill' | 'phase' | 'win' | 'wall' | 'quake' | Kind;
+export type Signal = (cue: Cue, x: number, y: number, peg?: Peg) => void;
 
 export function currentY(x: number, t: number) {
   return 423 + Math.sin(x / 88 + t * 1.8) * 32;
@@ -135,6 +152,8 @@ export class Game {
   phase = 0;
   time = 0;
   idle = 0;
+  holding = false;
+  demonstrating = false;
   victoryTime = 0;
   phaseTime = 0;
   angle = 0;
@@ -147,6 +166,11 @@ export class Game {
   rescued = 0;
   lit: Point[] = [];
   private before = 0;
+  private phaseShots = 0;
+  private links = 0;
+  private lastProgress = 0;
+  private wave = false;
+  private rescueShot = false;
   private shotTime = 0;
   private bonus = false;
   private lantern = false;
@@ -159,7 +183,8 @@ export class Game {
     return this.board.pegs;
   }
   get remaining() {
-    return this.pegs.reduce((n, p) => n + Number(p.target), 0);
+    // In a constellation only one star is hittable. The others still count as unfinished.
+    return this.pegs.reduce((n, p) => n + Number(p.target || p.kind === 'star'), 0);
   }
   get bucketX() {
     return W / 2 + 284 * Math.sin(this.time * 1.07);
@@ -171,13 +196,20 @@ export class Game {
     return this.power === 'giant' ? 32 : 17;
   }
   get hint() {
-    return this.ready && this.idle + 1e-8 >= 8;
+    return this.ready && !this.holding && (this.demonstrating || this.idle + 1e-8 >= 8);
   }
   get stars() {
     return 1 + Number(this.bestCombo >= 4) + Number(this.catches > 0);
   }
+  get wake() {
+    return this.board.mission === 'tickle' ? Math.floor((12 - this.remaining) / 4) : 0;
+  }
   get assisted() {
-    return this.misses >= 2 || this.bonus;
+    return this.misses >= 2 || this.bonus || this.sweep || this.demonstrating;
+  }
+  private get sweep() {
+    return this.phaseShots >= (this.board.mission === 'sky' ? 6 : 4) ||
+      (this.phaseShots >= 2 && this.phaseTime > 20);
   }
 
   snapshot() {
@@ -186,6 +218,7 @@ export class Game {
       scene: this.scene,
       level: this.level,
       boss: this.info.boss,
+      wake: this.wake,
       world: this.info.world + 1,
       phase: this.phase + 1,
       mission: this.board.mission,
@@ -196,6 +229,7 @@ export class Game {
       power: this.power,
       angle: this.angle,
       shots: this.shots,
+      phaseShots: this.phaseShots,
       hits: this.hits,
       catches: this.catches,
       boosts: this.boosts,
@@ -206,13 +240,20 @@ export class Game {
       rescued: this.rescued,
       elapsedSeconds: this.time,
       hint: this.hint,
+      demonstrating: this.demonstrating,
       assisted: this.assisted,
       misses: this.misses,
     };
   }
 
-  start(level: number) {
+  checkpoint(): Checkpoint {
+    const { level, phase, score, ballsLeft, bestCombo, catches, bonus } = this;
+    return { level, phase, score, ballsLeft, bestCombo, catches, bonus };
+  }
+
+  start(level: number, save?: Checkpoint) {
     if (!levels[level - 1]) return;
+    this.previewKey = '';
     this.level = level;
     this.scene = 'PLAYING';
     this.balls = [];
@@ -220,15 +261,24 @@ export class Game {
     this.score = this.time = this.victoryTime = this.hits = this.catches = this.boosts = 0;
     this.shots = this.rescued = this.bestCombo = 0;
     this.bonus = false;
-    this.loadPhase(0);
+    this.holding = this.demonstrating = false;
+    if (save && save.level === level) {
+      this.score = save.score;
+      this.ballsLeft = save.ballsLeft;
+      this.bestCombo = save.bestCombo;
+      this.catches = save.catches;
+      this.bonus = save.bonus;
+      this.rescued = chapters(level).slice(0, save.phase).includes('rescue') ? 8 : 0;
+      this.loadPhase(save.phase);
+    } else this.loadPhase(0);
   }
 
   private loadPhase(phase: number) {
     this.phase = phase;
-    this.phaseTime = this.misses = this.idle = 0;
+    this.phaseTime = this.phaseShots = this.misses = this.idle = 0;
     this.board = layout(this.level, phase);
     this.lit = [];
-    this.aimAt(this.suggestion());
+    this.angle = angleTo(this.suggestion());
   }
 
   get scrollOffset() {
@@ -236,22 +286,24 @@ export class Game {
   }
 
   suggestion() {
-    return this.pegs.filter((p) => p.target).sort((a, b) => a.y - b.y)[0] ?? { x: 400, y: 430 };
+    let best: Peg | undefined;
+    for (const p of this.pegs) if (p.target && (!best || p.y < best.y)) best = p;
+    return best ?? { x: 400, y: 430 };
+  }
+
+  interact() {
+    this.idle = 0;
+    this.demonstrating = false;
   }
 
   aim(angle: number) {
     if (!this.ready || !Number.isFinite(angle)) return;
-    this.idle = 0;
+    this.interact();
     this.angle = clamp(angle, 1.47);
   }
 
-  aimAt({ x, y }: Point) {
-    const dx = x - W / 2,
-      dy = Math.max(1, y - launchY);
-    const v2 = speed * speed;
-    const discriminant = v2 * v2 + 2 * gravity * dy * v2 - (gravity * dx) ** 2;
-    const t2 = (2 * (dx * dx + dy * dy)) / (v2 + gravity * dy + Math.sqrt(Math.max(0, discriminant)));
-    this.aim(Math.atan2(dx, dy - (gravity * t2) / 2));
+  aimAt(p: Point) {
+    this.aim(angleTo(p));
   }
 
   private egg(angle: number): Ball {
@@ -260,7 +312,7 @@ export class Game {
       let best = Infinity;
       for (const p of this.pegs) {
         if (!p.target) continue;
-        const d = Math.abs(angle - Math.atan2(p.x - 400, p.y - launchY));
+        const d = Math.abs(angle - angleTo(p));
         if (d < best) {
           best = d;
           lock = p.id;
@@ -281,39 +333,41 @@ export class Game {
     };
   }
 
+  // Reuse a simulation without effects. A preview follows the central egg, including
+  // collisions caused by the other two eggs, boosts, portals and changing objectives.
+  private preview?: Game;
+  private previewKey = '';
+  private dots: Point[] = [];
   guide() {
-    const b = this.egg(this.angle);
-    const pegs = this.pegs.map((p) => ({ ...p }));
-    const dots: Point[] = [];
-    let first = 0;
-    for (let i = 1; i < 360 && b.y < catchY; i++) {
-      for (const p of pegs) animate(p, this.phaseTime + i * step);
-      const { wall, peg } = move(
-        b,
-        pegs,
-        this.info.world,
-        this.power === 'magnet' || this.misses > 0,
-        this.time + i * step,
-      );
-      if (peg || wall) {
-        if (first) break;
-        first = i;
-        if (peg && peg.kind !== 'spring' && peg.kind !== 'portal') pegs.splice(pegs.indexOf(peg), 1);
-        if (peg?.kind === 'star') {
-          const next = pegs.find((p) => p.kind === 'star');
-          if (next) next.target = true;
-        }
-        if (peg?.kind === 'flower') {
-          for (let j = pegs.length - 1; j >= 0; j--) {
-            const p = pegs[j];
-            if (p.target && Math.hypot(p.x - peg.x, p.y - peg.y) <= 165) pegs.splice(j, 1);
-          }
-        }
+    if (!this.ready) return [];
+    const moving = this.info.world === 1 || this.pegs.some((p) => p.orbit);
+    const key = [this.level, this.phase, this.shots, this.power, this.angle, this.assisted,
+      moving ? Math.floor(this.time * 30) : 0].join('/');
+    if (this.previewKey === key) return this.dots;
+    const sim = (this.preview ??= new Game());
+    Object.assign(sim, this, {
+      signal: () => {},
+      preview: undefined,
+      board: { ...this.board, pegs: this.pegs.map((p) => ({ ...p })) },
+      lit: this.lit.slice(),
+      balls: [],
+    });
+    this.previewKey = key;
+    this.dots = [];
+    sim.fire();
+    const egg = sim.balls[0];
+    let last = 90;
+    for (let frame = 1; frame <= last; frame++) {
+      const vx = egg.vx, vy = egg.vy;
+      sim.tick();
+      if (!sim.balls.includes(egg) || sim.phase !== this.phase || egg.y >= catchY) break;
+      if (Math.abs(egg.vx - vx) > 85 || Math.abs(egg.vy - vy) > 85) {
+        if (last < 90) break;
+        last = Math.min(last, frame + 18);
       }
-      if (i % 6 === 0) dots.push({ x: b.x, y: b.y });
-      if (first && i - first >= 75) break;
+      if (frame % 2) this.dots.push({ x: egg.x, y: egg.y });
     }
-    return dots;
+    return this.dots;
   }
 
   fire() {
@@ -323,26 +377,46 @@ export class Game {
     this.before = this.remaining;
     this.hits = this.shotTime = this.idle = 0;
     this.lantern = false;
+    this.lastProgress = 0;
+    this.wave = this.power === 'giant';
+    this.rescueShot = this.sweep || this.misses >= 2;
+    this.links = this.rescueShot ? 4 : this.power === 'magnet' ? 2 : 0;
     this.balls = (this.power === 'triple' ? [0, -0.27, 0.27] : [0]).map((offset) =>
       this.egg(this.angle + offset),
     );
     this.bonus = false;
+    this.phaseShots++;
     this.signal('fire', 400, launchY);
   }
 
   private collect(p: Peg) {
-    if (p.kind !== 'spring' && p.kind !== 'portal') this.pegs.splice(this.pegs.indexOf(p), 1);
+    const index = this.pegs.indexOf(p);
+    if (index < 0) return; // A duet or a flower can already have collected it.
+    if (p.target) this.lastProgress = this.shotTime;
+    if (p.kind !== 'spring' && p.kind !== 'portal') this.pegs.splice(index, 1);
     if (p.kind === 'star') {
       this.lit.push({ x: p.x, y: p.y });
       const next = this.pegs.find((q) => q.kind === 'star');
       if (next) next.target = true;
     }
-    if (p.kind === 'light') this.lit.push({ x: p.x, y: p.y });
+    if (p.kind === 'light' || p.kind === 'note') this.lit.push({ x: p.x, y: p.y });
     if (p.kind === 'baby') this.rescued++;
     this.hits++;
     this.bestCombo = Math.max(this.bestCombo, this.hits);
     this.score += (p.target ? 100 : 25) * Math.min(this.hits, 8);
-    this.signal(p.kind, p.x, p.y);
+    this.signal(p.kind, p.x, p.y, p);
+    if (p.kind === 'note') {
+      const twin = this.pegs.find((q) => q.id === (p.id ^ 1));
+      if (twin) this.collect(twin);
+    }
+    if (p.kind === 'feather' && (this.remaining === 8 || this.remaining === 4)) {
+      // Turn the carousel without jumping the feathers, then ease up for the last four.
+      for (const q of this.pegs) {
+        const nextSpeed = this.wake === 1 ? -q.speed * 1.25 : -q.speed * 0.52;
+        q.offset += (q.speed - nextSpeed) * this.phaseTime;
+        q.speed = nextSpeed;
+      }
+    }
   }
 
   private hit(p: Peg, b: Ball) {
@@ -362,13 +436,36 @@ export class Game {
       const nearest = this.pegs.filter((q) => q.kind === 'light').sort((a, b) => d(a) - d(b))[0];
       if (nearest) this.collect(nearest);
     }
-    if (p.kind === 'flower') {
+    const quake = p.target && p.kind !== 'star' && this.wave;
+    if (p.kind === 'flower' || quake) {
+      if (quake) {
+        this.wave = false;
+        this.signal('quake', p.x, p.y);
+      }
+      const radius = quake ? 212 : 165;
       for (const q of this.pegs.slice()) {
-        if (q.target && Math.hypot(q.x - p.x, q.y - p.y) <= 165) this.collect(q);
+        if (q.target && Math.hypot(q.x - p.x, q.y - p.y) <= radius) this.collect(q);
+      }
+    }
+    if (p.target && this.links && (p.kind !== 'star' || this.rescueShot)) {
+      let next: Peg | undefined;
+      let range = this.rescueShot ? Infinity : 360;
+      for (const q of this.pegs) {
+        if (!q.target) continue;
+        const distance = Math.hypot(q.x - p.x, q.y - p.y);
+        if (distance < range) {
+          range = distance;
+          next = q;
+        }
+      }
+      if (next) {
+        this.links--;
+        b.lock = next.id;
       }
     }
     if (this.remaining) return;
     this.balls.length = 0;
+    this.misses = 0;
     this.refill();
     if (this.phase + 1 < chapters(this.level).length) {
       this.loadPhase(this.phase + 1);
@@ -389,10 +486,18 @@ export class Game {
     if (this.scene === 'LEVEL_CLEAR') this.victoryTime += 1 / 60;
     if (this.scene !== 'PLAYING') return;
     if (this.ready) {
-      this.idle += 1 / 60;
+      if (!this.holding) this.idle += 1 / 60;
       this.time += 1 / 60;
       this.phaseTime += 1 / 60;
       for (const p of this.pegs) animate(p, this.phaseTime);
+      if (this.hint) {
+        this.angle = angleTo(this.suggestion());
+        // Show the gesture first. Only the current level can play along unattended.
+        if (this.idle + 1e-8 >= (this.demonstrating ? 2.5 : 11)) {
+          this.demonstrating = true;
+          this.fire();
+        }
+      }
       return;
     }
     for (let i = 0; i < 4; i++) {
@@ -421,8 +526,9 @@ export class Game {
           if (!this.balls.length) return;
         }
         const caught = b.y >= catchY && b.y < catchY + 5 && Math.abs(b.x - this.bucketX) <= bucketWidth / 2;
-        if (caught || b.y > H + b.r || this.shotTime > 5.5) {
-          if (!caught && b.y < H && this.shotTime > 5.5) this.signal('return', b.x, b.y);
+        const stalled = this.shotTime - this.lastProgress > 2 || this.shotTime > 5.5;
+        if (caught || b.y > H + b.r || stalled) {
+          if (!caught && b.y < H && stalled) this.signal('return', b.x, b.y);
           this.balls.splice(j, 1);
           if (caught) {
             this.ballsLeft++;
@@ -433,7 +539,7 @@ export class Game {
           if (!this.balls.length) {
             this.misses = this.remaining === this.before ? this.misses + 1 : 0;
             this.refill();
-            if (this.misses) this.aimAt(this.suggestion());
+            if (this.misses) this.angle = angleTo(this.suggestion());
             return;
           }
         }

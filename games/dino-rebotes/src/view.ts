@@ -235,11 +235,12 @@ export class View {
       el('sound').setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
     }
     const show = hint && g.ready;
-    el('hand').hidden = !show;
+    if (el('hand').hidden === show) el('hand').hidden = !show;
     if (show) {
       const p = g.suggestion();
+      el('hand').classList.toggle('from-left', p.x > 640);
       el('hand').style.left = p.x / 8 + '%';
-      el('hand').style.top = p.y / 8.26 + '%';
+      el('hand').style.top = (p.y + g.scrollOffset) / 8.26 + '%';
     }
     const target = menu
       ? root.classList.contains('album')
@@ -252,7 +253,8 @@ export class View {
             ? 'next'
             : 'open'
           : '';
-    el('nudge').hidden = !(hint && target);
+    const nudge = hint && Boolean(target);
+    if (el('nudge').hidden === nudge) el('nudge').hidden = !nudge;
     if (hint && target) {
       const rect = el(target).getBoundingClientRect();
       el('nudge').style.left = rect.x + rect.width / 2 + 'px';
@@ -278,11 +280,12 @@ export class View {
       sky: 'star',
       flight: 'star',
       lights: 'light',
+      duet: 'note',
       tickle: 'feather',
     }[g.board.mission];
     el('goal').innerHTML =
       icon(symbol) +
-      `<b>${g.board.mission === 'sky' ? g.pegs.filter((p) => p.kind === 'star').length : g.remaining}</b><span>${missions[g.board.mission]}</span>`;
+      `<b>${g.remaining}</b><span>${missions[g.board.mission]}</span>`;
     el('points').innerHTML = icon('star') + g.score;
     el('supply').innerHTML = icon('giant') + g.ballsLeft;
     el('field').classList.toggle('aim', g.ready);

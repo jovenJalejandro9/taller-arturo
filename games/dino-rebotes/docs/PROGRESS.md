@@ -20,100 +20,110 @@ Queda la revisión independiente de Alex y Gemini del diff, el informe y las cap
 
 ## V2
 
-26 de diciembre de 2026 · Rama `v2/rebotes` · Implementación lista para revisión. Sigue pendiente la ejecución de Playwright en un entorno que permita escuchar en el puerto del juego.
+26 de diciembre de 2026 · Rama `v2/rebotes` · Revisión independiente con correcciones. Falta que el orquestador ejecute la nueva spec y revise las nuevas capturas.
 
-### Contenido entregado
+### Qué cambió en la revisión
 
-- 5 mundos con mapa ilustrado y camino de ocho niveles cada uno. Los 40 trazados originales se ven en [la lámina de figuras](figuras-v2.png). Se generó con las coordenadas del juego y se revisó visualmente para mejorar las siluetas.
-- 205 cámaras jugables entre figuras, ruedas, cometas o luciérnagas, rescates, constelaciones y cinco finales con plumas. La cueva introduce muelles, la cascada añade corrientes y bombas flor, el lago impulsa las bolas con burbujas, el bosque encadena luces y el cráter incorpora hielo y portales.
-- 320 rescates por campaña. Álbum con 40 dinos seleccionables y 15 cofres con estelas. Las estrellas nunca condicionan el avance. Se guarda el progreso con una clave V2 propia.
-- Apuntado balístico de un dedo, tres poderes, cubo de captura, ayuda progresiva, mano a los ocho segundos, pausa y reposición automática. Sonido con 28 voces castellanas en cola y música generativa distinta para cada mundo.
+- Las constelaciones contaban solo el blanco encendido. Cada acierto que activaba el siguiente se podía registrar como fallo. Ahora cuentan todas las estrellas pendientes y una sola se puede tocar. La guía calcula los rebotes con el mismo juego, incluidos los otros huevos de la lluvia.
+- El gigante y el imán requerían demasiados tiros de limpieza. Ahora el golpe del gigante afecta a los vecinos y el imán enlaza objetivos. Se retiran los vuelos sin progreso y la ayuda aumenta por intentos y por tiempo de fase. El acompañante enseña el gesto a los 8 s, juega a partir de los 11 s y cede en cuanto se toca. Nunca pulsa Seguir.
+- Hay 216 tableros en 40 niveles de cinco o seis fases. Alternan figuras, parejas de notas, ruedas, cometas, luces, dos tipos de rescate y constelaciones. Los cinco guardianes reaccionan y cambian de giro al completar cada grupo de cuatro plumas. Son 320 bebés, 40 pegatinas y 15 cofres por campaña.
+- La primera partida sin completar guarda la entrada a cada fase. Mantiene puntuación, capturas, reserva, mejor combo, rescates y tiro de regalo tras una recarga. Una pulsación interrumpida suelta el control. Un fin de voz atrasado ya no puede liberar el turno de otra reproducción de la misma frase.
+- Inspección de las 60 capturas anteriores de `.codex-runs/shots`. No se aprecian botones cortados en las cuatro resoluciones. En vertical la cueva perdía los bordes, el nombre del nivel desaparecía y en 390 × 844 sobraban dos franjas grandes. En algunos jefes los puntos de la guía cruzaban las letras del sueño. Se ha reencuadrado la cueva, separado el aviso del tablero, reforzado el contraste y distribuido el juego en unos 584 px de alto en móvil frente a 399. La comprobación visual de estos cambios sigue pendiente.
 
-### Comprobaciones
+### Comprobaciones tras los cambios
 
 | Comando o revisión | Resultado |
 | --- | --- |
-| `npm run build:assets -- dino-rebotes` | 35 archivos locales, todos por debajo de 2 MB. Los 28 MP3 se decodificaron con FFmpeg. |
 | `npm -w games/dino-rebotes run typecheck` | Correcto, incluidos los tests. |
-| `npm -w games/dino-rebotes run build` | Correcto. Vite avisa del tamaño del paquete principal con Phaser, 1580 kB y 375 kB gzip. |
-| `node games/dino-rebotes/scripts/check-game.mjs` | 205 tableros, 120 secuencias de mala puntería, pausa, guía, mecánicas, reposición y cinco jefes. Persistencia con datos no válidos, almacenamiento bloqueado y 40 desbloqueos con una estrella. |
-| `node games/dino-rebotes/scripts/sim-duration.mjs` | 40 de 40 con los tres poderes. El comando usa lluvia triple por defecto y acepta `magnet` o `giant`. |
-| `npx playwright test games/dino-rebotes/tests/e2e --list` | Detecta las cinco pruebas. |
-| `npx playwright test games/dino-rebotes/tests/e2e --max-failures=1` | Bloqueado al iniciar Vite con `listen EPERM 127.0.0.1:4272`, antes de abrir Chromium. Sin capturas de navegador. |
+| `npm -w games/dino-rebotes run build` | Correcto. Vite avisa del tamaño del paquete principal con Phaser, unos 1586 kB y 377 kB gzip. |
+| `node games/dino-rebotes/scripts/check-game.mjs` | 216 tableros, límites y separación de las piezas, 120 secuencias de mala puntería, pausa, guía, reposición, cinco finales y 35 recursos locales. Guardado dañado, bloqueado, reanudación, borrado y desbloqueos con una estrella. |
+| `npm -w games/dino-rebotes run sim` | 480 recorridos superados. Tres poderes, cuatro formas de jugar y cuarenta niveles. |
+| Cola de voz | Se probaron con un dispositivo simulado la carga desordenada, las interrupciones, el fin tardío, la prioridad, el silencio y el paso a segundo plano. Falta escucha en tablet. |
+| Playwright | El orquestador señaló cinco fallos por el aviso de lectura de píxeles. La nueva spec exceptúa únicamente ese aviso de rendimiento de Chromium. Conserva los demás avisos WebGL y todos los errores. Añade arrastre prolongado, reanudación y capturas del dueto, rescate, cielo y premio final. |
 
-El orquestador puede lanzar `npm -w games/dino-rebotes run check:v2`. Las pruebas ejecutan el recorrido táctil, la pausa, el álbum, la recarga y los cinco jefes en 1280 × 720, 1024 × 768, 768 × 1024 y 390 × 844. Usan la semilla 12345, comprueban las voces, los recursos, los errores de consola y el área visible del HUD. El destino de capturas es `SHOT_DIR` o `.codex-runs/dino-rebotes-v2/screenshots/`. Quedan pendientes estas verificaciones, la revisión de las capturas, la escucha del balance de música y voz y la medida de fluidez en una tablet real.
+Quedan pendientes las E2E y las capturas posteriores a la revisión en 1280 × 720, 1024 × 768, 768 × 1024 y 390 × 844, además de medir los fps en tablet. Las cinco pruebas mantienen el puerto 4272 y el destino `SHOT_DIR`. No se ha iniciado servidor ni navegador en esta revisión.
 
 ### Duración de la campaña
 
-El bot elige grupos accesibles y flores con varios blancos, sigue la pieza durante 120 pasos a 60 Hz y limita el desplazamiento del dedo a 420 unidades de tablero por segundo. Apunta dos segundos y deja que cada disparo termine con la física del juego. Solo se miden la puntería y los vuelos hasta el último impacto. Los tiempos se redondean al presentar cada fila.
+El bot de referencia elige grupos o flores por alcance, sigue el objetivo durante 120 pasos a 60 Hz y mueve el dedo como máximo 420 unidades de tablero por segundo. El motor ejecuta el mismo `Game.tick()` que el juego. Tras el disparo solo se avanza hasta que acaba el vuelo o se completa el nivel. El contador de fotogramas se compara con el reloj de física y la celebración debe seguir a cero. No se suman menús, demostraciones ni pausas. Los tiros guiados incluyen regalos por captura y ayudas.
 
-| Poder fijo | Total simulado | Más corto | Más largo |
+| Poder fijo | Total de referencia | Mínimo | Máximo | Guiados / tiros | Fallos |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lluvia triple | 55 min 26,10 s | 61,27 s | 111,97 s | 169 / 713 | 31 |
+| Imán arcoíris | 62 min 49,00 s | 71,55 s | 114,07 s | 125 / 870 | 97 |
+| Huevo gigante | 61 min 39,72 s | 67,48 s | 113,98 s | 125 / 906 | 112 |
+
+El bot errático apunta durante 2 a 4 s a puntos aleatorios con semilla fija. El de borde insiste en la esquina superior izquierda. El inactivo solo deja avanzar el motor desde el inicio del nivel. Los tres se miden por separado y fallan si tardan más de 180 s en un nivel. Es un margen de prueba interno. La experiencia real depende del ritmo de Arturo.
+
+| Peor nivel de cada prueba | Lluvia | Imán | Gigante |
 | --- | ---: | ---: | ---: |
-| Lluvia triple, predeterminado | 61 min 16,20 s | 64,27 s | 137,68 s |
-| Imán arcoíris | 93 min 35,02 s | 88,35 s | 229,43 s |
-| Huevo gigante | 103 min 51,93 s | 93,37 s | 224,47 s |
+| Errático | 131,82 s | 139,85 s | 135,80 s |
+| Esquina | 127,63 s | 127,87 s | 135,08 s |
+| Sin tocar | 122,23 s | 127,95 s | 136,97 s |
+
+[Figuras de los 40 niveles](figuras-v2.png). Los tiempos de cada fila se redondean a centésimas.
 
 ### Cueva de Cristales
 
 | Nivel | Figura | Dino | Cofre | Triple (s) | Imán (s) | Gigante (s) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 1 | El corazón de la cueva | Brotito | — | 94,98 | 151,23 | 187,55 |
-| 2 | La joya azul | Zafiro | Sí | 85,87 | 133,88 | 180,22 |
-| 3 | La corona de rubíes | Rubí | — | 87,68 | 149,60 | 181,22 |
-| 4 | El huevo de luna | Lila | — | 92,32 | 142,15 | 194,58 |
-| 5 | Caracol de amatista | Pincho | Sí | 70,10 | 139,78 | 176,18 |
-| 6 | Alas de cristal | Chispa | — | 72,22 | 165,63 | 167,92 |
-| 7 | El lazo encantado | Chicle | — | 88,10 | 165,67 | 164,33 |
-| 8 | El rey de la montaña | Cuarzo (jefe) | Sí | 137,68 | 197,12 | 224,08 |
+| 1 | El corazón de la cueva | Brotito | — | 82,90 | 94,33 | 78,00 |
+| 2 | La joya azul | Zafiro | Sí | 80,63 | 91,03 | 67,48 |
+| 3 | La corona de rubíes | Rubí | — | 79,52 | 94,53 | 95,58 |
+| 4 | El huevo de luna | Lila | — | 89,73 | 84,25 | 95,85 |
+| 5 | Caracol de amatista | Pincho | Sí | 99,40 | 91,27 | 101,87 |
+| 6 | Alas de cristal | Chispa | — | 79,47 | 114,07 | 113,98 |
+| 7 | El lazo encantado | Chicle | — | 79,93 | 95,52 | 80,30 |
+| 8 | El rey de la montaña | Cuarzo (jefe) | Sí | 111,97 | 107,45 | 100,00 |
 
 ### Cascada Jurásica
 
 | Nivel | Figura | Dino | Cofre | Triple (s) | Imán (s) | Gigante (s) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 9 | La doble ola | Flor | — | 87,15 | 138,63 | 119,33 |
-| 10 | El sol que ríe | Solete | Sí | 78,30 | 129,90 | 118,80 |
-| 11 | Viaje en velero | Miel | — | 84,48 | 126,20 | 145,85 |
-| 12 | La piña | Fresa | — | 90,48 | 117,63 | 122,20 |
-| 13 | La hoja viajera | Pluma | Sí | 77,30 | 123,85 | 128,62 |
-| 14 | Fuente de colores | Dalia | — | 84,88 | 115,72 | 120,47 |
-| 15 | Palmeras bailarinas | Mango | — | 111,83 | 132,22 | 140,18 |
-| 16 | El gigante del río | Coco (jefe) | Sí | 87,87 | 128,98 | 186,72 |
+| 9 | La doble ola | Flor | — | 68,05 | 100,33 | 103,60 |
+| 10 | El sol que ríe | Solete | Sí | 80,83 | 100,05 | 79,10 |
+| 11 | Viaje en velero | Miel | — | 84,65 | 102,37 | 109,92 |
+| 12 | La piña | Fresa | — | 84,80 | 94,08 | 93,02 |
+| 13 | La hoja viajera | Pluma | Sí | 75,37 | 112,18 | 106,02 |
+| 14 | Fuente de colores | Dalia | — | 81,60 | 86,42 | 88,32 |
+| 15 | Palmeras bailarinas | Mango | — | 77,15 | 104,48 | 97,53 |
+| 16 | El gigante del río | Coco (jefe) | Sí | 89,78 | 102,57 | 107,37 |
 
 ### Lago de las Burbujas
 
 | Nivel | Figura | Dino | Cofre | Triple (s) | Imán (s) | Gigante (s) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 17 | El gran pez | Ola | — | 82,35 | 130,95 | 147,20 |
-| 18 | La concha cantora | Nácar | Sí | 96,52 | 120,38 | 168,60 |
-| 19 | Medusa bailarina | Buzo | — | 104,22 | 135,07 | 129,82 |
-| 20 | Estrella de mar | Coral | — | 98,73 | 149,60 | 134,82 |
-| 21 | El ancla dorada | Faro | Sí | 105,17 | 132,73 | 152,28 |
-| 22 | La ballena bebé | Brisa | — | 100,65 | 143,83 | 151,25 |
-| 23 | Rizos de caballito | Rizo | — | 91,67 | 141,67 | 145,33 |
-| 24 | La reina del arrecife | Perla (jefe) | Sí | 85,63 | 194,27 | 198,10 |
+| 17 | El gran pez | Ola | — | 86,38 | 106,60 | 81,42 |
+| 18 | La concha cantora | Nácar | Sí | 79,92 | 92,72 | 72,72 |
+| 19 | Medusa bailarina | Buzo | — | 86,90 | 92,62 | 109,95 |
+| 20 | Estrella de mar | Coral | — | 74,52 | 76,03 | 86,40 |
+| 21 | El ancla dorada | Faro | Sí | 86,60 | 102,12 | 99,72 |
+| 22 | La ballena bebé | Brisa | — | 92,87 | 106,17 | 101,87 |
+| 23 | Rizos de caballito | Rizo | — | 93,97 | 95,97 | 81,20 |
+| 24 | La reina del arrecife | Perla (jefe) | Sí | 79,18 | 107,78 | 108,55 |
 
 ### Bosque Nocturno
 
 | Nivel | Figura | Dino | Cofre | Triple (s) | Imán (s) | Gigante (s) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 25 | Luna de miel | Noche | — | 83,20 | 117,45 | 121,85 |
-| 26 | La seta de las hadas | Seta | Sí | 64,27 | 124,28 | 109,98 |
-| 27 | El búho | Duende | — | 89,03 | 88,35 | 139,83 |
-| 28 | El árbol de luces | Ámbar | — | 76,75 | 105,53 | 117,23 |
-| 29 | Dos cerezas | Mora | Sí | 102,08 | 128,95 | 110,88 |
-| 30 | Murciélago feliz | Violeta | — | 71,40 | 97,53 | 93,37 |
-| 31 | El candil | Lucero | — | 69,30 | 121,12 | 111,27 |
-| 32 | El guardián alado | Ónix (jefe) | Sí | 96,63 | 127,15 | 136,37 |
+| 25 | Luna de miel | Noche | — | 68,25 | 71,55 | 83,48 |
+| 26 | La seta de las hadas | Seta | Sí | 79,25 | 83,50 | 86,43 |
+| 27 | El búho | Duende | — | 72,93 | 98,43 | 101,55 |
+| 28 | El árbol de luces | Ámbar | — | 63,95 | 72,65 | 82,63 |
+| 29 | Dos cerezas | Mora | Sí | 97,13 | 88,15 | 103,42 |
+| 30 | Murciélago feliz | Violeta | — | 61,27 | 76,90 | 73,83 |
+| 31 | El candil | Lucero | — | 66,90 | 88,23 | 73,45 |
+| 32 | El guardián alado | Ónix (jefe) | Sí | 83,22 | 102,50 | 103,50 |
 
 ### Cráter de las Estrellas
 
 | Nivel | Figura | Dino | Cofre | Triple (s) | Imán (s) | Gigante (s) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 33 | El volcán arcoíris | Lumbre | — | 106,05 | 133,90 | 224,47 |
-| 34 | Planeta anillado | Cosmo | Sí | 85,23 | 136,50 | 168,33 |
-| 35 | El copo de hielo | Nieve | — | 102,88 | 182,48 | 205,70 |
-| 36 | Despegue lunar | Astro | — | 78,27 | 150,25 | 203,90 |
-| 37 | La llama mágica | Menta | Sí | 99,52 | 133,37 | 163,02 |
-| 38 | Cometa veloz | Rayo | — | 125,92 | 229,43 | 165,35 |
-| 39 | Dragón de las nubes | Neblina | — | 96,23 | 160,72 | 183,05 |
-| 40 | El corazón del cráter | Solán (jefe) | Sí | 133,25 | 171,30 | 191,68 |
+| 33 | El volcán arcoíris | Lumbre | — | 89,38 | 93,98 | 102,27 |
+| 34 | Planeta anillado | Cosmo | Sí | 105,45 | 95,85 | 94,57 |
+| 35 | El copo de hielo | Nieve | — | 88,32 | 83,17 | 89,28 |
+| 36 | Despegue lunar | Astro | — | 72,12 | 82,52 | 73,17 |
+| 37 | La llama mágica | Menta | Sí | 83,47 | 93,20 | 100,57 |
+| 38 | Cometa veloz | Rayo | — | 77,60 | 83,52 | 85,60 |
+| 39 | Dragón de las nubes | Neblina | — | 89,12 | 97,17 | 87,08 |
+| 40 | El corazón del cráter | Solán (jefe) | Sí | 101,63 | 102,75 | 99,13 |

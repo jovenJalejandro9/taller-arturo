@@ -65,6 +65,7 @@ export type Kind =
   | 'comet'
   | 'star'
   | 'light'
+  | 'note'
   | 'baby'
   | 'feather'
   | 'ice'
@@ -84,6 +85,7 @@ export type Peg = Point & {
   orbit: number;
   offset: number;
   speed: number;
+  skin?: number;
 };
 export const missions = {
   sky: 'Enciende el cielo',
@@ -92,6 +94,7 @@ export const missions = {
   rescue: 'Bebés dino',
   flight: 'Estrellas fugaces',
   lights: 'Luciérnagas',
+  duet: 'Notas gemelas',
   tickle: '¡Cosquillas!',
 };
 export type Mission = keyof typeof missions;
@@ -99,8 +102,21 @@ export type Mission = keyof typeof missions;
 export function chapters(id: number): Mission[] {
   const { world, boss } = levels[id - 1];
   const dance = world === 3 ? 'lights' : 'flight';
-  const middle: Mission[] = id % 2 ? ['wheels', 'rescue', dance] : [dance, 'rescue', 'wheels'];
-  if (id % 4 === 3) middle.unshift(middle.pop()!);
+  const orders: Mission[][] = [
+    ['wheels', 'rescue', dance],
+    ['duet', 'rescue', 'wheels'],
+    [dance, 'wheels', 'rescue'],
+    ['rescue', dance, 'duet'],
+    ['wheels', dance, 'rescue'],
+    ['rescue', 'duet', 'wheels'],
+    [dance, 'rescue', 'duet'],
+    ['duet', 'wheels', 'rescue'],
+  ];
+  const middle = orders[(id - 1 + world * 3) % 8];
+  // Some routes visit the full orchestra. Other routes go straight to the sky.
+  if (!boss && middle.includes('duet') && (middle[0] === 'rescue' || world === 1)) {
+    middle.push(middle.includes('wheels') ? dance : 'wheels');
+  }
   return ['figure', ...middle, 'sky', ...(boss ? ['tickle' as const] : [])];
 }
 
@@ -133,6 +149,7 @@ export function layout(id: number, phase: number) {
     baby: 35,
     feather: 28,
     light: 23,
+    note: 28,
     ice: 26,
     blue: 16,
     green: 22,
@@ -142,7 +159,7 @@ export function layout(id: number, phase: number) {
     portal: 29,
   };
   function add(cx: number, cy: number, kind: Kind, orbit = 0, offset = 0, speed = 0) {
-    const target = ['gold', 'comet', 'star', 'baby', 'light', 'ice', 'feather'].includes(kind);
+    const target = ['gold', 'comet', 'star', 'baby', 'light', 'ice', 'feather', 'note'].includes(kind);
     const p = { id: pegs.length, kind, r: radii[kind], target, cx, cy, x: cx, y: cy, orbit, offset, speed };
     animate(p, 0);
     pegs.push(p);
@@ -201,21 +218,46 @@ export function layout(id: number, phase: number) {
           (k % 2 ? -1 : 1) * (0.32 + stride * 0.044),
         );
     });
+  } else if (mission === 'duet') {
+    // Consecutive IDs form a chord. Either end can be played first.
+    for (let row = 0; row < 5; row++) {
+      const shift = Math.sin(id + row * 1.6) * 30;
+      for (const x of [214, 586]) {
+        for (const sign of [-1, 1]) {
+          add(x + shift + sign * 88, 189 + row * 112 + sign * shift * 0.32,
+            'note', 20, row + id, x < 400 ? 0.86 : -0.86);
+        }
+      }
+    }
+    for (const y of [245, 581]) add(400, y, special);
+    for (const y of [357, 469]) add(400, y, 'green');
+  } else if (mission === 'rescue' && (stride === 2 || stride === 4 || stride === 7)) {
+    for (let n = 0; n < 8; n++) {
+      add(400, 413, 'baby', 223, (tau * n) / 8 + id, stride === 4 ? -0.44 : 0.36);
+      pegs.at(-1)!.skin = world * 8 + 1 + n;
+    }
+    for (const x of [100, 700]) {
+      add(x, 240, special);
+      add(x, 572, 'green');
+    }
+    for (let n = 0; n < 5; n++) add(400, 413, 'blue', 105, (tau * n) / 5, -0.55);
   } else if (mission === 'rescue') {
     for (let n = 0; n < 8; n++) {
       const x = 119 + (n % 4) * 187;
-      const y = 257 + Math.floor(n / 4) * 270 + Math.sin(n * 1.65 + id) * 48;
+      const y = 262 + Math.floor(n / 4) * 270 + Math.sin(n * 1.65 + id) * 44;
       add(x, y, 'baby', 23, n, 0.85);
+      pegs.at(-1)!.skin = world * 8 + 1 + n;
       add(x, y + 80, n % 4 === 1 ? 'green' : 'blue');
       if (n % 2 === stride % 2) add(x, Math.max(142, y - 78), world === 4 && n > 3 ? 'bubble' : special);
     }
   } else if (mission === 'sky') {
     // Constellation relay. One star at a time lights up, in drawing order.
     const count = world === 1 ? 9 : 7;
-    const turn = id % 2 ? (count - 1) / 2 : 2;
+    const turn = id % 3 === 0 ? 1 : id % 2 ? (count - 1) / 2 : 2;
     for (let n = 0; n < count; n++) {
       const a = ((turn * n + id) * tau) / count;
-      add(400 + 295 * Math.sin(a), 416 - 207 * Math.cos(a), 'star', 32, a, 0.9);
+      const tilt = Math.sin(id) * 55 * Math.sin(a);
+      add(400 + 295 * Math.sin(a), 416 - 207 * Math.cos(a) + tilt, 'star', 32, a, 0.9);
       pegs[n].target = n === 0;
     }
     for (const x of [295, 505]) add(x, 415, special);

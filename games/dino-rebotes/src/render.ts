@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { SeededRng, type AssetManifest } from '@arturo/game-core';
 import { W, H, bucketWidth, catchY, launchY, rainbow, type Game, type Cue, currentY } from './game';
 
-import { worlds, type Kind, type Point } from './content';
+import { worlds, type Kind, type Peg, type Point } from './content';
 import { Gallery, scenery, surface } from './scenery';
 import type { Progress } from './progress';
 
@@ -144,10 +144,17 @@ function bucket(c: Brush, x: number) {
   poly(c, [18, 41, 10, 42, 14, 48], 'white');
   c.restore();
 }
-function launcher(c: Brush, g: Game) {
+// Portrait screens spread out the rows. Keep artwork round and the barrel aligned
+// with the projected trajectory while physics and touch use the same 800 × 826 grid.
+function place(c: Brush, x: number, y: number, stretch: number) {
+  c.translate(x, y);
+  const scale = 1 + (stretch - 1) * 0.26;
+  c.scale(scale, scale / stretch);
+}
+function launcher(c: Brush, g: Game, stretch: number) {
   c.save();
-  c.translate(W / 2, launchY);
-  c.rotate(-g.angle);
+  place(c, W / 2, launchY, stretch);
+  c.rotate(-Math.atan2(Math.sin(g.angle), stretch * Math.cos(g.angle)));
   poly(
     c,
     [-70, -100, -31, -10, 31, -10, 70, -100],
@@ -167,10 +174,10 @@ function launcher(c: Brush, g: Game) {
   c.restore();
   if (!g.ready) return;
   for (const [i, p] of g.guide().entries()) {
-    oval(c, p.x, p.y, 6, 6, g.assisted ? '#ffeb5a' : i % 2 ? '#faffc4' : 'white', '#13a6efff', 3);
+    oval(c, p.x, p.y, 6, 6 / stretch, g.assisted ? '#ffeb5a' : i % 2 ? '#faffc4' : 'white', '#13a6efff', 3);
   }
   c.save();
-  c.translate(W / 2, launchY);
+  place(c, W / 2, launchY, stretch);
   c.scale(g.radius / 20, g.radius / 20);
   glow(c, 40, '#ffefffa0');
   egg(c, false);
@@ -266,6 +273,11 @@ function stamp(kind: Kind) {
       oval(c, 0, -7, 11, 10, '#482769');
       for (const x of [-4, 4]) oval(c, x, -8, 2, 3, 'white');
       break;
+    case 'note':
+      oval(c, 0, 0, 28, 28, shade(c, -28, 56, '#7850f7', '#261764'), '#fffce4', 3);
+      oval(c, -5, 10, 11, 8, '#fffcc3');
+      poly(c, [1, 10, 1, -18, 19, -11, 19, -3, 8, -8, 8, 10], 'white');
+      break;
     case 'feather':
       glow(c, 55, '#ffb029af');
       c.rotate(0.52);
@@ -314,6 +326,7 @@ export class Effects {
   private active = 0;
   private escapes: { x: number; y: number; age: number; skin: number }[] = [];
   private flashes: { a: Point; b: Point; age: number }[] = [];
+  private wave?: Point & { age: number };
 
   rescue(x: number, y: number, skin: number) {
     this.escapes.push({ x, y, skin, age: 0 });
@@ -334,12 +347,14 @@ export class Effects {
   constructor(private rng: SeededRng) {}
 
   reset() {
+    this.wave = undefined;
     this.escapes.length = this.flashes.length = 0;
     this.active = this.shake = this.pulse = this.depth = this.catch = 0;
   }
 
   burst(cue: Cue, x: number, y: number, hits: number, boss: boolean) {
     if (cue === 'wall') return;
+    if (cue === 'quake') this.wave = { x, y, age: 0 };
     if (cue === 'catch') this.catch = 1;
     this.pulse = 1;
     const win = cue === 'win',
@@ -372,6 +387,7 @@ export class Effects {
   tick(g: Game) {
     if (g.scene === 'PAUSED') return;
     this.clock += 1 / 60;
+    if (this.wave && (this.wave.age += 1 / 60) >= 0.36) this.wave = undefined;
     for (const e of this.escapes) e.age += 1 / 60;
     while (this.escapes.length && this.escapes[0].age >= 0.9) this.escapes.shift();
     for (const e of this.flashes) e.age += 1 / 60;
@@ -394,12 +410,20 @@ export class Effects {
     }
   }
 
-  paint(c: Brush, art: Gallery, bucketX: number) {
+  paint(c: Brush, art: Gallery, bucketX: number, stretch: number) {
+    if (this.wave) {
+      const { x, y, age } = this.wave;
+      const r = 212 * Math.sqrt(age / 0.36);
+      c.save();
+      c.globalAlpha = 1 - age / 0.36;
+      oval(c, x, y, r, r, '#fff29238', '#fff399', 10);
+      c.restore();
+    }
     for (const { x, y, skin, age } of this.escapes) {
       const t = age / 0.9;
       const d = 74 + 64 * Math.sin(t * 3.14);
       c.save();
-      c.translate(x + (bucketX - x) * t * t, y + (catchY - y - 36) * t * t - Math.sin(t * 3.14) * 135);
+      place(c, x + (bucketX - x) * t * t, y + (catchY - y - 36) * t * t - Math.sin(t * 3.14) * 135, stretch);
       c.rotate(Math.sin(t * 7) * 0.22);
       c.globalAlpha = Math.min(1, (1 - t) * 5);
       glow(c, d * 0.8, '#ffec6eaa');
@@ -423,7 +447,7 @@ export class Effects {
     for (let i = 0; i < this.active; i++) {
       const e = this.sparks[i];
       c.save();
-      c.translate(e.x, e.y);
+      place(c, e.x, e.y, stretch);
       c.globalAlpha = Math.min(e.life * 3, 1);
       if (e.label) {
         c.font = '1000 36px system-ui';
@@ -466,12 +490,12 @@ function stream(c: Brush, t: number) {
   }
 }
 
-function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progress) {
+function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progress, stretch: number) {
   c.lineJoin = c.lineCap = 'round';
   const { ink, light } = worlds[fx.world],
     t = g.time;
   if (g.scene === 'LEVEL_CLEAR') {
-    fx.paint(c, art, g.bucketX);
+    fx.paint(c, art, g.bucketX, stretch);
     return;
   }
   c.save();
@@ -484,7 +508,7 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
   const squash = fx.catch * Math.sin(fx.catch * 8) * 0.16;
   c.save();
   c.translate(g.bucketX, catchY);
-  c.scale(1 - squash, 1 + squash);
+  c.scale(1 - squash, (1 + squash) / Math.sqrt(stretch));
   c.drawImage(art.dino(profile.skin), -47, -78, 94, 94);
   c.translate(0, -catchY);
   bucket(c, 0);
@@ -496,15 +520,32 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
   if (g.info.boss) {
     const finale = g.board.mission === 'tickle';
     const size = finale ? 325 : 104;
+    if (finale) {
+      // Each quartet of feathers lights a new arc around the guardian.
+      const progress = 12 - g.remaining;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12 - 0.25) * tau;
+        c.beginPath();
+        c.arc(400, 409, 172, a + 0.035, a + tau / 12 - 0.035);
+        c.lineWidth = i < progress ? 10 : 5;
+        c.strokeStyle = i < progress ? rainbow[Math.floor(i / 4) * 2 + 1] : light + '58';
+        c.stroke();
+      }
+    }
     c.save();
-    c.translate(finale ? 400 : 104, finale ? 406 : 65);
+    place(c, finale ? 400 : 104, finale ? 406 : 65, stretch);
     const pulse = 0.026 * Math.sin(t * 3) + 0.13 * fx.pulse * Math.sin(fx.pulse * 8);
     c.scale(1 - pulse, 1 + pulse);
     c.rotate(0.05 * Math.sin(t * 2.7));
     c.drawImage(art.dino(g.level), -size / 2, -size / 2, size, size);
     c.font = '900 ' + (finale ? 38 : 25) + 'px system-ui';
-    c.fillStyle = '#fffbd2';
-    if (!finale || g.remaining > 4) c.fillText('Z z', size * 0.37, -size * 0.22 + 6 * Math.cos(t * 3));
+    const text = ['Z z', '¡Ji!', '♥ ♥'][g.wake];
+    c.fillStyle = g.wake === 2 ? '#ff83aa' : '#fffbd2';
+    const x = finale ? -35 : 40, y = finale ? -129 : -17;
+    c.lineWidth = 6;
+    c.strokeStyle = ink;
+    c.strokeText(text, x, y);
+    c.fillText(text, x, y);
     c.restore();
   }
   for (const path of g.board.paths) {
@@ -518,8 +559,20 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
       c.fill();
     }
   }
+  let lastRing: Peg | undefined;
   for (const p of g.pegs) {
-    if (p.orbit > 50 && (p.offset === g.level || (g.board.mission === 'tickle' && p.id === 0))) {
+    if (p.kind === 'note' && !(p.id % 2)) {
+      const q = g.pegs.find((q) => q.id === p.id + 1)!;
+      c.beginPath();
+      c.moveTo(p.x, p.y);
+      c.quadraticCurveTo((p.x + q.x) / 2, (p.y + q.y) / 2 + 47, q.x, q.y);
+      c.lineWidth = 7;
+      c.strokeStyle = rainbow[(p.id / 2) % 6];
+      c.stroke();
+    }
+    if (p.orbit > 50 && g.board.mission !== 'tickle' &&
+        (lastRing?.cx !== p.cx || lastRing.cy !== p.cy || lastRing.orbit !== p.orbit)) {
+      lastRing = p;
       c.beginPath();
       c.arc(p.cx, p.cy, p.orbit, 0, tau);
       c.lineWidth = 4;
@@ -537,7 +590,7 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
   for (const p of g.lit) star(c, p.x, p.y, 14 + 3 * Math.sin(t * 4 + p.x), '#fff587', '#fffde3');
   for (const p of g.pegs) {
     c.save();
-    c.translate(p.x, p.y);
+    place(c, p.x, p.y, stretch);
     const bob = Math.sin(t * 3 + p.id * 0.68);
     if (p.kind === 'star' && !p.target) c.globalAlpha = 0.22;
     if (p.kind === 'star' && p.target) {
@@ -548,25 +601,22 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
       c.stroke();
     }
     if (p.kind === 'portal' || p.kind === 'flower') c.rotate(t * (p.kind === 'flower' ? 0.5 : 2.4));
+    if (p.kind === 'note') {
+      glow(c, 52, rainbow[Math.floor(p.id / 2) % 6]);
+      c.rotate(0.18 * bob);
+    }
     if (p.kind === 'feather' || p.kind === 'gold' || p.kind === 'light') c.rotate(bob * 0.09);
-    if (p.kind === 'baby')
-      c.drawImage(
-        art.dino(g.info.world * 8 + 1 + Math.round((p.cx - 119) / 187) + (p.cy > 400 ? 4 : 0)),
-        -29,
-        -30 + bob * 2,
-        58,
-        58,
-      );
+    if (p.kind === 'baby') c.drawImage(art.dino(p.skin!), -29, -30 + bob * 2, 58, 58);
     if (p.target) c.scale(1 + bob * 0.03, 1 - bob * 0.03);
     c.drawImage(stamp(p.kind), -60, -60, 120, 120);
     c.restore();
   }
   c.restore();
-  launcher(c, g);
+  launcher(c, g, stretch);
   for (const b of g.balls) {
     trail(c, [b, ...b.trail], b.r, palette[profile.gift]);
     c.save();
-    c.translate(b.x, b.y);
+    place(c, b.x, b.y, stretch);
     if (g.power === 'magnet' || b.boost > 0 || b.lock >= 0) {
       for (let i = 0; i < 6; i++) {
         const a = t * 6 + (i * tau) / 6;
@@ -578,14 +628,14 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
       }
     }
     c.rotate(-Math.atan2(b.vx, b.vy));
-    const stretch = 0.16 * fx.pulse * Math.sin(fx.pulse * 9);
-    c.scale((b.r / 20) * (1 - stretch), (b.r / 20) * (1 + stretch));
+    const bounce = 0.16 * fx.pulse * Math.sin(fx.pulse * 9);
+    c.scale((b.r / 20) * (1 - bounce), (b.r / 20) * (1 + bounce));
     glow(c, 40, '#fff6aca0');
     egg(c, false);
     c.restore();
   }
   c.restore();
-  fx.paint(c, art, g.bucketX);
+  fx.paint(c, art, g.bucketX, stretch);
 }
 
 export function mountGame(
@@ -610,7 +660,7 @@ export function mountGame(
       const board = this.add.image(0, 0, 'board');
       const ctx = texture.context;
       ctx.scale(resolution, resolution);
-      let last = -Infinity,
+      let stretch = 1, last = -Infinity,
         lastWorld = -1;
       const field = document.getElementById('field')!;
       const resize = () => {
@@ -619,6 +669,7 @@ export function mountGame(
         sky.setSize(Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)));
         bg.setDisplaySize(w, h);
         const box = field.getBoundingClientRect();
+        stretch = (box.height * W) / (box.width * H);
         board
           .setPosition(box.x + box.width / 2, box.y + box.height / 2)
           .setDisplaySize(box.width, box.height);
@@ -635,10 +686,15 @@ export function mountGame(
         board.setVisible(play);
         if (!play) return;
         ctx.clearRect(0, 0, W, H);
-        drawBoard(ctx, game, art, fx, profile);
+        drawBoard(ctx, game, art, fx, profile, stretch);
       };
       this.scale.on('resize', resize);
-      new ResizeObserver(resize).observe(field);
+      const observer = new ResizeObserver(resize);
+      observer.observe(field);
+      this.events.once('shutdown', () => {
+        observer.disconnect();
+        this.scale.off('resize', resize);
+      });
       resize();
       ready(paint, art);
     }

@@ -51,22 +51,30 @@ export class Sound {
   private voices = new Map<string, Howl>();
   private queue: Voice[] = [];
   private speaking?: Howl;
+  private voiceId?: number;
+  private hidden = false;
   private unlocked = false;
   private rng: SeededRng;
   private beat = 0;
   private next = 0;
   private lastHit = -1;
+  private lastFanfare = -1;
+  private lastPop = -1;
   private world = -1;
   muted = false;
   loaded = 0;
 
   constructor(manifest: AssetManifest, seed: number) {
+    // Howler doesn't see the procedural accompaniment when it checks for inactivity.
+    Howler.autoSuspend = false;
     this.rng = new SeededRng(seed);
     for (const asset of manifest.assets) {
       if (asset.kind !== 'audio') continue;
-      const done = () => {
-        if (this.speaking === voice) {
+      const done = (id: number) => {
+        // A delayed end from an interrupted clip must not release a newer play of that clip.
+        if (this.speaking === voice && id === this.voiceId) {
           this.speaking = undefined;
+          this.voiceId = undefined;
           this.speak();
         }
       };
@@ -81,7 +89,6 @@ export class Sound {
         },
         onloaderror: () => {
           this.voices.delete(asset.id);
-          done();
           this.speak();
         },
       });
@@ -96,14 +103,16 @@ export class Sound {
   }
 
   private speak() {
-    if (this.speaking || !this.unlocked || this.muted) return;
+    if (this.speaking || !this.unlocked || this.muted || this.hidden) return;
     while (this.queue.length) {
       const current = this.voices.get(this.queue[0]);
       if (current && current.state() === 'loading') return;
       this.queue.shift();
       if (!current) continue;
+      const id = current.play();
+      if (id == null) continue;
       this.speaking = current;
-      current.play();
+      this.voiceId = id;
       break;
     }
   }
@@ -111,13 +120,14 @@ export class Sound {
   // Navigating cancels stale instructions. In play, cheers only fill silent gaps.
   narrate(...list: Voice[]) {
     this.queue = [];
-    this.speaking?.stop();
+    this.speaking?.stop(this.voiceId);
     this.speaking = undefined;
+    this.voiceId = undefined;
     this.say(...list);
   }
 
   say(...list: Voice[]) {
-    if (this.muted) return;
+    if (this.muted || this.hidden) return;
     for (const id of list) if (!this.queue.includes(id) && this.queue.length < 4) this.queue.push(id);
     this.speak();
   }
@@ -126,16 +136,22 @@ export class Sound {
     if (!this.speaking && !this.queue.length) this.say(id);
   }
 
+  background(hidden: boolean) {
+    this.hidden = hidden;
+    if (hidden) this.narrate();
+    Howler.mute(this.muted || hidden);
+  }
+
   toggle() {
     this.muted = !this.muted;
     this.narrate();
-    Howler.mute(this.muted);
+    Howler.mute(this.muted || this.hidden);
     if (!this.muted) this.effect('green', 4);
   }
 
   private tone(hz: number, duration: number, gain: number, wave: OscillatorType, delay = 0, sweep = 1) {
     const ctx = Howler.ctx;
-    if (!ctx || !this.unlocked || this.muted || ctx.state !== 'running') return;
+    if (!ctx || !this.unlocked || this.muted || this.hidden || ctx.state !== 'running') return;
     const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator(),
       envelope = ctx.createGain();
@@ -147,12 +163,16 @@ export class Sound {
     envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     osc.connect(envelope);
     envelope.connect(Howler.masterGain);
+    osc.onended = () => {
+      osc.disconnect();
+      envelope.disconnect();
+    };
     osc.start(start);
     osc.stop(start + duration + 0.01);
   }
 
   music(world: number, paused: boolean) {
-    if (!Howler.ctx || !this.unlocked || this.muted || paused) return;
+    if (!Howler.ctx || !this.unlocked || this.muted || this.hidden || paused) return;
     if (this.world !== world) {
       this.world = world;
       this.beat = this.next = 0;
@@ -175,13 +195,19 @@ export class Sound {
   }
 
   effect(cue: Cue, combo: number) {
+    if (!Howler.ctx || !this.unlocked || this.muted || this.hidden) return;
+    const now = Howler.ctx.currentTime;
     if (cue === 'win' || cue === 'phase') {
+      if (now - this.lastFanfare < 0.65) return;
+      this.lastFanfare = now;
       const notes = cue === 'win' ? [392, 494, 587, 784, 988, 1175, 1568] : [392, 587, 784];
       notes.forEach((f, i) => this.tone(f, 0.44, 0.115, 'triangle', i * 0.102));
     } else if (cue === 'fire' || cue === 'catch' || cue === 'refill') {
+      if (now - this.lastPop < 0.055) return;
+      this.lastPop = now;
       this.tone(cue === 'fire' ? 152 : 310, 0.24, 0.12, 'sine', 0, 2.4);
-    } else if (Howler.ctx && Howler.ctx.currentTime - this.lastHit > 0.045) {
-      this.lastHit = Howler.ctx.currentTime;
+    } else if (now - this.lastHit > 0.045) {
+      this.lastHit = now;
       const n = Math.min(12, Math.max(0, combo - 1));
       const f = 294 * 2 ** (Math.floor(n / 5) + [0, 2, 4, 7, 9][n % 5] / 12);
       this.tone(
@@ -192,7 +218,7 @@ export class Sound {
         0,
         cue === 'bubble' || cue === 'spring' ? 1.8 : cue === 'portal' ? 0.4 : 1,
       );
-      if (['light', 'green', 'baby', 'star', 'ice'].includes(cue))
+      if (['light', 'green', 'baby', 'star', 'ice', 'note'].includes(cue))
         this.tone(f * 1.5, 0.34, 0.08, 'sine', 0.065);
     }
   }

@@ -59,7 +59,10 @@ function guardPage(page: Page) {
   const guard = attachErrorGuards(page);
   page.on('requestfailed', (req) => guard.errors.push('asset: ' + req.url()));
   page.on('console', (m) => {
-    if (m.type() === 'warning' && /webgl/i.test(m.text())) guard.errors.push(m.text());
+    if (m.type() !== 'warning' || !/webgl/i.test(m.text())) return;
+    // Chromium's screenshot readback. Console errors always go through attachErrorGuards.
+    const readback = /^\[\.WebGL-0x[\da-fA-F]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels(?: \(this message will no longer repeat\))?$/;
+    if (!readback.test(m.text())) guard.errors.push(m.text());
   });
   return guard;
 }
@@ -84,13 +87,35 @@ async function shot(page: Page, name: string) {
       .map((n) => n.outerHTML.slice(0, 100)),
   );
   expect(clipped).toEqual([]);
+  const crowded = await page.evaluate(() => {
+    const field = document.getElementById('field')!.getBoundingClientRect();
+    const errors: string[] = [];
+    if (!document.getElementById('hud')!.hidden) {
+      for (const n of document.querySelectorAll<HTMLElement>('#home,#hud button,#goal,#points,#level-title,#callout')) {
+        const r = n.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        if (r.right > field.left + 1 && r.left < field.right - 1 &&
+            r.bottom > field.top + 1 && r.top < field.bottom - 1) errors.push(n.id || n.outerHTML.slice(0, 40));
+      }
+    }
+    for (const n of document.querySelectorAll<HTMLElement>('#level-title,#goal span,#world-name,#worn,#sticker-name')) {
+      if (n.offsetWidth && (n.scrollWidth > n.clientWidth + 2 || n.scrollHeight > n.clientHeight + 2)) {
+        errors.push(n.textContent!);
+      }
+    }
+    return errors;
+  });
+  expect(crowded).toEqual([]);
   const colors = await page.locator('#game-canvas').evaluate((node) => {
     const canvas = node as HTMLCanvasElement;
     const c = canvas.getContext('2d')!;
     const unique = new Set<string>();
+    // Cuadricula completa: en vertical la franja central del fondo puede ser de un solo tono.
     for (let i = 1; i <= 5; i++) {
-      const px = c.getImageData((canvas.width * i) / 6, canvas.height / 2, 1, 1).data;
-      if (px[3] > 0) unique.add(px.toString());
+      for (let j = 1; j <= 5; j++) {
+        const px = c.getImageData((canvas.width * i) / 6, (canvas.height * j) / 6, 1, 1).data;
+        if (px[3] > 0) unique.add(px.toString());
+      }
     }
     return unique.size;
   });
@@ -155,6 +180,7 @@ for (const [width, height] of [
       await expect(page.locator('#hand')).toBeVisible();
       await shot(page, size + '-ayuda');
       const area = (await page.locator('#field').boundingBox())!;
+      if (width === 390) expect(area.height).toBeGreaterThan(560);
       const overlap = await page.locator('#hud button,#home').evaluateAll(
         (buttons, f) =>
           buttons.some((b) => {
@@ -173,7 +199,9 @@ for (const [width, height] of [
             type === 'touchEnd' ? [] : [{ x: area.x + area.width * x, y: area.y + area.height * 0.43 }],
         });
       await touch('touchStart', 0.76);
+      await advanceGameTime(page, 11_500);
       const before = await read(page);
+      expect(before).toMatchObject({ shots: 0, hint: false, demonstrating: false });
       await touch('touchMove', 0.32);
       expect((await read(page)).angle).toBeLessThan(before.angle);
       await touch('touchEnd', 0.32);
@@ -206,6 +234,23 @@ for (const [width, height] of [
       expect(await read(page)).toMatchObject({ skin: 1, unlocked: 2, stickers: 1 });
       await page.locator('#start').tap();
       expect((await read(page)).level).toBe(2);
+      const duet = await playUntil(page, 'duet');
+      expect(duet).toMatchObject({ phase: 2, mission: 'duet', goldenRemaining: 20 });
+      await shot(page, size + '-dueto');
+      await page.locator('#home').tap();
+      await expect.poll(async () => (await read(page)).voices).toBe(28);
+      await page.reload();
+      await waitForGameReady(page);
+      await page.locator('#start').tap();
+      expect(await read(page)).toMatchObject({
+        phase: 2, level: 2, score: duet.score, ballsLeft: duet.ballsLeft, stickers: 1, unlocked: 2,
+      });
+      expect(await playUntil(page, 'rescue')).toMatchObject({ mission: 'rescue', goldenRemaining: 8 });
+      await shot(page, size + '-rescate');
+      const sky = await playUntil(page, 'sky');
+      expect(sky).toMatchObject({ mission: 'sky', rescued: 8, goldenRemaining: 7 });
+      expect(sky.pegs.filter((p) => p.target)).toHaveLength(1);
+      await shot(page, size + '-cielo');
       for (const id of [8, 16, 24, 32, 40]) {
         await load(page, id);
         await advanceGameTime(page, 750);
@@ -220,12 +265,13 @@ for (const [width, height] of [
           rescued: 8,
         });
         await shot(page, size + '-jefe-' + id);
-        expect(await playUntil(page)).toMatchObject({ scene: 'LEVEL_CLEAR', level: id });
+        expect(await playUntil(page)).toMatchObject({ scene: 'LEVEL_CLEAR', level: id, wake: 3 });
         await page.locator('#open').tap();
         await page.locator('#wear').tap();
         const reward = await read(page);
         expect(reward.skin).toBe(id);
         expect(reward.gift).toBeGreaterThan(0);
+        if (id === 40) await shot(page, size + '-final');
       }
       await page.locator('#next').tap();
       expect(await read(page)).toMatchObject({ scene: 'ALBUM', stickers: 6 });
@@ -274,5 +320,14 @@ test('teclado, repetición, ayuda progresiva y guardado corrupto', async ({ page
   expect(result.helped).toBe(true);
   expect(result.state.phase).toBeGreaterThan(1);
   expect(result.state.ballsLeft).toBeGreaterThan(0);
+  await load(page, 1);
+  await advanceGameTime(page, 8_000);
+  expect(await read(page)).toMatchObject({ hint: true, shots: 0 });
+  await advanceGameTime(page, 3_000);
+  expect(await read(page)).toMatchObject({ demonstrating: true, shots: 1, activeBalls: 1 });
+  await advanceGameTime(page, 180_000);
+  expect(await read(page)).toMatchObject({ scene: 'LEVEL_CLEAR', level: 1, rescued: 8, unlocked: 2 });
+  await advanceGameTime(page, 12_000);
+  expect(await read(page)).toMatchObject({ scene: 'LEVEL_CLEAR', level: 1 });
   guard.assertNoErrors();
 });

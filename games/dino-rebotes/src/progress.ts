@@ -1,5 +1,5 @@
-import { levels } from './content';
-import { powers, type Power } from './game';
+import { chapters, levels } from './content';
+import { powers, type Checkpoint, type Power } from './game';
 
 export const saveKey = 'arturo_dino_rebotes_v2';
 export const trails = ['Arcoíris', 'Aurora', 'Fuego', 'Caramelo', 'Océano', 'Sol'];
@@ -7,6 +7,7 @@ type RecordEntry = { stars: number; score: number; gift: number };
 
 export class Progress {
   records: Record<number, RecordEntry> = {};
+  checkpoint?: Checkpoint;
   skin = 0;
   power: Power = 'triple';
 
@@ -21,6 +22,13 @@ export class Progress {
       }
       if (Number.isInteger(data?.skin) && this.records[data.skin]) this.skin = data.skin;
       if (powers.includes(data?.power)) this.power = data.power;
+      const c = data?.checkpoint;
+      if (c?.level === this.unlocked && !this.records[c.level] &&
+          [c.phase, c.score, c.ballsLeft, c.bestCombo, c.catches].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+          c.phase > 0 && c.phase < chapters(c.level).length && c.score < 1e8 &&
+          c.ballsLeft > 0 && c.ballsLeft < 1000 && typeof c.bonus === 'boolean') {
+        this.checkpoint = c;
+      }
     } catch {
       /* The same in-memory profile works when storage is disabled. */
     }
@@ -45,6 +53,7 @@ export class Progress {
   }
 
   complete(id: number, stars: number, score: number, gift: number) {
+    if (this.checkpoint?.level === id) this.checkpoint = undefined;
     const old = this.records[id];
     this.records[id] = {
       stars: Math.max(old?.stars ?? 0, stars),
@@ -55,6 +64,7 @@ export class Progress {
   }
 
   reset() {
+    this.checkpoint = undefined;
     this.skin = 0;
     this.power = 'triple';
     this.records = {};

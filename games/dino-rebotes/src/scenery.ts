@@ -40,6 +40,7 @@ const frames = [
 export class Gallery {
   private cache = new Map<number, HTMLCanvasElement>();
   private skies: HTMLCanvasElement[] = [];
+  private cave: HTMLCanvasElement;
 
   constructor(private source: (key: string) => HTMLImageElement) {
     for (let world = 0; world < 5; world++) {
@@ -60,6 +61,21 @@ export class Gallery {
       );
       this.skies.push(bg);
     }
+    // The middle of the original wide cave is empty. Frame portrait play with
+    // the ceiling crystals and the waterfalls, fading into the night sky.
+    const wide = this.skies[0];
+    this.cave = surface(800, 1420);
+    const ctx = this.cave.getContext('2d')!;
+    ctx.fillStyle = '#172d50';
+    ctx.fillRect(0, 0, 800, 1420);
+    ctx.drawImage(wide, 0, 0, 800, 535);
+    ctx.drawImage(wide, 0, 885, 800, 535);
+    const mist = ctx.createLinearGradient(0, 0, 0, 1420);
+    for (const [offset, color] of [
+      [0.1, '#172d5000'], [0.34, '#172d50'], [0.67, '#172d50'], [0.9, '#172d5000'],
+    ] as const) mist.addColorStop(offset, color);
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 0, 800, 1420);
   }
 
   // 1…40 are album entries, 41…45 are the hosts, 0 is the starter.
@@ -76,7 +92,7 @@ export class Gallery {
     const w = (row[col + 1] ?? 1254) - sx,
       h = row[1] - sy;
     const canvas = surface(432);
-    const c = canvas.getContext('2d')!;
+    const c = canvas.getContext('2d', { willReadFrequently: true })!;
     const scale = 418 / Math.max(w, h);
     c.drawImage(
       this.source('spr_dinos' + (world + 1)),
@@ -104,16 +120,17 @@ export class Gallery {
   }
 
   landscape(c: CanvasRenderingContext2D, world: number, t = 0, depth = 0) {
-    const bg = this.skies[world],
-      w = c.canvas.width,
+    const w = c.canvas.width,
       h = c.canvas.height;
+    const portrait = world === 0 && h > w;
+    const bg = portrait ? this.cave : this.skies[world];
     const scale = Math.max(w / bg.width, h / bg.height) * 1.12;
-    const dw = scale * bg.width,
-      dh = scale * bg.height;
+    const dw = portrait ? w * 1.06 : scale * bg.width,
+      dh = portrait ? h * 1.10 : scale * bg.height;
     c.drawImage(
       bg,
       (w - dw) * 0.5 + w * 0.018 * Math.sin(t * 0.23),
-      (h - dh) * 0.5 + h * (0.026 * Math.cos(t * 0.17) - depth * 0.022),
+      (h - dh) * (0.33 + depth * 0.065 - 0.20 * Math.cos(t * 0.17)),
       dw,
       dh,
     );

@@ -49,7 +49,7 @@
         "Typecheck y build del juego, pruebas táctiles en los cuatro tamaños, capturas y revisión de errores."
       ],
       "verification_command": "npm -w games/dino-rebotes run check:v2",
-      "verification_notes": "TypeScript, build, comprobaciones sin navegador y tres simulaciones completas en verde. Playwright pendiente del orquestador. El sandbox denegó listen en 127.0.0.1:4272 con EPERM."
+      "verification_notes": "Revisión independiente. TypeScript, build, 216 tableros y 480 recorridos sin navegador en verde. Se revisaron las 60 capturas anteriores. Las cinco pruebas fallaron por el aviso de rendimiento ReadPixels en el pase previo. La nueva spec y sus capturas están pendientes del orquestador."
     }
   ]
 }

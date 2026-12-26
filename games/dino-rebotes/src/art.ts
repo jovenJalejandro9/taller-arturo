@@ -37,6 +37,7 @@ const icons: Record<string, string> = {
     <path fill="none" stroke="white" stroke-opacity=".65" d="M19 41V56Q19 81 40 85"/></g>
     <path d="M55 5L39 16L48 18L41 31L61 15L52 14ZM93 64L76 69L83 75L72 85L94 78L88 73Z" fill="#ffec49"/>`,
   dino,
+  note: '<path d="M37 69V25L85 12V60" fill="none" stroke="#ffed65" stroke-width="12" stroke-linejoin="round"/><g fill="#ffed65"><ellipse cx="25" cy="72" rx="18" ry="15"/><ellipse cx="73" cy="62" rx="18" ry="15"/></g>',
   lock: '<path d="M27 44V32C27 3 73 3 73 32V44" fill="none" stroke="#fffadf" stroke-width="12"/><rect x="12" y="38" width="76" height="55" rx="14" fill="url(#pearl)"/><path d="M50 58V74" stroke="#584581" stroke-width="13" stroke-linecap="round"/>',
   pause:
     '<rect x="20" y="15" width="23" height="70" rx="9" fill="#fff"/><rect x="57" y="15" width="23" height="70" rx="9" fill="#fff"/>',
