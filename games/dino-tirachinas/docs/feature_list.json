@@ -40,7 +40,7 @@
     {
       "id": "M2",
       "title": "Estándar AAA v4: Físicas de fractura y mecanismos Matter.Constraint, 24 castillos Kishōtenketsu + Modo Castillos Infinitos, 3 dificultades, 5 héroes seleccionables y profundidad en 4 planos",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-tirachinas/src/**",

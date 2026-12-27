@@ -1,7 +1,8 @@
 import { SeededRng } from '@arturo/game-core';
-import { floor, heroes, sling, worlds } from './castles';
+import { floor, sling, worlds } from './castles';
 import type { Game, Cue, Point } from './game';
-import { block, dino, fork, light, oval, path, shadow, slime, star, tau, type Art, type Brush } from './paper';
+import { block, dino, fork, light, oval, path, shadow, slime, star, stroke, tau, type Art, type Brush } from './paper';
+import { ends, nearSegment } from './physics';
 import { Theatre } from './scenery';
 
 type Scrap = Point & {
@@ -12,14 +13,16 @@ const foil = ['#ffd046', '#fff9a6', '#fb7857', '#32f0ec', '#ff84b4', '#b1e95c'];
 
 export class Effects {
   private scraps: Scrap[] = [];
+  reaction = 0;
   constructor(private rng: SeededRng) {}
 
-  reset() { this.scraps.length = 0; }
+  reset() { this.reaction = 0; this.scraps.length = 0; }
 
   burst(cue: Cue, p: Point, strength: number) {
     if (cue === 'stretch' || cue === 'jump' || cue === 'extra') return;
     if (cue === 'win') this.reset();
     const blast = cue === 'tnt' || cue === 'rex';
+    if (blast) this.reaction = 1;
     const glitter = blast || cue === 'pop' || cue === 'win';
     const palette = cue === 'ice' || cue === 'raptor' ? ['#aeffff', '#4eccf2', '#efffff'] :
       cue === 'wood' ? ['#ffe2a1', '#ac6136', '#d09051'] :
@@ -39,6 +42,7 @@ export class Effects {
   }
 
   update(game: Game, dt: number) {
+    this.reaction = Math.max(0, this.reaction - dt * .7);
     if (game.slow) dt *= .48;
     for (const p of this.scraps) {
       p.life -= dt;
@@ -54,9 +58,10 @@ export class Effects {
     for (const { body } of game.projectiles) {
       if (body.speed < 3) continue;
       this.scraps.push({
-        ...body.position, shape: this.rng.next() > .5 ? 'star' : 'strip',
+        ...body.position, shape: game.gilded || this.rng.next() > .5 ? 'star' : 'strip',
         vx: this.rng.range(-55, 55), vy: this.rng.range(-70, 70), spin: this.rng.range(3, 9),
-        color: game.activeHero === 'raptor' ? '#95fffc' : '#ffe378', size: this.rng.range(4, 10), life: .34,
+        color: game.gilded ? '#ffdb46' : game.activeHero === 'raptor' ? '#95fffc' : '#ffe378',
+        size: this.rng.range(4, game.gilded ? 17 : 10), life: game.gilded ? .51 : .34,
       });
     }
   }
@@ -129,8 +134,9 @@ function launcher(c: Brush, game: Game, art: Art) {
   const { x, y } = sling;
   const bob = (n: number) => Math.pow(Math.max(0, Math.sin(game.clock * 4 + n * 2)), 3) * 17;
   const start = game.flying || game.hop ? 0 : 1;
-  for (let i = start; i < game.birdsLeft; i++) {
-    const hero = heroes[(game.world + game.shots + i) % 3];
+  const queue = game.queue;
+  for (let i = start; i < Math.min(start + 2, game.birdsLeft); i++) {
+    const hero = queue[(game.flying ? 1 : 0) + i];
     const back = Math.min(1, Math.max(0, ((game.pull?.y ?? 0) - 25) / 40));
     const shift = game.hop && i ? game.hopProgress : 0;
     const px = 157 - (i - start - shift) * 91 - back * (i === 1 ? 49 : 26);
@@ -144,12 +150,17 @@ function launcher(c: Brush, game: Game, art: Art) {
   c.save();
   c.translate(x, y);
   oval(c, 0, floor - y, 65, 8, '#2e160b80');
-  const dx = game.pull?.x ?? 0;
-  const dy = game.pull?.y ?? 0;
+  const dx = game.pull?.x ?? game.spring.x;
+  const dy = game.pull?.y ?? game.spring.y;
   fork(c, false, dx, dy, game.ready);
   if (game.ready) {
     light(c, dx, dy, 89, '#ffea785c');
-    dino(c, art, game.activeHero, dx, dy - 14, 120, dx / 650);
+    c.save();
+    c.translate(dx, dy - 14);
+    const squeeze = Math.hypot(dx, dy) / 1400;
+    c.scale(1 + squeeze, 1 - squeeze);
+    dino(c, art, game.activeHero, 0, 0, 120, dx / 650);
+    c.restore();
   }
   fork(c, true, dx, dy, game.ready);
   c.restore();
@@ -160,12 +171,12 @@ function launcher(c: Brush, game: Game, art: Art) {
       const p = game.arc(i);
       if (p.y > floor - 31 || p.x > 1240) break;
       if (p.x < x + 80 && dx < -50) continue;
-      const hit = pieces.some(({ body, w, h }) => {
-        const vx = p.x - body.position.x, vy = p.y - body.position.y;
-        const cos = Math.cos(body.angle), sin = Math.sin(body.angle);
-        const horizontal = Math.max(0, Math.abs(vx * cos + vy * sin) - w / 2);
-        const vertical = Math.max(0, Math.abs(vy * cos - vx * sin) - h / 2);
-        return Math.hypot(horizontal, vertical) <= 35;
+      const hit = pieces.some(({ body }) => {
+        if (p.x < body.bounds.min.x - 35 || p.x > body.bounds.max.x + 35 ||
+            p.y < body.bounds.min.y - 35 || p.y > body.bounds.max.y + 35) return false;
+        // Test the actual edge of the roof, wheel or fallen plank.
+        const vertices = body.vertices ?? [];
+        return vertices.some((a, k) => nearSegment(p, a, vertices[(k + 1) % vertices.length], 35));
       });
       light(c, p.x, p.y, hit ? 30 : 14, '#ffce39a6');
       if (hit) {
@@ -175,6 +186,53 @@ function launcher(c: Brush, game: Game, art: Art) {
       const r = 5.5 - i * .04;
       oval(c, p.x, p.y, r, r, '#ffcf51', '#fff7b1', 1.6);
     }
+  }
+}
+
+function mechanisms(c: Brush, game: Game, front: boolean) {
+  for (const link of game.links) {
+    const { a, b } = ends(link);
+    if (link.type === 'pivot') {
+      if (front) {
+        oval(c, a.x, a.y, 16, 16, '#6d3727', '#fff6db', 2);
+        oval(c, a.x, a.y, 12, 12, '#ffc14c', '#9d551d', 2);
+        star(c, a.x, a.y, 9);
+      } else {
+        c.save();
+        c.translate(a.x, a.y);
+        path(c, 'M-42 64L-10 -4H10L42 64Z', '#af6242', '#ffedca', 3);
+        path(c, 'M0 5L35 60H0Z', '#794335');
+        c.restore();
+      }
+    } else if (!front && link.type !== 'pin') {
+      const rope = link.type === 'rope';
+      stroke(c, a.x, a.y, b.x, b.y, '#4d3023', rope ? 12 : 6);
+      stroke(c, a.x, a.y, b.x, b.y, '#ffb647', rope ? 8 : 3);
+      c.setLineDash([3, 6]);
+      stroke(c, a.x, a.y, b.x, b.y, '#fff3cd', rope ? 8 : 3);
+      c.setLineDash([]);
+      if (rope) {
+        oval(c, a.x, a.y, 16, 16, '#b66032', '#fff6da', 3);
+        oval(c, a.x, a.y, 10, 10, '#ffc436', '#763d26', 2);
+        stroke(c, a.x - 4, a.y + 4, a.x + 4, a.y - 4, '#a34728', 3);
+      } else {
+        const { angle } = link.joint.bodyB!;
+        stroke(c, b.x, b.y, b.x - 28 * Math.sin(angle), b.y + 28 * Math.cos(angle), '#ffdf91', 6);
+      }
+    }
+  }
+}
+
+function contacts(c: Brush, game: Game) {
+  for (const { body, w, h, kind } of game.pieces.values()) {
+    if (kind === 'hero' && game.scene === 'LEVEL_CLEAR') continue;
+    const altitude = Math.max(0, floor - body.position.y - h / 2);
+    const strength = 1 / (1 + altitude / 110);
+    c.save();
+    c.globalAlpha = strength;
+    shadow(c, 4 + 16 * (1 - strength), 0);
+    oval(c, body.position.x, floor - 1, w * .57 * Math.sqrt(strength), 6 * strength, '#27102992');
+    c.restore();
   }
 }
 
@@ -188,7 +246,7 @@ export function paint(c: Brush, game: Game, fx: Effects, art: Art, stage: Theatr
   c.scale(scale, scale);
   c.translate((w - 1280) / 2, (h - 720) * .6);
   c.lineCap = c.lineJoin = 'round';
-  stage.sky(c, world, game.scene === 'MAP' ? 'bg_paper_world3' : worlds[world].bg, w, h, game.cameraX, t, menu);
+  stage.sky(c, world, game.scene === 'MAP' ? 'bg_paper_world3' : worlds[world].bg, w, h, game.cameraX, t, menu, menu ? 0 : fx.reaction);
   c.save();
   if (menu) {
     stage.ground(c, 620);
@@ -198,13 +256,14 @@ export function paint(c: Brush, game: Game, fx: Effects, art: Art, stage: Theatr
     c.scale(game.zoom, game.zoom);
     c.translate(-640 - game.cameraX, -360 - game.cameraY);
     stage.ground(c);
+    contacts(c, game);
+    mechanisms(c, game, false);
     launcher(c, game, art);
     let i = 0;
     for (const piece of game.pieces.values()) {
-      const { body, kind, w, h } = piece;
+      const { body, kind } = piece;
       if (kind === 'hero' && game.scene === 'LEVEL_CLEAR') continue;
       const { x, y } = body.position;
-      if (y + h / 2 > floor - 9) oval(c, x, floor - 1, w * .59, 5, '#2514077a');
       c.save();
       c.translate(x, y);
       if (kind === 'hero') {
@@ -215,22 +274,37 @@ export function paint(c: Brush, game: Game, fx: Effects, art: Art, stage: Theatr
       } else {
         c.rotate(body.angle);
         if (kind === 'target') {
-          if (game.level === 7 && piece.origin.y === floor - 27) {
+          if (game.level === 17 && piece.origin.y === floor - 27) {
             c.translate(0, 5);
             c.scale(.83, .8);
           }
-          slime(c, t + i, !!(i % 2));
+          slime(c, t + i, !!(i % 2), game.mood(piece), piece.boss);
           i++;
         } else block(c, piece);
       }
       c.restore();
     }
+    mechanisms(c, game, true);
     if (game.scene !== 'LEVEL_CLEAR') {
       fx.draw(c);
       for (const { body, w } of game.projectiles) {
         const { x, y } = body.position;
         const tilt = Math.atan2(body.velocity.y, Math.abs(body.velocity.x) + 2) * .45;
-        dino(c, art, game.activeHero, x, y, w * 1.39, body.angle + tilt);
+        if (game.activeHero === 'huevo' && game.abilityUsed && game.projectiles[0].life) {
+          light(c, x, y, w, '#ff934b');
+          c.drawImage(art('spr_paper_egg'), x - w / 2, y - w / 2, w, w);
+        } else {
+          if (game.activeHero === 'trini' && game.abilityUsed && body.velocity.x > 15) {
+            for (const dy of [-18, 0, 18]) stroke(c, x - 116 + Math.abs(dy), y + dy, x, y + dy, '#ffd4ff', 5);
+          }
+          c.save();
+          c.translate(x, y);
+          const squish = game.hitstop ? .22 : -.1 * Math.sin(game.slow * 36) * game.slow / .18;
+          c.scale(1 - squish, 1 + squish);
+          dino(c, art, game.activeHero, 0, 0, w * 1.39, body.angle + tilt);
+          c.restore();
+        }
+        if (game.hitstop) light(c, x, y, 145, '#fffef3cf');
       }
     }
   }

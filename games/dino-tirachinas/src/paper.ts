@@ -1,7 +1,7 @@
 import { SeededRng } from '@arturo/game-core';
 import type { AssetId } from './assets.generated';
-import type { Hero } from './castles';
-import type { Piece } from './game';
+import { sprite, type Hero } from './castles';
+import { cracks, type Piece } from './physics';
 
 export type Brush = CanvasRenderingContext2D;
 export type Art = (id: AssetId) => HTMLImageElement;
@@ -79,6 +79,7 @@ export function stroke(c: Brush, x: number, y: number, endX: number, endY: numbe
 
 export function shadow(c: Brush, blur = 9, offset = 6, color = '#190d09a6') {
   c.shadowBlur = blur;
+  c.shadowOffsetX = offset * .7;
   c.shadowOffsetY = offset;
   c.shadowColor = color;
 }
@@ -106,14 +107,14 @@ function rivet(c: Brush, x: number, y: number, r: number) {
   oval(c, x - r * .22, y - r * .4, r * .42, r * .22, '#fff9c9');
 }
 
-const sprite = { rex: 'spr_paper_host0', raptor: 'spr_paper_host2', estego: 'spr_paper_host4' } as const;
+
 
 export function dino(c: Brush, art: Art, hero: Hero, x: number, y: number, size: number, angle = 0) {
   c.save();
   c.translate(x, y);
   c.rotate(angle);
   const scale = size / 512;
-  c.scale(hero === 'rex' ? scale : -scale, scale);
+  c.scale(hero === 'rex' || hero === 'huevo' ? scale : -scale, scale);
   shadow(c, size * .032, size * .031);
   const img = art(sprite[hero]);
   c.drawImage(img, -img.width / 2, -img.height / 2);
@@ -140,7 +141,7 @@ export function fork(c: Brush, front: boolean, dx: number, dy: number, loaded: b
   const sign = front ? -1 : 1;
   const end = sign * 54;
   const band = () => {
-    const targetX = loaded ? dx - (dx < -45 ? 2 : 26) : 0;
+    const targetX = loaded ? dx - (dx < -45 ? 2 : 26) : dx;
     stroke(c, end, -5, targetX, dy + 17, '#581e22', 15);
     stroke(c, end, -7, targetX, dy + 15, front ? '#da442a' : '#98302a', 10);
     stroke(c, end, -10, targetX, dy + 12, '#ff9561', 2);
@@ -179,16 +180,20 @@ export function fork(c: Brush, front: boolean, dx: number, dy: number, loaded: b
   if (!front) band();
 }
 
-export function slime(c: Brush, t: number, alt: boolean) {
+export function slime(c: Brush, t: number, alt: boolean, mood: 'tease' | 'panic' | 'dizzy', boss = false) {
   c.save();
-  const green = alt ? '#32c9a0' : '#b0dd50';
-  const dark = alt ? '#117e74' : '#5c922d';
-  const pale = alt ? '#a8fff0' : '#efffa0';
-  c.scale(1, .98 + .03 * Math.cos(t * 3));
+  const green = boss ? '#fa8658' : alt ? '#32c9a0' : '#b0dd50';
+  const dark = boss ? '#b53050' : alt ? '#117e74' : '#5c922d';
+  const pale = boss ? '#ffeb91' : alt ? '#a8fff0' : '#efffa0';
+  if (boss) {
+    c.scale(1.34, 1.32);
+    path(c, 'M-19 -14L-41 -11 -48 24 -14 23 48 24 41 -11 19 -14Z', '#b62a48', '#fff1be', 2);
+  }
+  c.scale(1, mood === 'panic' ? 1.06 + .05 * Math.cos(t * 27) : .98 + .03 * Math.cos(t * 3));
   shadow(c, 5, 4);
   path(c, 'M-31 13L-44 4 -39 20 -24 25 25 25 40 16 42 4 28 11Z', dark, pale, 1);
   path(c, 'M-32 19L-30 -9 -19 -23 0 -29 20 -23 31 -8 33 18 18 27 -18 27Z',
-    gradient(c, -29, 26, pale, green, dark), '#f3ffb8', 2);
+    gradient(c, -29, 26, pale, green, dark), '#fff9dc', 2.6);
   c.shadowColor = 'transparent';
   path(c, 'M-32 18 L-19 6 -19 -22 -29 -9Z M32 18L19 6 19 -22 30 -9Z', dark + '88');
   path(c, 'M-26 20L0 10 26 20 16 26 -18 26Z', pale);
@@ -196,9 +201,27 @@ export function slime(c: Brush, t: number, alt: boolean) {
     gradient(c, -47, -17, '#ffffcb', '#ffce30', '#cd6e1d'), '#ffe993', 2);
   rect(c, -20, -25, 40, 6, 2, '#ffdd6b', '#a8652a');
   oval(c, 0, -30, 4, 5, '#ff5652', '#fff1ae', 1);
+  if (boss) {
+    path(c, 'M-34 4V-13L-23 -26H23L34 -13V4L24 -10H-24Z', gradient(c, -27, 4, '#dcdaf9', '#514673'), '#fff0ae', 1.7);
+    path(c, 'M-7 -26H7L0 -8Z', '#ffc64d');
+    for (const x of [-25, 25]) rivet(c, x, -16, 3);
+    star(c, 0, -34, 7);
+  }
   for (const x of [-13, 13]) {
     oval(c, x * 1.53, 6, 5, 3.5, '#ff9778');
-    if (Math.cos(t * 1.8) > .3) {
+    if (mood === 'panic') {
+      oval(c, x, -2, 9.2, 10.4, '#fffdeb', '#4b2b38', 1.5);
+      oval(c, x - 3, -3, 3.9, 5, '#251e36');
+      oval(c, x - 4, -5, 1.4, 1.4, '#fff');
+      stroke(c, x * 1.45, -12, x * .7, -16, '#44203c', 2.4);
+    } else if (mood === 'dizzy') {
+      c.save();
+      c.translate(x, -3);
+      c.rotate(t * 13);
+      path(c, 'M0 0Q-5 -3 0 -5C9 -6 8 8 -1 8Q-12 5 -7 -5', 'transparent', '#432139', 2.5);
+      c.restore();
+      star(c, x * 2.4, -32 + Math.sin(t * 14) * x / 2, 7);
+    } else if (Math.cos(t * 1.8) > .3) {
       oval(c, x, -4, 5.3, 7.4, '#332533', '#fffbd8', 2);
       oval(c, x + 1, -6.5, 2.2, 2.2, '#fff');
     } else {
@@ -209,22 +232,80 @@ export function slime(c: Brush, t: number, alt: boolean) {
       c.stroke();
     }
   }
-  path(c, 'M-7 4 Q0 7 7 4 Q0 19 -7 4Z', '#582943', '#452128', 1.5);
-  oval(c, 0, 9.5, 3, 1.6, '#ff8b80');
+  if (mood === 'tease') {
+    path(c, 'M-9 5Q0 8 9 2Q2 20 -9 5Z', '#582943', '#452128', 1.5);
+    oval(c, 1, 10.5, 4, 2.5 + 2 * Math.sin(4 * t), '#ff8b80');
+  } else oval(c, 0, 12, 4.5, mood === 'panic' ? 7 : 3, '#4b2031', '#fff6b8', 1.5);
   c.restore();
 }
 
 const tiles = new Map<string, HTMLCanvasElement>();
 export function block(c: Brush, piece: Piece) {
-  const { w, h, kind, life } = piece;
-  const cracked = kind === 'wood' && life < 9;
-  const key = [w, h, kind, cracked].join('.');
+  const { w, h, kind, shape, fragment } = piece;
+  const damage = cracks(piece);
+  const key = [w, h, kind, shape, damage, fragment].join('.');
   let tile = tiles.get(key);
   if (!tile) {
-    tile = sheet(w + 36, h + 36, b => {
-      b.translate(18, 18);
+    tile = sheet(Math.ceil(w) + 40, h + 96, b => {
+      b.translate(20, 48);
       shadow(b, 7, 5);
-      if (kind === 'ice') {
+      const cream = '#fff6d8';
+      const edge = new Path2D();
+      if (shape === 'roof') {
+        edge.moveTo(0, h);
+        edge.lineTo(w / 2, 0);
+        edge.lineTo(w, h);
+        edge.closePath();
+      } else if (shape === 'balloon' || shape === 'wheel') edge.arc(w / 2, h / 2, w / 2, 0, tau);
+      else edge.roundRect(0, 0, w, h, 4);
+      b.strokeStyle = cream;
+      b.lineWidth = 5;
+      b.stroke(edge);
+      b.shadowColor = 'transparent';
+      if (shape === 'roof') {
+        b.fillStyle = kind === 'wood' ? '#ce4228' : kind === 'ice' ? '#37cadd' : '#65567f';
+        b.fill(edge);
+        path(b, `M0 ${h}L${w / 2} 0 ${w * .57} ${h}Z`, '#fff3aa63');
+        path(b, `M${w * .57} ${h}L${w / 2} 0 ${w * .7} ${h}Z`, '#40153644');
+        for (const sign of [-1, 1]) {
+          b.save();
+          b.translate(w / 2, 0);
+          b.scale(sign, 1);
+          stroke(b, 0, 0, w / 2, h, '#803322', 7);
+          stroke(b, 0, -1, w / 2, h - 1, '#ffc35d', 4);
+          b.restore();
+        }
+        stroke(b, 1, h - 2, w - 1, h - 2, '#fff0a5', 5);
+        rivet(b, w / 2, 40, Math.min(13, w * .15));
+        star(b, w / 2, 40, Math.min(10, w * .11));
+      } else if (shape === 'wheel') {
+        oval(b, 33, 33, 33, 33, gradient(b, 0, 66, '#c6cbe2', '#4a4566'), '#363553', 2);
+        b.save();
+        b.translate(33, 33);
+        for (let i = 0; i < 8; i++) {
+          b.rotate(tau / 8);
+          path(b, 'M-10 -26L0 -12 10 -26Z', '#474664', '#eee1c6', 1);
+        }
+        rivet(b, 0, 0, 12);
+        star(b, 0, 0, 8);
+        b.restore();
+      } else if (shape === 'balloon') {
+        path(b, 'M30 54L21 68H39Z', '#fc675d', cream, 2);
+        oval(b, 30, 30, 30, 30, gradient(b, 0, 60, '#ff967b', '#fc3859', '#b41d51'));
+        oval(b, 30, 30, 17, 30, gradient(b, 0, 60, '#fff9a3', '#ffbc40', '#ef6643'));
+        b.setLineDash([3,3]);
+        oval(b, 30, 30, 26, 26, 'transparent', '#ffe8c8', 1.3);
+        b.setLineDash([]);
+        star(b, 30, 31, 12, 5, '#fff9db');
+        oval(b, 14, 14, 6, 4, '#fff9e2');
+      } else if (kind === 'rubber') {
+        rect(b, 0, 0, w, h, 11, gradient(b, 0, h, '#fda1dd', '#c6398a', '#772163'), '#6b2859', 2);
+        rect(b, 4, 3, w - 8, 8, 4, '#fff3b7');
+        for (let i = 17; i < w; i += 29) {
+          stroke(b, i - 8, 29, i, 19, '#fff6ee', 5);
+          stroke(b, i, 19, i + 8, 29, '#fff6ee', 5);
+        }
+      } else if (kind === 'ice') {
         shadow(b, 14, 0, '#68faffbb');
         rect(b, 1, 1, w - 2, h - 2, 4, gradient(b, 0, h, '#ddffff', '#4ab3d2c9', '#a8fffed9'), '#cfffff', 2);
         b.shadowColor = 'transparent';
@@ -261,17 +342,49 @@ export function block(c: Brush, piece: Piece) {
         b.setLineDash([]);
         for (const s of [-1, 1]) rivet(b, w / 2 + (w > h ? s * (w / 2 - 12) : 0),
           h / 2 - 3 + (h > w ? s * (h / 2 - 16) : 0), 4);
-        if (cracked) {
-          b.translate(w / 2, h / 2);
-          if (h > w) b.rotate(Math.PI / 2);
-          path(b, 'M-7 -16 L7 -6 -2 0 11 13 -9 3 -2 -5Z', '#53241b', '#ffcc84');
-          b.setTransform(1, 0, 0, 1, 18, 18);
+        if (w > h) {
+          path(b, `M21 13Q${w * .45} 4 ${w - 30} 14Q${w * .42} 9 21 13Z`, '#8e441f6a');
+          oval(b, w * .4, 10, 7, 2, '#98552a70');
         }
       }
       b.shadowColor = 'transparent';
-      rect(b, 1, 1, w - 2, h - 2, 4, b.createPattern(grain, 'repeat')!);
+      b.fillStyle = b.createPattern(grain, 'repeat')!;
+      b.fill(edge);
+      const trim = kind === 'ice' ? '#71dae5' : kind === 'stone' ? '#817c9c' : '#b56a36';
+      if (shape === 'column') {
+        for (const y of [0, h - 12]) {
+          rect(b, -4, y, w + 8, 12, 3, trim, cream, 2);
+          stroke(b, 0, y + 3, w, y + 3, '#fff1a8', 2);
+        }
+      }
+      if (shape === 'arch') {
+        for (const sign of [-1, 1]) {
+          b.save();
+          b.translate(sign === 1 ? 41 : w - 41, h);
+          b.scale(sign, 1);
+          const span = Math.min(68, w / 2 - 41);
+          path(b, `M-1 -1V28Q${span * .2} 2 ${span} 0Z`, trim, cream, 2);
+          b.restore();
+        }
+        rivet(b, w / 2, h / 2, 9);
+        star(b, w / 2, h / 2, 6);
+      }
+      if (damage || fragment) {
+        b.clip(edge);
+        b.translate(w / 2, h / 2);
+        if (h > w) b.rotate(Math.PI / 2);
+        const size = Math.min(w, h) / 28;
+        b.scale(Math.min(size, 1.3), size);
+        const splits = [
+          'M-10 -14L1 -6 -5 -1 4 3 -2 0 6 -6 -5 -14Z',
+          'M0 1L12 6 6 14 9 5 -5 0ZM2 -7L12 -8 19 -13 14 -6Z',
+          'M-4 -1L-14 3 -25 0 -14 6 -19 14 -10 6Z M9 6L23 4 30 12 22 7Z',
+        ];
+        for (const d of splits.slice(0, fragment ? 2 : damage)) path(b, d, '#3c2033', '#ffe5ae', .8);
+      }
     });
+    if (tiles.size > 256) tiles.clear();
     tiles.set(key, tile);
   }
-  c.drawImage(tile, -tile.width / 2, -tile.height / 2);
+  c.drawImage(tile, -tile.width / 2, -tile.height / 2 - (shape === 'roof' ? h / 6 : 0));
 }

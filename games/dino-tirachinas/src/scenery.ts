@@ -79,7 +79,7 @@ function landscape(world: number, art: Art) {
     for (let i = 0; i < 2; i++) {
       if (i === 1) {
         for (const [x, scale] of [[85, 1], [526, .65], [620, .4], [1240, .9], [1540, .65]]) {
-          if (world === 0) tree(c, x, -35, scale);
+
           if (world === 1) {
             for (const sign of [-1, 0, 1]) {
               c.save();
@@ -153,6 +153,8 @@ function foliage(world: number) {
           (1 - i * .093) * 1.23, colors[(i + 2 * row) % 3]);
       }
     }
+    c.globalCompositeOperation = 'source-atop';
+    rect(c, -112, 0, 700, 330, 0, '#0f142855');
   });
 }
 
@@ -171,9 +173,10 @@ export class Theatre {
   private hills!: HTMLCanvasElement;
   private base!: HTMLCanvasElement;
   private leaves!: HTMLCanvasElement;
+  private palm = sheet(270, 290, c => tree(c, 135, 276, 1));
   constructor(private art: Art) {}
 
-  sky(c: Brush, world: number, bg: Parameters<Art>[0], w: number, h: number, camera: number, t: number, menu: boolean) {
+  sky(c: Brush, world: number, bg: Parameters<Art>[0], w: number, h: number, camera: number, t: number, menu: boolean, reaction: number) {
     if (world !== this.world) {
       this.world = world;
       this.hills = landscape(world, this.art);
@@ -191,9 +194,37 @@ export class Theatre {
       c.drawImage(image, 0, slice, image.width, image.height - slice * 2, left, top + margin, width, h - margin * 2);
       c.drawImage(image, 0, image.height - slice, image.width, slice, left, top + h - margin - 1, width, margin + 1);
     }
+    if (!menu) {
+      c.fillStyle = ['#ffefcc31', '#b2ebff28', '#ffd6bd28'][world];
+      c.fillRect(left, top, width, h);
+    }
     c.save();
     c.translate(-camera * .48, 0);
     c.drawImage(this.hills, -200, floor - 454);
+    if (world === 0) {
+      for (const [x, scale] of [[85, 1], [526, .65], [620, .4], [1240, .9], [1540, .65]]) {
+        c.save();
+        c.translate(x, floor - 35);
+        c.scale(scale, scale);
+        c.rotate(reaction ** 3 * .15 * Math.sin(t * 41 + x));
+        c.drawImage(this.palm, -135, -276);
+        c.restore();
+      }
+    }
+    if (reaction > 0) {
+      for (let i = 0; i < 7; i++) {
+        const u = 1 - reaction;
+        c.save();
+        c.translate(958 + (i - 3) * (51 + u * 135), 402 - u * (360 + i * 36) - Math.sin(i * 5) * 55);
+        c.scale(i < 3 ? -1 : 1, 1);
+        c.globalAlpha = Math.min(1, reaction * 5);
+        const flap = Math.sin(t * 20 + i * 2);
+        path(c, `M0 0L-14 ${-10 - flap * 12}L9 -4Z`, '#efb361');
+        path(c, 'M-20 1L11 -6 22 -6 4 5Z', '#fff4ce', '#a16b4b', 1);
+        path(c, `M4 3L-9 ${-3 - flap * 20}L-13 1Z`, '#fffef2');
+        c.restore();
+      }
+    }
     if (!menu) {
       for (const [x, y, scale] of [[367, 140, .86], [778, 112, .63], [1255, 194, .68]]) {
         c.save();
@@ -228,7 +259,7 @@ export class Theatre {
     const y = 720 + (h - 720) * .4;
     for (const sign of [-1, 1]) {
       c.save();
-      c.translate(640 - sign * w / 2 - camera * 1.24, y);
+      c.translate(640 - sign * w / 2 - camera * 1.3, y);
       c.scale(sign, 1);
       c.drawImage(this.leaves, sign === 1 ? -307 : -227, -147);
       if (sign === -1) c.drawImage(this.leaves, -757, -147);
