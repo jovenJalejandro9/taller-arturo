@@ -1,131 +1,184 @@
+/// <reference types="vite/client" />
+import Phaser from 'phaser';
 import '@arturo/ui-kit/styles.css';
+import './style.css';
 import {
-  FixedTimestepLoop,
-  InputController,
-  SeededRng,
-  readGameBootParams,
-  registerGameDebug,
+  FixedTimestepLoop, InputController, SeededRng, loadAssetManifest, readGameBootParams,
+  registerGameDebug, type AssetManifest,
 } from '@arturo/game-core';
-import { createHudBar, createMenuOverlay, createOverlayRoot, createTouchPad } from '@arturo/ui-kit';
+import { Game, gravity, type Point } from './game';
+import { Effects, paint } from './render';
+import { Theatre } from './scenery';
+import { Sound } from './sound';
+import { View } from './view';
+import type { Art } from './paper';
 
 const boot = readGameBootParams();
-const rng = new SeededRng(boot.seed);
-const input = new InputController();
-input.attach();
-
 const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
-const ctx = canvas.getContext('2d')!;
 
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-resize();
-window.addEventListener('resize', resize);
+function connect(scene: Phaser.Scene, manifest: AssetManifest) {
+  const art: Art = id => scene.textures.get(id).getSourceImage() as HTMLImageElement;
+  const theatre = new Theatre(art);
+  const input = new InputController();
+  const sound = new Sound(manifest);
+  const fx = new Effects(new SeededRng(boot.seed));
+  const game = new Game(scene.matter, (cue, p, strength) => {
+    sound.effect(cue, strength);
+    fx.burst(cue, p, strength);
+  });
+  const texture = scene.textures.createCanvas('theatre', 1280, 720)!;
+  const board = scene.add.image(0, 0, 'theatre').setOrigin(0);
+  let drag: (Point & { id: number }) | undefined;
+  const start = (id: number) => {
+    drag = undefined;
+    fx.reset();
+    game.start(id);
+  };
+  const view = new View(game, art, sound, start);
+  // Many inputs (and entire debug replays) may arrive before the next
+  // display frame. Only rasterise the latest fixed-step state.
+  let dirty = true;
+  const render = () => {
+    view.sync();
+    dirty = true;
+  };
+  scene.events.on(Phaser.Scenes.Events.PRE_RENDER, () => {
+    if (!dirty) return;
+    paint(texture.context, game, fx, art, theatre);
+    dirty = false;
+  });
+  const resize = () => {
+    const { width, height } = scene.scale;
+    const density = Math.min(1.5, 1920 / Math.max(width, height));
+    texture.setSize(Math.round(width * density), Math.round(height * density));
+    board.setDisplaySize(width, height);
+    render();
+  };
+  scene.scale.on('resize', resize);
+  resize();
 
-let scene: 'MENU' | 'PLAYING' = 'MENU';
-let score = 0;
-let elapsedSeconds = 0;
-const player = { x: 240, y: 360, speed: 300 };
-const target = { x: 400 + rng.range(80, 320), y: 220 + rng.range(0, 220) };
+  const cancel = () => {
+    drag = undefined;
+    game.pull = undefined;
+  };
+  document.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+  document.addEventListener('keydown', () => sound.unlock(), { capture: true });
+  document.addEventListener('click', () => {
+    if (game.scene === 'MAP' || game.scene === 'MENU') cancel();
+    render();
+  });
+  window.addEventListener('blur', cancel);
+  canvas.onpointerdown = e => {
+    if (e.button !== 0 || !e.isPrimary || game.scene !== 'PLAYING') return;
+    if (game.flying) game.activate();
+    else if (game.ready) {
+      // Use the finger's displacement. A child can start beside the fork
+      // or further right for extra room without displacing the loaded dino.
+      game.skipPan();
+      game.aim(0, 0);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    }
+    render();
+  };
+  function aim(e: PointerEvent) {
+    if (drag?.id !== e.pointerId) return;
+    const ratio = Math.min(canvas.clientWidth / 1280, canvas.clientHeight / 720);
+    game.aim((e.clientX - drag.x) / ratio, (e.clientY - drag.y) / ratio);
+  }
+  canvas.onpointermove = e => {
+    if (!drag) return;
+    aim(e);
+    if (boot.testMode) render();
+  };
+  canvas.onpointerup = e => {
+    if (e.pointerId !== drag?.id) return;
+    aim(e);
+    drag = undefined;
+    game.launch();
+    render();
+  };
+  canvas.onlostpointercapture = canvas.onpointercancel = e => {
+    if (drag?.id === e.pointerId) {
+      cancel();
+      render();
+    }
+  };
 
-const overlay = createOverlayRoot();
-const hud = createHudBar([
-  { id: 'score', label: 'Puntos', initialValue: '0' },
-  { id: 'engine', label: 'Modo', initialValue: '2D' },
-]);
-hud.setVisible(false);
-
-const menu = createMenuOverlay({
-  title: 'Dino Tirachinas',
-  subtitle: 'Plantilla lista para implementar el Hito M1 (Greybox jugable).',
-  buttonLabel: 'Jugar',
-  onAction: startGame,
-});
-
-const touchPad = createTouchPad(
-  [
-    { label: '◀', code: 'ArrowLeft', group: 'left' },
-    { label: '▶', code: 'ArrowRight', group: 'left' },
-    { label: '▲', code: 'ArrowUp', group: 'right' },
-    { label: '▼', code: 'ArrowDown', group: 'right' },
-  ],
-  (code, pressed) => input.setVirtualKey(code, pressed),
-);
-touchPad.classList.add('arturo-hidden');
-
-overlay.append(hud.element, touchPad, menu.element);
-
-function startGame() {
-  scene = 'PLAYING';
-  score = 0;
-  elapsedSeconds = 0;
-  hud.setValue('score', '0');
-  hud.setVisible(true);
-  touchPad.classList.remove('arturo-hidden');
-  menu.hide();
-}
-
-function update(dt: number) {
-  if (scene !== 'PLAYING') {
+  input.attach();
+  function keyboard() {
+    if (input.wasJustPressed('Escape')) {
+      cancel();
+      game.open('MENU');
+    }
+    if (game.ready && !drag) {
+      const dx = +input.isDown('ArrowRight') - +input.isDown('ArrowLeft');
+      const dy = +input.isDown('ArrowDown') - +input.isDown('ArrowUp');
+      if (dx || dy) game.aim((game.pull?.x ?? -94) + dx * 1.5, (game.pull?.y ?? 59) + dy * 1.5);
+    }
+    if (input.wasJustPressed('Space') && !drag && !(document.activeElement instanceof HTMLButtonElement)) {
+      if (game.flying) game.activate();
+      else if (game.scene === 'MENU') start(1);
+      else if (game.ready) game.launch();
+    }
     input.endFrame();
-    return;
   }
-  elapsedSeconds += dt;
-  if (input.isDown('ArrowRight', 'KeyD')) player.x += player.speed * dt;
-  if (input.isDown('ArrowLeft', 'KeyA')) player.x -= player.speed * dt;
-  if (input.isDown('ArrowUp', 'KeyW')) player.y -= player.speed * dt;
-  if (input.isDown('ArrowDown', 'KeyS')) player.y += player.speed * dt;
-
-  player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
-  player.y = Math.max(80, Math.min(canvas.height - 24, player.y));
-
-  const dx = player.x - target.x;
-  const dy = player.y - target.y;
-  if (Math.hypot(dx, dy) < 42) {
-    score += 10;
-    hud.setValue('score', String(score));
-    target.x = rng.range(120, Math.max(240, canvas.width - 120));
-    target.y = rng.range(120, Math.max(240, canvas.height - 120));
-  }
-  input.endFrame();
+  const loop = new FixedTimestepLoop({
+    manualOnly: boot.testMode,
+    onUpdate(dt) {
+      keyboard();
+      game.tick(dt);
+      fx.update(game, dt);
+      sound.update(game.scene === 'MENU' || game.scene === 'MAP' ? 0 : game.world, game.scene === 'LEVEL_CLEAR');
+    },
+    onRender: render,
+  });
+  if (boot.level) start(Number(boot.level));
+  if (import.meta.env.DEV || boot.testMode) registerGameDebug({
+    getState: () => ({ ...game.snapshot(), bgmSource: sound.source, muted: sound.muted }),
+    loadLevel(id) {
+      start(Number(id));
+      render();
+    },
+    advanceTime: ms => loop.advanceTime(ms),
+    triggerAction(action, data) {
+      const p = data as { level?: number; x?: number; y?: number; dx?: number; dy?: number } | undefined;
+      switch (action) {
+        case 'start': start(p?.level ?? Number(data ?? 1)); break;
+        case 'skipPan': game.skipPan(); break;
+        case 'pull': game.aim(p?.dx ?? p?.x, p?.dy ?? p?.y); break;
+        case 'launch': game.launch(); break;
+        case 'activateAbility': game.activate(); break;
+        case 'grantExtraBirds': game.grantExtra(); break;
+        case 'clearLevel': game.clearLevel(); break;
+        case 'next': game.next(); break;
+      }
+      render();
+    },
+  });
+  document.getElementById('loading')!.hidden = true;
+  loop.start();
 }
 
-function render() {
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-const loop = new FixedTimestepLoop({
-  onUpdate: update,
-  onRender: render,
-  manualOnly: boot.testMode,
+void loadAssetManifest().then(manifest => {
+  class Story extends Phaser.Scene {
+    preload() {
+      for (const asset of manifest.assets)
+        if (asset.kind === 'sprite' || asset.kind === 'background') this.load.image(asset.id, asset.path);
+    }
+    create() { connect(this, manifest); }
+  }
+  new Phaser.Game({
+    type: Phaser.CANVAS, canvas, scene: Story, banner: false,
+    input: { keyboard: false, touch: false, mouse: false },
+    audio: { noAudio: true }, loader: { imageLoadType: 'HTMLImageElement' },
+    scale: { mode: Phaser.Scale.RESIZE, parent: 'stage', width: '100%', height: '100%' },
+    physics: {
+      default: 'matter',
+      matter: {
+        autoUpdate: false, enableSleeping: true, gravity: { x: 0, y: gravity },
+        positionIterations: 10, velocityIterations: 8,
+      },
+    },
+  });
 });
-
-registerGameDebug({
-  getState: () => ({
-    game: 'dino-tirachinas',
-    scene,
-    score,
-    elapsedSeconds: Number(elapsedSeconds.toFixed(3)),
-    player: { x: Math.round(player.x), y: Math.round(player.y) },
-  }),
-  advanceTime: (ms) => loop.advanceTime(ms),
-  triggerAction: (action) => {
-    if (action === 'start') startGame();
-    if (action === 'moveRight') input.setVirtualKey('ArrowRight', true);
-    if (action === 'stopMove') input.setVirtualKey('ArrowRight', false);
-  },
-});
-
-loop.start();

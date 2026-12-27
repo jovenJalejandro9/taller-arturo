@@ -7,7 +7,7 @@
     {
       "id": "M1",
       "title": "Juego completo AAA Pop-Up: 9 castillos destructibles Matter.js, 3 dinos con poderes en vuelo, paralaje 3 planos, cámara cinematográfica y QA visual",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-tirachinas/src/**",

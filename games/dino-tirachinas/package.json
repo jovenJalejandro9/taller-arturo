@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host --port 4173",
+    "dev": "vite --host --port 4275 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --host --port 4173",
+    "preview": "vite preview --host --port 4275 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
-    "check:m1": "npm run typecheck && npx playwright test games/dino-tirachinas/tests/e2e/smoke.spec.ts"
+    "check:m1": "npm run typecheck && npm run build && cd ../.. && npx playwright test games/dino-tirachinas/tests/e2e"
   },
   "dependencies": {
     "@arturo/game-core": "*",
