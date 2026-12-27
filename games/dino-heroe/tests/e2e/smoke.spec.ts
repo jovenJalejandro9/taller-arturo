@@ -9,7 +9,7 @@ import type { Battle } from '../../src/battle';
 
 const PORT = 4273;
 const URL = `http://127.0.0.1:${PORT}/?testMode=true&seed=12345`;
-const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-heroe-M2', 'screenshots');
+const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-heroe-M3', 'screenshots');
 let server: ViteDevServer;
 test.beforeAll(async () => {
   const { createServer } = await import('vite');
@@ -23,6 +23,7 @@ test.afterAll(async () => { await server?.close(); });
 test.use({ hasTouch: true });
 
 type State = ReturnType<Battle['state']> & {
+  survivalRecord: { seconds: number; score: number };
   backing: string; audioFailed: number; completed: number[]; stickers: number[]; muted: boolean; selected: number;
   screenTargets: { x: number; y: number }[]; screenBalloons: { x: number; y: number }[];
 };
@@ -380,5 +381,177 @@ test('inercia, resorte, impacto local de dos fotogramas blancos y succión de cr
   expect(suction.drops[0].x).toBeGreaterThan(action.drops[0].x);
   expect((await frames(26)).xp).toBeGreaterThan(hit.xp);
   expect((await state(page)).audioFailed).toBe(0);
+  guard.assertNoErrors();
+});
+
+test('M3 · dificultad persistente, aviso, invulnerabilidad, derrota y reintento', async ({ page }) => {
+  test.setTimeout(120000);
+  const guard = await openGame(page);
+  await tap(page, 'Aventurero');
+  await shot(page, 'm3-menu-modes');
+  await page.reload();
+  await waitForGameReady(page);
+  expect(await state(page)).toMatchObject({ difficulty: 'aventurero', hp: 5, maxHp: 5 });
+  await tap(page, 'Arena');
+  await advanceGameTime(page, 1600);
+  const warning = await state(page);
+  expect(warning.mode).toBe('survival');
+  expect(warning.hp).toBe(5);
+  expect(warning.danger.length).toBeGreaterThan(0);
+  await advanceGameTime(page, 200);
+  expect((await state(page)).hp).toBe(4);
+  await expect(page.locator('.hearts .empty')).toHaveCount(1);
+
+  // Replay up to a single frame before the first damaging overlap.
+  await triggerGameAction(page, 'startSurvival');
+  const soon = Math.min(...warning.danger.map(z => z.left));
+  await advanceGameTime(page, 1600 + soon * 1000 - 1000 / 60);
+  await page.keyboard.press('Space');
+  await advanceGameTime(page, 34);
+  const dodged = await state(page);
+  expect(dodged.hp).toBe(5);
+  expect(dodged.dashInvulnerable).toBeGreaterThan(0);
+  expect(dodged.player.x).toBeLessThan(82);
+  await advanceGameTime(page, 117);
+  const dash = await state(page);
+  expect(dash.dashing).toBeTruthy();
+  expect(dash.player.x).toBeGreaterThan(150);
+  expect(dash.lift).toBeGreaterThan(20);
+  expect(dash.enemies.length).toBeGreaterThan(10);
+  for (const [i, a] of dash.enemies.entries()) for (const b of dash.enemies.slice(i + 1)) {
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.radius + b.radius - 3);
+  }
+  await shot(page, 'm3-dash-combat-boids');
+  await triggerGameAction(page, 'triggerDash');
+  expect((await state(page)).dashCooldown).toBe(dash.dashCooldown);
+  await advanceGameTime(page, 2500);
+  expect((await state(page)).dashCooldown).toBe(0);
+  await triggerGameAction(page, 'setDifficulty', 'maestro');
+  await load(page, 1);
+  expect(await state(page)).toMatchObject({ difficulty: 'maestro', hp: 3, maxHp: 3, mode: 'campaign' });
+  await triggerGameAction(page, 'levelUp');
+  await advanceGameTime(page, 22000);
+  expect(await state(page)).toMatchObject({ scene: 'UPGRADE', autoChoices: 0, elapsedSeconds: 0 });
+  await expect(page.locator('.card .hint')).toHaveCount(0);
+  await load(page, 1);
+  await advanceGameTime(page, 8000);
+  expect(await state(page)).toMatchObject({ scene: 'GAME_OVER', hp: 0, completed: [] });
+  await shot(page, 'm3-defeat');
+  await tap(page, 'Reintentar');
+  expect(await state(page)).toMatchObject({ scene: 'PLAYING', hp: 3, score: 0, elapsedSeconds: 0 });
+  guard.assertNoErrors();
+});
+
+async function survive(page: Page, seconds: number) {
+  return page.evaluate(end => {
+    const debug = window.__GAME_DEBUG__!;
+    for (let i = 0; i < 160; i++) {
+      const current = debug.getState() as State;
+      if (current.scene === 'UPGRADE') debug.triggerAction!('chooseUpgrade', current.choices[0]);
+      else if (current.survivalTime >= end) return current;
+      else debug.advanceTime(Math.min(2000, (end - current.survivalTime) * 1000));
+    }
+    throw new Error('La Arena se detuvo');
+  }, seconds);
+}
+
+test('M3 · búmeran, rebotes, bolos, evolución, dos minijefes y récords separados', async ({ page }) => {
+  test.setTimeout(120000);
+  const guard = await openGame(page);
+  await load(page, 1);
+  await triggerGameAction(page, 'moveRight');
+  await advanceGameTime(page, 920);
+  const saved = await state(page);
+  await triggerGameAction(page, 'pause');
+  await triggerGameAction(page, 'startSurvival');
+  expect(await state(page)).toMatchObject({ difficulty: 'peque', mode: 'survival', wave: 1 });
+  const out = (await survive(page, 2.6)).projectiles[0];
+  const back = (await survive(page, 3)).projectiles[0];
+  expect(out).toMatchObject({ kind: 'boomerang', returning: false });
+  expect(out.vx * out.x + out.vy * out.y).toBeGreaterThan(0);
+  expect(back.returning).toBeTruthy();
+  expect(back.vx * back.x + back.vy * back.y).toBeLessThan(0);
+  const incoming = (await survive(page, 4)).projectiles[0];
+  const bounce = await survive(page, 4.4);
+  expect(bounce.projectiles[0]).toMatchObject({ kind: 'ricochet', bounces: 1 });
+  expect(bounce.projectiles[0].vx * incoming.vx + bounce.projectiles[0].vy * incoming.vy).toBeLessThan(0);
+  expect(bounce.chains).toBeGreaterThan(0);
+
+  await advanceGameTime(page, 4000);
+  expect((await state(page)).scene).toBe('UPGRADE');
+  await page.getByTestId('upgrade-wind').tap();
+  await advanceGameTime(page, 15000);
+  await expect(page.getByTestId('upgrade-wind')).toHaveClass(/fusion/);
+  await shot(page, 'm3-evolution-upgrade');
+  await page.getByTestId('upgrade-wind').tap();
+  await advanceGameTime(page, 600);
+  expect(await state(page)).toMatchObject({ evolutions: ['cyclone'], powers: { bolt: 2, wind: 2 } });
+  await shot(page, 'm3-evolution-aura');
+  const before = await survive(page, 59.9);
+  expect(before).toMatchObject({ miniBosses: 0, wave: 4, chests: 0 });
+  const boss = await survive(page, 60.6);
+  expect(boss).toMatchObject({ bossActive: true, miniBosses: 1, wave: 5 });
+  expect(boss.danger.filter(z => z.boss && z.left > 0)).toHaveLength(3);
+  await shot(page, 'm3-survival-boss-telegraph');
+  const reward = await survive(page, 74);
+  expect(reward.chests).toBe(1);
+  expect(reward.evolutions.length).toBeGreaterThan(boss.evolutions.length);
+  const next = await survive(page, 120);
+  expect(next).toMatchObject({ miniBosses: 2, wave: 9, survivalTime: 120, scene: 'PLAYING', completed: [], stickers: [] });
+  await tap(page, 'Pausa');
+  await tap(page, 'Inicio');
+  await page.locator('.arena img').evaluate(img => (img as HTMLImageElement).decode());
+  await page.reload();
+  await waitForGameReady(page);
+  expect((await state(page)).survivalRecord).toEqual({ seconds: 120, score: next.score });
+  await tap(page, 'Maestro');
+  expect((await state(page)).survivalRecord).toEqual({ seconds: 0, score: 0 });
+  await tap(page, 'Peque');
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  expect(await state(page)).toMatchObject({ mode: 'campaign', player: saved.player, chapterDone: saved.chapterDone, powers: saved.powers });
+  guard.assertNoErrors();
+});
+
+test('M3 · joystick y dash simultáneos, doble toque y HUD en vertical y apaisado', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const guard = await openGame(page);
+  await tap(page, 'Maestro');
+  await tap(page, 'Arena');
+  const session = await page.context().newCDPSession(page);
+  const stick = { x: 200, y: 536, id: 1 };
+  const button = (await page.getByRole('button', { name: 'Dash' }).boundingBox())!;
+  const finger = { x: button.x + button.width / 2, y: button.y + button.height / 2, id: 2 };
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stick] });
+  stick.x += 64;
+  stick.y -= 32;
+  await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [stick] });
+  await advanceGameTime(page, 650);
+  const start = await state(page);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stick, finger] });
+  await advanceGameTime(page, 150);
+  const moved = await state(page);
+  expect(moved.player.x - start.player.x).toBeGreaterThan(125);
+  expect(moved.player.y - start.player.y).toBeLessThan(-55);
+  expect(moved.dashing).toBe(true);
+  await expect(page.locator('#stick')).toBeVisible();
+  await shot(page, 'm3-tablet');
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await advanceGameTime(page, 2400);
+  await page.touchscreen.tap(345, 375);
+  await page.touchscreen.tap(345, 375);
+  expect((await state(page)).dashing).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await triggerGameAction(page, 'setDifficulty', 'aventurero');
+  await shot(page, 'm3-mobile-menu');
+  await tap(page, 'Arena');
+  await advanceGameTime(page, 1300);
+  await shot(page, 'm3-mobile-arena');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await shot(page, 'm3-landscape-arena');
+  await tap(page, 'Pausa');
+  await tap(page, 'Inicio');
+  await shot(page, 'm3-landscape-menu');
   guard.assertNoErrors();
 });

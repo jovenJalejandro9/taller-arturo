@@ -45,12 +45,12 @@ function silhouette(img: Surface, color: string) {
 
 // Preprint bevel, paper layers and the short cast shadow. The wider contact
 // shadow is separate so it can soften as the character leaves the ground.
-function cutout(img: HTMLImageElement, grain: Surface, photo: boolean, tint = 0) {
+function cutout(img: HTMLImageElement, grain: Surface, photo: boolean, tint = 0, visitor = false) {
   const w = Math.max(img.width, photo ? 256 : 196), h = Math.round(img.height * w / img.width);
-  const edge = Math.ceil(w * (photo ? .004 : .013)), pad = Math.ceil(w * .061);
+  const edge = Math.ceil(w * (visitor ? .036 : photo ? .004 : .013)), pad = Math.ceil(w * .061);
   const face = sheet(w + pad * 2, h + pad * 2, true);
   if (tint) face.filter = 'hue-rotate(' + tint + 'deg) saturate(1.7)';
-  else if (!photo) face.filter = 'saturate(.74) sepia(.17)';
+  else if (!photo && !visitor) face.filter = 'saturate(.74) sepia(.17)';
   face.drawImage(img, pad, pad, w, h);
   face.filter = 'none';
   if (!photo) {
@@ -102,7 +102,7 @@ export async function makeTextures(manifest: AssetManifest) {
       const c = sheet(220, 220 * img.height / img.width);
       c.drawImage(img, 0, 0, c.canvas.width, c.canvas.height);
       textures[key] = c.canvas;
-    } else textures[key] = cutout(img, grain, false);
+    } else textures[key] = cutout(img, grain, false, 0, key.startsWith('visitor-'));
   }));
   // The UI can swap goals mid-step. Keep PNG encoding off the input/render path.
   await Promise.all(Object.entries(textures).filter(([key]) => !key.startsWith('visitor-')).map(([key, img]) =>
@@ -145,6 +145,8 @@ export function fern(grain: Surface) {
     c.fillStyle = '#fffcc940'; c.fillRect(-2, -300, 2, 300);
     c.restore();
   }
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = '#072d2c67'; c.fillRect(0, 0, 480, 360);
   return c.canvas;
 }
 

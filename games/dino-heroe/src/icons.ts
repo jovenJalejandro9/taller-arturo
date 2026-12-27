@@ -13,6 +13,8 @@ const hand = '<path d="M42 88L16 54Q13 42 27 46L34 53L32 15Q37 2 47 15L49 39Q54 
 export const icons: Record<string, string> = {
   ...drawings, ...characters, ...terrain,
   ...Object.fromEntries([0, 1, 2, 3, 4].map(i => ['island' + i, island(i)])),
+  dash: svg(100, 100, '<path d="M22 19L50 50L22 81M55 19L83 50L55 81" stroke="#fff9cd" stroke-width="15" fill="none"/>'),
+  boomerang: icon('<path d="M7 67L40 14Q50 2 60 14L93 67Q94 92 77 84L50 50L23 84Q6 92 7 67Z" fill="#fd9c41"/><path d="M27 37L43 50M74 37L58 50" stroke="#bd4228" stroke-width="9"/><path d="M16 57L31 66M84 57L69 66" stroke="#59e9e9" stroke-width="8"/>'),
   play: svg(64, 64, '<path d="M15 10Q15 4 22 8L56 28Q61 32 56 36L22 56Q15 60 15 54Z" fill="white"/>'),
   next: white('M22 12L43 32L22 52'), back: white('M42 12L21 32L42 52'), pause: white('M21 14V50M43 14V50'),
   home: white('M7 30L32 9L57 30M14 28V54H25V39H39V54H50V28'),
