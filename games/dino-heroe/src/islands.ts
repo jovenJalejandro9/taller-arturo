@@ -67,8 +67,8 @@ export function island(i: number) {
   const { land, path, shade, water } = worlds[i];
   return svg(880, 530, `
    ${gradient('turf', land[0], land[1])}
-   <ellipse cx="437" cy="391" rx="424" ry="128" fill="#0c589d" opacity=".29"/>
-   <ellipse cx="437" cy="369" rx="415" ry="125" fill="${shade}" stroke="#cfffff" stroke-width="9"/>
+   <ellipse cx="437" cy="391" rx="424" ry="128" fill="#473320" opacity=".29"/>
+   <ellipse cx="437" cy="369" rx="415" ry="125" fill="${shade}" stroke="#ffecb8" stroke-width="9"/>
    <ellipse cx="437" cy="341" rx="410" ry="121" fill="url(#turf)" stroke="${shade}" stroke-width="6"/>
    ${panorama(i)}
    <path d="M88 319Q137 276 243 294Q339 321 426 299Q566 271 791 327L745 401L177 409Z" fill="url(#turf)"/>
@@ -82,18 +82,6 @@ export function island(i: number) {
    ${Array.from({ length: 19 }, (_, j) => put(134 + ((j * 193) % 613), 312 + (j * 83 % 93), .23, flower(0, 0, j % 2 ? 'white' : '#ff8294'))).join('')}`);
 }
 
-export function vista(i: number) {
-  const { sky } = worlds[i];
-  return svg(1400, 850, `
-  ${gradient('air', sky[0], sky[1])}${gradient('sea', '#42eadd', '#138bea')}
-  <rect width="1400" height="850" fill="url(#air)"/>
-  <circle cx="980" cy="191" r="97" fill="white" opacity=".2"/><circle cx="980" cy="191" r="76" fill="#fff8b0"/>
-  ${put(-110, 110, 1.71, cloud)}${put(859, 214, 1.39, cloud)}
-  <g fill="white">${Array.from({ length: 43 }, (_, j) => `<circle cx="${j * 373 % 1400}" cy="${j * 137 % 512}" r="${j % 4 + 1}" opacity=".58"/>`).join('')}</g>
-  <g fill="${worlds[i].shade}" opacity=".44">${Array.from({ length: 12 }, (_, j) => arch(106 * j + 72, 563, 156, 132 + 117 * Math.cos(j * 2.7), worlds[i].shade)).join('')}</g>
-  <rect y="552" width="1400" height="300" fill="url(#sea)"/>
-  ${Array.from({ length: 51 }, (_, j) => `<path d="M${j * 431 % 1400} ${559 + j * 227 % 288}q22 5 51 0" stroke="white" stroke-width="5" opacity=".47" fill="none"/>`).join('')}`);
-}
 export const terrain: Record<string, string> = {};
 worlds.forEach((_, i) => props[i].forEach((body, j) => {
   terrain['prop' + i + j] = svg(260, 300, put(130, 271, 1, body));

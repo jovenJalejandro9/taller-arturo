@@ -85,3 +85,22 @@ Con los cuatro héroes y la semilla 12345 se completaron 420 recorridos de las 1
 - En verde `npm -w games/dino-heroe run check:v2` y `node games/dino-heroe/scripts/sim-duration.mjs N 12345` para N de 0 a 3. Vite mantiene el aviso de tamaño del paquete de Phaser.
 - Se comprobaron 1.264 guardados, 125 de ellos con carta pendiente, los 75 guardados por capítulo, los cambios de héroe, ambos portales, globos, los cinco patrones táctiles y la gestión de errores y eventos tardíos de la cola de voces con un doble de Howler.
 - La suite pasa de 6 a 9 pruebas. Comprueba también solapes, encuadre, inactividad hasta la victoria, recarga en cartas, repetición sin pérdida de progreso y globos en móvil horizontal de 844×390. Queda ejecutar la suite ampliada y revisar sus capturas con el orquestador. Pendientes la escucha y el rendimiento en tablet física.
+
+## M2 · 27 de diciembre de 2026 · Libro de papel
+
+Se han integrado los cinco escenarios, cinco dinos cosidos, el huevo y el cristal del manifiesto. En la arena se superponen el camino cosido, los decorados, sombras sensibles a la altura, luz de los poderes y helechos en primer plano. El héroe se inclina, da pasos con rebote y lleva una capa plegada con resorte. Los visitantes reaccionan al impacto de forma individual, con destello, retroceso, estrellas y confeti. El jefe regresa al centro tras cada abrazo.
+
+Portada, mapa, nido, álbum, HUD, joystick, pausa, cartas y premios comparten cartulina crema y kraft, costuras y latón. Los corazones representan amistades y abrazos. Se han retirado todas las locuciones y su cola. Los impactos combinan papel, madera y un golpe grave. El acompañamiento original de Web Audio cambia con la isla. El manifiesto de esta entrega carece de MP3 musicales. La conmutación de las pistas opcionales de isla, jefe y victoria se ha verificado con un doble de Howler.
+
+### Campaña y comprobaciones locales
+
+- `npm -w games/dino-heroe run typecheck` terminó sin errores.
+- `npm -w games/dino-heroe run build` terminó correctamente. Vite avisó del tamaño del paquete que contiene Phaser (1.620 kB antes de gzip).
+- `node games/dino-heroe/scripts/check-adventure.mjs` comprobó 1.264 guardados, 125 con cartas pendientes, 75 puntos de reanudación antiguos, los dos portales, 13 tipos de misión, ocho poderes, 45 pegatinas distintas, cinco patrones de jefe y los 12 recursos de papel en disco. También verificó el aviso y el impacto retardado del meteorito.
+- `node games/dino-heroe/scripts/sim-duration.mjs N 12345` pasó para N de 0 a 3. Se completaron 420 rutas de fase entre los cuatro héroes, siete perfiles de entrada y 15 fases. Se conservan las 90 misiones y la asistencia sin intervención. Con joystick, Rex completó la campaña en 52 min 18,73 s, Trini en 52 min 18,48 s, Pipo en 47 min 43,30 s y Brisa en 52 min 15,72 s.
+
+### Playwright y revisión visual
+
+- `SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-heroe-M2/screenshots" npx playwright test games/dino-heroe/tests/e2e` pasó las 10 pruebas en Chromium en 3,1 min con Vite en el puerto 4273 y `?testMode=true&seed=12345`. Sin errores de consola, página, red ni WebGL. Se comprobó la carga de los 12 recursos, el movimiento, los dos pasos de destello, las pausas de impacto de tres y siete pasos, el retroceso y la atracción de los cristales.
+- Se revisaron las 66 capturas en 1280×720, 1024×768, 768×1024, 390×844 y 844×390. Las cinco principales son `m2-menu.png`, `m2-world1-pradera.png`, `m2-upgrade.png`, `m2-boss.png` y `m2-tablet.png`. Se comprobó el encuadre de los cinco jefes, los controles de pausa y la distribución de las cartas. En `844x390-globos.png` la guía de fruta ya deja libres ambos globos visibles.
+- M2 queda en `ready_for_review`. Para la revisión previa a la integración se recomienda probar el sonido y la fluidez en una tablet física. Las pruebas usaron tamaños de pantalla y entrada táctil de Chromium.

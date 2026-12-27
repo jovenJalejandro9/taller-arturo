@@ -52,7 +52,7 @@
     {
       "id": "M2",
       "title": "Transformación AAA Papercraft Pop-Up multicapa, físicas de combate Brawl Stars x Vampire Survivors y audio táctil",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-heroe/src/**",
