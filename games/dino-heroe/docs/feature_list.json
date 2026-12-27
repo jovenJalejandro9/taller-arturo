@@ -80,6 +80,37 @@
         "m2-boss.png",
         "m2-tablet.png"
       ]
+    },
+    {
+      "id": "M3",
+      "title": "Estándar AAA v4: 3 dificultades con corazones reales, Dash con i-frames, física de masas boids + bolos, evoluciones de armas y Modo Supervivencia Infinita",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-heroe/src/**",
+        "games/dino-heroe/tests/**",
+        "games/dino-heroe/scripts/**",
+        "games/dino-heroe/index.html",
+        "games/dino-heroe/docs/PLAN.md",
+        "games/dino-heroe/docs/PROGRESS.md",
+        "games/dino-heroe/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Selector de 3 dificultades reales persistido en localStorage (Peque 3-4 inmortal y amable, Aventurero 5-7 con 5 corazones reales y enemigos que atacan con telegrafiado, Maestro Reto con 3 corazones, sin auto-elección de cartas y pantalla de Derrota/Reintentar si pierdes)",
+        "Físicas de combate AAA: separación real de masas entre enemigos (boids/repulsión suave para que nunca se apilen), empuje en cadena (knockback estilo bolos que derriba enemigos detrás), proyectiles con físicas reales (búmeran, rebotes) y botón/gesto táctil de Dash rápido con invulnerabilidad (i-frames) y estela de papel",
+        "Sistema de Evoluciones y Sinergias de armas (combinar pares de poderes a nivel alto desbloquea súper-armas evolucionadas con aura visual en el héroe y efectos espectaculares)",
+        "Modo Arena de Supervivencia Infinita con oleadas crecientes sin fin, mini-jefes cada 60 s con zonas de peligro rojas telegrafiadas en el suelo, cofres de evolución y récord de tiempo/puntuación persistido en localStorage",
+        "Salto visual en 4 planos: enemigos troquelados con siluetas y expresiones claras por familia, evolución visual visible en el héroe al subir de nivel, sombra de contacto reactiva al salto/dash y primer plano teatral en paralaje 1.3x",
+        "Mantiene las 15 fases y 90 misiones de campaña, window.__GAME_DEBUG__ completo (incluyendo difficulty, mode, hp, maxHp, dashCooldown, evolutions, survivalTime, wave) y cero voces creepy; typecheck, build y Playwright en puerto 4273 pasan en verde con todas las capturas M3 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-heroe run typecheck && npm -w games/dino-heroe run build && npx playwright test games/dino-heroe/tests/e2e",
+      "screenshots_required": [
+        "m3-menu-modes.png",
+        "m3-dash-combat-boids.png",
+        "m3-evolution-upgrade.png",
+        "m3-survival-boss-telegraph.png",
+        "m3-tablet.png"
+      ]
     }
   ]
 }

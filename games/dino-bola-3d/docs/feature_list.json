@@ -93,6 +93,37 @@
         "m2-win.png",
         "m2-tablet.png"
       ]
+    },
+    {
+      "id": "M3",
+      "title": "Estándar AAA v4: Terreno 3D con relieve físico (cuestas/rampas + gravedad real), inercia por masa y bamboleo Katamari, 3 dificultades y Modo Duelo vs Bolas Rivales + Reto Contrarreloj",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-bola-3d/src/**",
+        "games/dino-bola-3d/tests/**",
+        "games/dino-bola-3d/scripts/**",
+        "games/dino-bola-3d/index.html",
+        "games/dino-bola-3d/docs/PLAN.md",
+        "games/dino-bola-3d/docs/PROGRESS.md",
+        "games/dino-bola-3d/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Terreno 3D con relieve físico real (heightfield continuo de colinas, cuestas, cuencas y rampas de salto) sincronizado entre la malla visual Three.js y la simulación física con gravedad vertical real (vy), aceleración en bajada, esfuerzo en subida y aterrizaje con squash y polvo",
+        "Física Katamari por masa e inercia: al crecer y cargar juguetes pegados aumenta el momento de inercia real, los objetos grandes recién absorbidos provocan un bamboleo asimétrico temporal visible y los dinos gigantes empujan/rebotan la bola cuando aún es pequeña",
+        "Selector de 3 dificultades reales persistido en localStorage (Peque 3-4 sin reloj, Aventurero 5-7 con objetivos más exigentes y objetos que huyen, Maestro Reto con contrarreloj real y colisiones más duras)",
+        "Dos modos rejugables nuevos además de los 20 niveles y Modo Libre: Modo Duelo Katamari (contra 2 bolas rivales IA que crecen, roban objetos y pueden ser absorbidas si las superas en tamaño) y Modo Reto Contrarreloj (alcanza el tamaño meta antes de 90 s con tabla de récords)",
+        "Mejora de contraste de materiales 3D Papercraft (cartón mate corrugado, pan de oro especular, papel vegetal/celofán translúcido), sombra de contacto separada al saltar y objetos pegados que sobresalen y vibran al rodar",
+        "Mantiene window.__GAME_DEBUG__ completo (incluyendo difficulty, mode, terrainHeight, vy, massInertia, wobble, rivals, timer) y cero voces creepy; typecheck, build y Playwright en puerto 4271 pasan en verde con todas las capturas M3 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-bola-3d run typecheck && npm -w games/dino-bola-3d run build && npx playwright test games/dino-bola-3d/tests/e2e",
+      "screenshots_required": [
+        "m3-menu-modes.png",
+        "m3-hills-ramps.png",
+        "m3-duel-rivals.png",
+        "m3-time-attack.png",
+        "m3-tablet.png"
+      ]
     }
   ]
 }

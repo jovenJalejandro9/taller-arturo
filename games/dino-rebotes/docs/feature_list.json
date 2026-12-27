@@ -101,6 +101,36 @@
         "m3-fever.png",
         "m3-tablet.png"
       ]
+    },
+    {
+      "id": "M4",
+      "title": "Estándar AAA v4: Física con efecto Magnus y pivotes elásticos, 3 dificultades con bolas limitadas reales, Modo Duelo (2 Jugadores en la misma tablet y vs CPU) y tableros reactivos por bioma",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-rebotes/src/**",
+        "games/dino-rebotes/tests/**",
+        "games/dino-rebotes/scripts/**",
+        "games/dino-rebotes/index.html",
+        "games/dino-rebotes/docs/PLAN.md",
+        "games/dino-rebotes/docs/PROGRESS.md",
+        "games/dino-rebotes/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Físicas mejoradas sobre el integrador 60Hz x 8 substeps: efecto Magnus (curvatura física sutil del huevo en vuelo según su spin tras rozar pivotes), pivotes montados sobre micro-muelles que ceden y vibran físicamente al golpearlos, y bloques móviles/escudos giratorios que transfieren su velocidad tangencial",
+        "Selector de 3 dificultades reales persistido en localStorage (Peque 3-4 con recarga amable y guía larga, Aventurero 5-7 con bolas limitadas y guía media, Maestro Reto con bolas estrictas, sin recarga gratis, derrota real si se agotan y guía corta)",
+        "Modo Duelo integrado jugable de dos formas: Duelo 2 Jugadores por turnos en la misma tablet (Jugador 1 vs Jugador 2 sobre el mismo tablero con marcador de puntos por turno) y Duelo vs Dino CPU (IA que calcula ángulos reales y apunta visiblemente)",
+        "Mejora visual por bioma y profundidad en 4 planos: pivotes con siluetas y brillos temáticos por mundo, elementos del escenario vivos que reaccionan a la cadena de combos (cascada, luciérnagas, burbujas, chispas de cráter), primer plano teatral sutil y animaciones distintas del anfitrión al activar cada poder",
+        "Conserva los 5 mundos y 40 niveles, window.__GAME_DEBUG__ completo (incluyendo difficulty, mode, duelTurn, duelScores, magnusSpin, springDisplacements) y cero voces creepy; typecheck, build y Playwright en puerto 4272 pasan en verde con todas las capturas M4 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-rebotes run typecheck && npm -w games/dino-rebotes run build && npx playwright test games/dino-rebotes/tests/e2e",
+      "screenshots_required": [
+        "m4-menu-difficulty-duel.png",
+        "m4-duel-2p.png",
+        "m4-duel-cpu.png",
+        "m4-magnus-spring-board.png",
+        "m4-tablet.png"
+      ]
     }
   ]
 }
