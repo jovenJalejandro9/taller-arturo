@@ -1,13 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
-import { advanceGameTime, attachErrorGuards, captureScreenshot, getGameState, waitForGameReady } from '@arturo/qa-harness';
+import { advanceGameTime, attachErrorGuards, captureScreenshot, triggerGameAction, getGameState, waitForGameReady } from '@arturo/qa-harness';
 import type { State } from '../../src/main';
 import { worlds } from '../../src/content';
 import { saveKey } from '../../src/save';
 
 const url = 'http://127.0.0.1:4271/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-bola-3d-M2', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-bola-3d-M3', 'screenshots');
+// On Macs use ANGLE's hardware backend for WebGL. CI can still request the
+// repository's software renderer to run without an attached GPU.
+if (process.platform === 'darwin' && !process.env.CI) {
+  test.use({ launchOptions: { args: ['--enable-gpu', '--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] } });
+}
 let server: ViteDevServer;
 test.beforeAll(async () => {
   server = await createServer({
@@ -246,6 +251,8 @@ test('Tolera un guardado truncado y el teclado controla la partida', async ({ pa
 });
 
 test('Guarda cada isla antes de cruzar, reanuda y permite repetir desde cero', async ({ page }) => {
+  // Two full page reloads recreate WebGL and compile shaders three times.
+  test.setTimeout(240_000);
   const guard = await start(page);
   for (let island = 0; island < 3; island++) {
     await page.locator('#play').click();
@@ -269,6 +276,7 @@ test('Guarda cada isla antes de cruzar, reanuda y permite repetir desde cero', a
 });
 
 test('La ayuda cruza las orillas con el dedo fijo o ausente y nunca completa el modo libre', async ({ page }) => {
+  test.setTimeout(240_000);
   const guard = await start(page);
   for (const [level, x] of [[5, 0], [1, 1], [14, 1], [12, 0]]) {
     await page.evaluate(([id, dx]) => {
@@ -441,6 +449,176 @@ test('M2 · los cierres de las tarjetas dejan visibles los nombres de cada mundo
       if (width === 390 || width === 844) await captureScreenshot(page, join(shots, width + '-' + screen + '.png'));
     }
     if (screen === 'inicio') await page.locator('#play').click();
+  }
+  guard.assertNoErrors();
+});
+
+const snapshot = async (page: Page, name: string) => {
+  await settled(page);
+  await captureScreenshot(page, join(shots, 'm3-' + name + '.png'));
+};
+
+test('M3 · dificultad persistente, huidas, empuje de gigantes y derrota de Maestro', async ({ page }) => {
+  const guard = await start(page);
+  await page.locator('#aventurero').click();
+  await page.reload();
+  await waitForGameReady(page);
+  await expect(page.locator('#aventurero')).toHaveAttribute('aria-pressed', 'true');
+  await snapshot(page, 'menu-modes');
+  await page.locator('#world1').click();
+  await page.locator('#level1').click();
+  const first = await state(page);
+  expect(first).toMatchObject({ difficulty: 'aventurero', remaining: 10, timer: null });
+  await advanceGameTime(page, 400);
+  expect((await state(page)).next!.z).toBeLessThan(first.next!.z);
+  await advanceGameTime(page, 16000);
+  expect((await state(page)).assist).toBe(0);
+  const hits = await page.evaluate(() => {
+    const debug = window.__GAME_DEBUG__!;
+    debug.triggerAction!('batch', true);
+    const hits = ['peque', 'maestro'].map(key => {
+      debug.triggerAction!('setDifficulty', key);
+      debug.loadLevel!(4);
+      const b = (debug.getState() as State).boss!;
+      debug.teleport!(b.x + 1.3, b.z);
+      debug.advanceTime(1000 / 60);
+      return debug.getState() as State;
+    });
+    debug.triggerAction!('batch', false);
+    return hits;
+  });
+  expect(hits[0].timer).toBeNull();
+  expect(hits[0].velocity!.x).toBeGreaterThan(1);
+  expect(hits[1].velocity!.x).toBeGreaterThan(hits[0].velocity!.x);
+  expect(hits[1].vy).toBeGreaterThan(0);
+  expect(hits[1].remaining).toBeGreaterThan(hits[0].remaining!);
+  await advanceGameTime(page, hits[1].timer! * 1000);
+  expect(await state(page)).toMatchObject({ scene: 'RESULT', outcome: 'timeout', timer: 0, stickers: [] });
+  await page.locator('#restart').click();
+  expect(await state(page)).toMatchObject({ level: 4, mode: 'campaign', zone: 0, elapsedSeconds: 0 });
+  guard.assertNoErrors();
+});
+
+test('M3 · pendientes, salto por inercia, sombra y aterrizaje en la cuenca', async ({ page }) => {
+  const guard = await start(page);
+  await triggerGameAction(page, 'setMode', 'free');
+  const speeds = await page.evaluate(() => {
+    const debug = window.__GAME_DEBUG__!;
+    debug.triggerAction!('batch', true);
+    const speeds = [-1, 1].map(z => {
+      debug.teleport!(2.85, -4.05);
+      debug.triggerAction!('stick', [0, z]);
+      debug.advanceTime(200);
+      return Math.abs((debug.getState() as State).velocity!.z);
+    });
+    debug.teleport!(2.85, 0);
+    debug.triggerAction!('stick', [0, -1]);
+    debug.triggerAction!('turbo');
+    debug.advanceTime(300);
+    debug.triggerAction!('batch', false);
+    return speeds;
+  });
+  expect(speeds[1]).toBeGreaterThan(speeds[0] + 0.6);
+  await snapshot(page, 'hills-ramps');
+  await advanceGameTime(page, 900);
+  const air = await state(page);
+  expect(air.vy).toBeGreaterThan(2);
+  expect(air.clearance).toBeGreaterThan(1);
+  expect(air.motion.shadowY).toBeCloseTo(air.terrainHeight, 1);
+  expect(air.motion.shadowOpacity).toBeLessThan(0.7);
+  expect(air.player!.y).toBeCloseTo(air.terrainHeight + air.clearance + air.size! / 2);
+  await advanceGameTime(page, 420);
+  expect((await state(page)).vy).toBeLessThan(0);
+  await snapshot(page, 'air');
+  await advanceGameTime(page, 750);
+  const landed = await state(page);
+  expect(landed).toMatchObject({ clearance: 0, landings: 1, jumps: 1 });
+  expect(landed.terrainHeight).toBeLessThan(-1);
+  expect(landed.motion.dust).toBeGreaterThan(0);
+  expect(landed.motion.landing).toBeGreaterThan(0.5);
+  await snapshot(page, 'landing');
+  guard.assertNoErrors();
+});
+
+test('M3 · Duelo por los mismos juguetes, bamboleo por masa, absorción y revancha', async ({ page }) => {
+  const guard = await start(page);
+  await page.locator('#duel').click();
+  const before = await state(page);
+  expect(before.rivals).toHaveLength(2);
+  await page.keyboard.down('ArrowRight');
+  await advanceGameTime(page, 350);
+  await snapshot(page, 'duel-rivals');
+  await advanceGameTime(page, 800);
+  await page.keyboard.up('ArrowRight');
+  const race = await state(page);
+  expect(race.massInertia).toBeGreaterThan(before.massInertia);
+  expect(race.wobble).toBeGreaterThan(0.08);
+  expect(race.motion.attached).toBeGreaterThan(0);
+  race.rivals.forEach((r, i) => {
+    expect(r.size).toBeGreaterThan(before.rivals[i].size);
+    expect(r.count).toBeGreaterThan(0);
+    expect(r.x).not.toBe(before.rivals[i].x);
+  });
+  await page.evaluate(() => {
+    const debug = window.__GAME_DEBUG__!;
+    for (let i = 0; i < 2; i++) {
+      const r = (debug.getState() as State).rivals[i];
+      debug.teleport!(r.x, r.z);
+      debug.advanceTime(17);
+    }
+  });
+  const result = await state(page);
+  expect(result).toMatchObject({ scene: 'RESULT', outcome: 'won', stickers: [] });
+  expect(result.rivals.every(r => r.absorbed)).toBe(true);
+  await page.locator('#restart').click();
+  await advanceGameTime(page, 60000);
+  expect(await state(page)).toMatchObject({ scene: 'RESULT', outcome: 'outgrown' });
+  await page.locator('#home').click();
+  expect((await state(page)).scene).toBe('MENU');
+  guard.assertNoErrors();
+});
+
+test('M3 · Contrarreloj 90 s, pausa, récord local con joystick y reintento', async ({ page }) => {
+  const guard = await start(page);
+  await page.locator('#maestro').click();
+  await page.locator('#timeAttack').click();
+  expect(await state(page)).toMatchObject({ mode: 'timeAttack', timer: 90 });
+  await page.locator('#pause').click();
+  await advanceGameTime(page, 5000);
+  expect((await state(page)).timer).toBe(90);
+  await page.locator('#resume').click();
+  await advanceGameTime(page, 90000);
+  expect(await state(page)).toMatchObject({ outcome: 'timeout', timer: 0, records: { maestro: [] } });
+  await page.locator('#restart').click();
+  const win = await page.evaluate(() => {
+    const debug = window.__GAME_DEBUG__!;
+    debug.triggerAction!('batch', true);
+    const directions = [[2,0],[0,-2],[-2,0],[0,-2],[2,0],[0,2],[-2,0],[0,2]];
+    for (let n = 0; n < 45 && debug.getState().scene === 'PLAYING'; n++) {
+      debug.triggerAction!('stick', directions[n % 8]);
+      debug.advanceTime(2000);
+    }
+    debug.triggerAction!('batch', false);
+    return debug.getState() as State;
+  });
+  expect(win).toMatchObject({ outcome: 'won', records: { maestro: [win.elapsedSeconds], peque: [] }, stickers: [] });
+  expect(win.size).toBeGreaterThanOrEqual(win.goal!);
+  await snapshot(page, 'records');
+  await page.reload();
+  await waitForGameReady(page);
+  expect((await state(page)).records.maestro).toEqual(win.records.maestro);
+  await page.locator('#timeAttack').click();
+  await page.keyboard.down('ArrowRight');
+  await advanceGameTime(page, 1740);
+  await page.keyboard.up('ArrowRight');
+  await snapshot(page, 'time-attack');
+  for (const [width, height] of [[1024, 768], [768, 1024], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await advanceGameTime(page, 20);
+    const hud = await page.locator('#pause,#timer,#meter,#difficulty,#size,#turbo,#home')
+      .evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    expect(hud.every(r => r.left >= 0 && r.right <= width && r.top >= 0 && r.bottom <= height && r.width > 0)).toBe(true);
+    await snapshot(page, width === 1024 ? 'tablet' : 'time-' + width);
   }
   guard.assertNoErrors();
 });

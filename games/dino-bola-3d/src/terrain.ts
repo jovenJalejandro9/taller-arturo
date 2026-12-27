@@ -3,6 +3,7 @@ import { SeededRng } from '@arturo/game-core';
 import type { Game } from './game';
 import { paper } from './paper';
 import { Scenery } from './scenery';
+import { ramps, type Relief } from './relief';
 import { worlds } from './content';
 
 const pi = Math.PI;
@@ -105,6 +106,20 @@ const print = `
   sand *= .78+.22*smoothstep(.002,.012,d);
   vec3 ink = mix(water, sand, smoothstep(.001,.003,d));
   if(!sea) {
+    // Printed racing stripes, cream stitching and three folded chevrons.
+    for (int i=0; i<3; i++) {
+      vec4 ramp = runways[i];
+      vec2 lane = (p - ramp.xy) / ramp.zw;
+      float w = abs(lane.x);
+      float t = -lane.y;
+      if (w < .6 && t >= 0. && t <= 1.) {
+        vec3 dye = mix(vec3(.87,.133,.035),vec3(1.,.51,.045),t);
+        if (w>.49) dye = vec3(.55,.08,.019);
+        float mark = fract((t + w*.34)*3.);
+        if (w>.56 || w>.51 && fract(t*18.)<.6 || (w<.39 && mark>.43 && mark<.79)) dye = vec3(1.,.93,.63);
+        ink = dye * (.91+.09*step(.5,fract(t*12.)));
+      }
+    }
     float edge = length(p);
     float stitch = step(.42,fract(atan(p.y,p.x)*63.662));
     ink = mix(ink,vec3(1.,.79,.46),step(.99,edge)+.68*stitch*(1.-smoothstep(.001,.002,abs(edge-.981))));
@@ -114,12 +129,38 @@ const print = `
 `;
 
 const circle = new T.CircleGeometry(1, 128);
-const edge = new T.CylinderGeometry(1, 1, 1, 128);
+const edge = new T.CylinderGeometry(1, 1, 1, 128, 1, true);
+const runways = ramps.map(r => new T.Vector4(r.u, r.v, r.width, r.run));
+
+function islandMesh(field: Relief) {
+  const n = field.divisions;
+  const geometry = new T.PlaneGeometry(2, 2, n, n);
+  const position = geometry.getAttribute('position');
+  for (let k = 0; k < position.count; k++) {
+    const x = position.getX(k), y = position.getY(k);
+    // Only the flat perimeter is trimmed. PlaneGeometry splits each cell
+    // from bottom left to top right, just like Relief.height.
+    const d = Math.max(1, Math.hypot(x, y));
+    position.setXYZ(k, x / d, y / d, field.samples[k] / field.radius);
+  }
+  const faces = geometry.index!.array;
+  const indices: number[] = [];
+  for (let i = 0; i < faces.length; i += 3) {
+    const k = faces[i];
+    if (Math.hypot(k % (n + 1) - n / 2, Math.floor(k / (n + 1)) - n / 2) <= n / 2 + 1) {
+      indices.push(faces[i], faces[i+1], faces[i+2]);
+    }
+  }
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 const box = new T.BoxGeometry();
 const bridgeColors = [0xffba57, 0xffd883, 0xd66e31, 0xff6742].map(color => new T.Color(color));
 const wood = paper('kraft', false);
 
 export class Terrain extends T.Group {
+  private islands: T.BufferGeometry[] = [];
   private floor?: T.Texture;
   private level = 0;
   private water: T.MeshStandardMaterial[] = [];
@@ -129,6 +170,8 @@ export class Terrain extends T.Group {
   private rim = paper('kraft', false);
 
   build(game: Game) {
+    this.islands.forEach(g => g.dispose());
+    this.islands = [];
     this.clear();
     this.bridges.forEach(bridge => bridge.dispose());
     this.bridges = [];
@@ -144,19 +187,21 @@ export class Terrain extends T.Group {
       this.floor = floorMap(id, (game.level - 1) % 4);
       this.level = game.level;
     }
-    const surface = (z: number, r: number, repeats: number, sea = false) => {
+    const surface = (z: number, r: number, repeats: number, field?: Relief) => {
+      const sea = !field;
       const material = paper('card', false);
       material.map!.repeat.setScalar(repeats * 12);
       material.map!.anisotropy = 4;
       material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, {
-          time: this.time, pattern: { value: this.floor }, blue: { value: new T.Color(game.biome.sea) },
+          time: this.time, runways: { value: runways }, pattern: { value: this.floor }, blue: { value: new T.Color(game.biome.sea) },
           repeats: { value: repeats }, biome: { value: id }, sea: { value: sea },
         });
         shader.vertexShader = 'varying vec2 uvSheet;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\n uvSheet = position.xy;');
         shader.fragmentShader = `varying vec2 uvSheet;
           uniform sampler2D pattern;
+          uniform vec4 runways[3];
           uniform vec3 blue;
           uniform float time, repeats;
           uniform int biome;
@@ -164,21 +209,23 @@ export class Terrain extends T.Group {
           ` + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + print);
       };
       this.water.push(material);
-      const top = new T.Mesh(circle, material);
+      const geometry = field ? islandMesh(field) : circle;
+      if (field) this.islands.push(geometry);
+      const top = new T.Mesh(geometry, material);
       top.receiveShadow = true;
       if (sea) top.renderOrder = 1;
       top.rotation.x = -pi / 2;
-      top.position.set(0, sea ? -0.46 : 0, z);
+      top.position.set(0, sea ? -6.5 : 0, z);
       top.scale.setScalar(r);
       this.add(top);
     };
-    surface(-120, 480, 21, true);
+    surface(-120, 480, 21);
     for (const [index, zone] of game.zones.entries()) {
       const { center, radius, scale } = zone;
-      surface(center, radius, radius / (15 * scale));
+      surface(center, radius, radius / (15 * scale), zone.field);
       const rim = new T.Mesh(edge, this.rim);
-      rim.position.set(0, -0.31, center);
-      rim.scale.set(radius + 0.09, 0.56, radius + 0.09);
+      rim.position.set(0, -3.32, center);
+      rim.scale.set(radius, 6.6, radius);
       this.add(rim);
       if (index === 2) break;
       // Planks and bollards share the same box and lighting.
