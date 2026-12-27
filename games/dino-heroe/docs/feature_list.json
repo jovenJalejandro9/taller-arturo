@@ -84,7 +84,7 @@
     {
       "id": "M3",
       "title": "Estándar AAA v4: 3 dificultades con corazones reales, Dash con i-frames, física de masas boids + bolos, evoluciones de armas y Modo Supervivencia Infinita",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-heroe/src/**",

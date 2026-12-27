@@ -104,3 +104,24 @@ Portada, mapa, nido, álbum, HUD, joystick, pausa, cartas y premios comparten ca
 - `SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-heroe-M2/screenshots" npx playwright test games/dino-heroe/tests/e2e` pasó las 10 pruebas en Chromium en 3,1 min con Vite en el puerto 4273 y `?testMode=true&seed=12345`. Sin errores de consola, página, red ni WebGL. Se comprobó la carga de los 12 recursos, el movimiento, los dos pasos de destello, las pausas de impacto de tres y siete pasos, el retroceso y la atracción de los cristales.
 - Se revisaron las 66 capturas en 1280×720, 1024×768, 768×1024, 390×844 y 844×390. Las cinco principales son `m2-menu.png`, `m2-world1-pradera.png`, `m2-upgrade.png`, `m2-boss.png` y `m2-tablet.png`. Se comprobó el encuadre de los cinco jefes, los controles de pausa y la distribución de las cartas. En `844x390-globos.png` la guía de fruta ya deja libres ambos globos visibles.
 - M2 queda en `ready_for_review`. Para la revisión previa a la integración se recomienda probar el sonido y la fluidez en una tablet física. Las pruebas usaron tamaños de pantalla y entrada táctil de Chromium.
+
+## M3 · 27 de diciembre de 2026 · Combate y Arena infinita
+
+La portada permite elegir Peque, Aventurero o Maestro antes de entrar en la campaña o en Arena. Peque es inmortal y conserva el guía. Aventurero tiene cinco corazones y Maestro tres. Los círculos rojos anticipan el impacto. Se puede esquivar con el botón Dash, un doble toque o la barra espaciadora. En ambas dificultades con corazones, las cartas esperan al jugador y la derrota permite reintentar.
+
+El retroceso mueve a los enemigos y puede derribar a la siguiente fila. Hay búmeranes que vuelven al héroe y cristales que rebotan. Cuatro parejas de poderes desbloquean evoluciones con aura. Los enemigos tienen nuevas siluetas y expresiones, el héroe gana una insignia, su sombra se encoge al elevarse y los helechos del primer plano se desplazan a 1,3×.
+
+Arena cambia de oleada cada 15 s y llama a un minijefe cada minuto de juego activo. Los cofres completan evoluciones. Los récords de tiempo y puntos se guardan por dificultad. La primera prueba de dos minutos descubrió que el sonido del cofre de Arena también activaba la entrega de una pegatina. Se restringió esa entrega a los cofres de campaña.
+
+### Verificación de la simulación
+
+- `npm -w games/dino-heroe run typecheck` pasó sin errores. `npm -w games/dino-heroe run build` generó la versión de producción. Vite avisó del tamaño del paquete con Phaser, de 1.639,37 kB antes de gzip.
+- `node games/dino-heroe/scripts/check-adventure.mjs` comprobó 1.272 guardados, 130 con carta pendiente, los 75 puntos antiguos, las 45 pegatinas, la vida al reanudar, las pistas opcionales sin locuciones y los 12 recursos de papel. En cada dificultad, la simulación de 360 s de Arena alcanzó la oleada 25, con seis minijefes, cinco cofres abiertos y las cuatro evoluciones.
+- `node games/dino-heroe/scripts/sim-duration.mjs N 12345` pasó con N de 0 a 3. Se completaron 420 recorridos de fase en Peque con siete perfiles de entrada. Se mantienen los cinco mundos y las 90 misiones de las 15 fases. Con joystick, los tiempos de campaña fueron 52 min 18,58 s con Rex, 52 min 18,03 s con Trini, 47 min 43,35 s con Pipo y 52 min 17,82 s con Brisa.
+
+### Playwright y revisión visual
+
+- `SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-heroe-M3/screenshots" npx playwright test games/dino-heroe/tests/e2e` pasó las 13 pruebas en Chromium en 5,7 min, con Vite en `127.0.0.1:4273` y `?testMode=true&seed=12345`. Sin errores de consola, página, WebGL ni carga de recursos. La ejecución requirió permiso para abrir el puerto local.
+- Se comprobó el daño del mismo ataque con y sin dash, la separación de los rivales, la transmisión del golpe, la vuelta del búmeran, el rebote del cristal, las cartas manuales, la derrota y el reintento. Se verificaron los minijefes a los 60 y 120 s, el cofre, la recuperación del récord al recargar y el aislamiento de las pegatinas y del punto de reanudación. Se probó el segundo dedo con el joystick activo y el doble toque.
+- Se revisaron las 77 capturas de `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-heroe-M3/screenshots`, 11 de M3 y 66 de regresión. Las obligatorias son `m3-menu-modes.png`, `m3-dash-combat-boids.png`, `m3-evolution-upgrade.png`, `m3-survival-boss-telegraph.png` y `m3-tablet.png`. Se comprobó la legibilidad del héroe, las cartas, los avisos y el HUD, con los botones dentro de pantalla en 1280×720, 1024×768, 768×1024, 390×844 y 844×390.
+- M3 queda en `ready_for_review`. Siguiente paso recomendado para Alex y Gemini antes de integrar en `main` — revisar el diff y las capturas, y probar el tacto, la fluidez y el sonido en una tablet física. La prueba táctil se hizo en Chromium.

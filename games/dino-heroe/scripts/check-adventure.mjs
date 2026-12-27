@@ -217,3 +217,45 @@ assert.equal(win.plays, 1);
 sound.mute(true);
 assert.equal(win.stopped, true);
 console.log('OK · pistas opcionales de isla, jefe y victoria, carga tardía, respaldo y silencio.');
+
+// Revisit a wounded campaign without taking an Arena record into the level.
+const challenge = new Battle(1, 0, 12345, undefined, 'aventurero');
+challenge.start();
+for (let i = 0; i < 120; i++) challenge.step(1 / 60, 0, 0);
+assert.equal(challenge.hp, 4);
+const wounded = readSave();
+wounded.difficulty = 'aventurero';
+wounded.checkpoints[1] = challenge.checkpoint();
+store(wounded);
+const restored = new Battle(1, 0, 12345, undefined, readSave().difficulty);
+restored.start(readSave().checkpoints[1]);
+assert.equal(restored.hp, 4);
+const harder = new Battle(1, 0, 12345, undefined, 'maestro');
+harder.start(readSave().checkpoints[1]);
+assert.equal(harder.hp, 3);
+
+// Six minutes of active play. No level, weapon, kill or spawn shortcuts.
+for (const difficulty of ['peque', 'aventurero', 'maestro']) {
+  const arena = new Battle(1, 0, 12345, undefined, difficulty, 'survival');
+  arena.start();
+  for (let tick = 1; tick <= 360 * 60; tick++) {
+    if (arena.scene === 'UPGRADE') arena.choose(arena.choices[0]);
+    const angle = (tick - 1) / 60 * .53;
+    if (arena.gentle) arena.step(1 / 60, 0, 0);
+    else arena.step(1 / 60, Math.cos(angle), Math.sin(angle));
+    assert.equal(arena.miniBosses, Math.floor(tick / 3600));
+    assert.equal(arena.wave, Math.floor(tick / 900) + 1);
+    assert.equal(arena.survivalTime, tick / 60);
+    assert.equal(arena.assistance, 0);
+    if (arena.scene === 'GAME_OVER') {
+      assert(!arena.gentle && arena.hp === 0);
+      break;
+    }
+  }
+  if (arena.gentle) {
+    assert.equal(arena.chests, 5);
+    assert.deepEqual(arena.state().evolutions, ['cyclone', 'glacier', 'nova', 'chorus']);
+  }
+  console.log('OK · Arena', difficulty, arena.survivalTime, 's ·', arena.wave, 'oleadas ·',
+    arena.miniBosses, 'minijefes ·', arena.chests, 'cofres ·', arena.evolutions.length, 'evoluciones.');
+}

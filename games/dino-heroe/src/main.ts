@@ -8,6 +8,7 @@ import {
 } from '@arturo/game-core';
 import { heroes, type Point, type Power } from './adventure';
 import { Battle, dragThreshold, joystick, type Event } from './battle';
+import { difficulties } from './combat';
 import { makeTextures } from './paper';
 import { Renderer, viewport } from './renderer';
 import { UI } from './ui';
@@ -20,8 +21,9 @@ const save = readSave();
 
 function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds: string[]) {
   input.attach();
-  let game = new Battle(1, save.hero, boot.seed);
+  let game = new Battle(1, save.hero, boot.seed, event, save.difficulty);
   let stick: { id: number; x: number; y: number; dx: number; dy: number; drag: boolean } | undefined;
+  let lastTap: (Point & { at: number }) | undefined;
   let walk: Point | undefined;
   let debugMove: Point | undefined;
   const ui = new UI(save, backgrounds, act);
@@ -30,7 +32,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
 
   function release() {
     game.releaseTarget();
-    stick = walk = debugMove = undefined;
+    lastTap = stick = walk = debugMove = undefined;
     ui.release();
   }
   // Projection is synchronous for taps and debug queries. Batch repeated updates
@@ -42,12 +44,22 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     pending = true;
     queueMicrotask(() => {
       pending = false;
-      if (['PLAYING', 'LEVEL_CLEAR', 'PAUSED', 'UPGRADE'].includes(game.scene)) renderer.draw(game);
+      if (['PLAYING', 'LEVEL_CLEAR', 'PAUSED', 'UPGRADE', 'GAME_OVER'].includes(game.scene)) renderer.draw(game);
       ui.render(game);
     });
   }
 
   function remember() {
+    if (game.survival) {
+      const best = save.survivalRecords[game.difficulty];
+      const seconds = Math.floor(game.survivalTime);
+      if (seconds > best.seconds || game.score > best.score) {
+        best.seconds = Math.max(best.seconds, seconds);
+        best.score = Math.max(best.score, game.score);
+        store(save);
+      }
+      return;
+    }
     if (game.scene !== 'PLAYING' && game.scene !== 'UPGRADE') return;
     const i = game.level - 1;
     save.rescued[i] = Math.max(save.rescued[i], game.rescues);
@@ -55,21 +67,21 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     store(save);
   }
   function event(kind: Event) {
-    if (kind === 'chest') {
+    if (kind === 'chest' && !game.survival) {
       const id = (game.level - 1) * 3 + (game.chapter === 4 ? 1 : 0);
       grant(save, id);
       ui.stickerReward(id);
     }
     sound.event(kind);
   }
-  function start(n: number, resume = false) {
+  function start(n: number, resume = false, survival = false) {
     if (!Number.isInteger(n) || n < 1 || n > 15) return;
     if (!boot.testMode && !unlocked(save, n)) return;
     release();
     sound.clear();
-    const saved = resume ? save.checkpoints[n] : undefined;
-    if (!resume) { delete save.checkpoints[n]; store(save); }
-    game = new Battle(n, save.hero, boot.seed, event);
+    const saved = resume && !survival ? save.checkpoints[n] : undefined;
+    if (!resume && !survival) { delete save.checkpoints[n]; store(save); }
+    game = new Battle(n, save.hero, boot.seed, event, save.difficulty, survival ? 'survival' : 'campaign');
     ui.world = game.world;
     ui.opened = false;
     ui.rewardHero = -1;
@@ -102,12 +114,30 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     if (before === 'UPGRADE' && game.scene === 'PLAYING') {
       sound.event('boost');
     }
+    if (game.scene === 'GAME_OVER') {
+      sound.clear();
+      if (!game.survival) { delete save.checkpoints[game.level]; store(save); }
+    }
     if (game.scene === 'LEVEL_CLEAR') victory();
+  }
+
+  function keys() {
+    return {
+      x: Number(input.isDown('ArrowRight', 'KeyD')) - Number(input.isDown('ArrowLeft', 'KeyA')),
+      y: Number(input.isDown('ArrowDown', 'KeyS')) - Number(input.isDown('ArrowUp', 'KeyW')),
+    };
+  }
+  function dash(toward?: Point) {
+    const direction = stick?.drag ? { x: stick.dx, y: stick.dy } : debugMove ?? keys();
+    if (toward) game.triggerDash({ x: toward.x - game.player.x, y: toward.y - game.player.y });
+    else game.triggerDash(direction);
+    render();
   }
 
   function act(action: string) {
     const [cmd, arg] = action.split('-'), n = Number(arg);
     sound.unlock();
+    if (cmd === 'dash') return dash();
     if (cmd === 'sound') {
       save.muted = !save.muted;
       store(save);
@@ -117,9 +147,19 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     }
     release();
     const before = game.scene;
-    if (cmd === 'pause' || cmd === 'map') remember();
+    if (cmd === 'pause' || cmd === 'map' || cmd === 'home') remember();
     switch (cmd) {
-      case 'home': game.scene = 'MENU'; sound.clear(); break;
+      case 'difficulty': {
+        const chosen = difficulties.find(d => d === arg);
+        if (!chosen) return;
+        remember();
+        save.difficulty = chosen;
+        store(save);
+        game = new Battle(1, save.hero, boot.seed, event, save.difficulty);
+        break;
+      }
+      case 'survival': return start(1, false, true);
+      case 'home': game = new Battle(1, save.hero, boot.seed, event, save.difficulty); sound.clear(); break;
       case 'map':
         game.scene = 'MAP';
         ui.adult = false;
@@ -138,7 +178,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
       case 'level': return start(n, true);
       case 'pause': game.scene = 'PAUSED'; sound.clear(); break;
       case 'resume': game.scene = 'PLAYING'; sound.clear(); break;
-      case 'again': start(game.level); return;
+      case 'again': return start(game.level, false, game.survival);
       case 'continue': return start(game.level + 1, true);
       case 'power':
         game.choose(arg as Power);
@@ -151,7 +191,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
         if (!ui.adult) return;
         Object.assign(save, newSave(), { muted: save.muted });
         store(save);
-        ui.adult = false; ui.world = 0; game.scene = 'MENU';
+        ui.adult = false; ui.world = 0; game = new Battle(1, save.hero, boot.seed, event, save.difficulty);
         break;
     }
     ui.invalidate();
@@ -162,7 +202,11 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     if (game.scene !== 'PLAYING' || stick || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     sound.unlock();
-    walk = game.tap(renderer.worldPoint(e.clientX, e.clientY));
+    const at = renderer.worldPoint(e.clientX, e.clientY);
+    const double = lastTap && e.timeStamp - lastTap.at < 310 && Math.hypot(lastTap.x - e.clientX, lastTap.y - e.clientY) < 44;
+    lastTap = undefined;
+    if (double) { walk = undefined; dash(at); return; }
+    walk = game.tap(at);
     stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, drag: false };
     ui.joystick(stick.x, stick.y, 0, 0);
   });
@@ -178,11 +222,13 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     canvas.addEventListener(name, e => {
       if (stick?.id !== e.pointerId) return;
       if (stick.drag || name !== 'pointerup') { walk = undefined; game.releaseTarget(); }
+      else lastTap = { x: e.clientX, y: e.clientY, at: e.timeStamp };
       stick = undefined;
       ui.release();
     });
   }
   window.addEventListener('blur', release);
+  window.addEventListener('pagehide', remember);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && !boot.testMode) {
       if (game.scene === 'PLAYING') act('pause');
@@ -190,6 +236,10 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     }
   });
   window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && game.scene === 'PLAYING') {
+      e.preventDefault();
+      if (!e.repeat) dash();
+    }
     if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
       if (game.scene === 'PLAYING') act('pause');
       else if (game.scene === 'PAUSED') act('resume');
@@ -213,8 +263,8 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     }
     if (before !== 'PLAYING') return;
     const chapter = game.chapter, done = game.chapterDone;
-    let dx = Number(input.isDown('ArrowRight', 'KeyD')) - Number(input.isDown('ArrowLeft', 'KeyA'));
-    let dy = Number(input.isDown('ArrowDown', 'KeyS')) - Number(input.isDown('ArrowUp', 'KeyW'));
+    const hp = game.hp;
+    let { x: dx, y: dy } = keys();
     if (dx || dy) { walk = undefined; game.releaseTarget(); }
     if (stick?.drag) { dx = stick.dx; dy = stick.dy; }
     if (walk && stick && !stick.drag) walk = game.target;
@@ -223,7 +273,8 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     if (debugMove) { dx = debugMove.x; dy = debugMove.y; }
     game.step(dt, dx, dy);
     transition(before);
-    if (chapter !== game.chapter || done !== game.chapterDone || game.scene !== before) remember();
+    if (game.scene !== before || chapter !== game.chapter || done !== game.chapterDone || hp !== game.hp
+      || game.survival && Number.isInteger(game.survivalTime)) remember();
     input.endFrame();
   }
 
@@ -232,12 +283,13 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     onRender() {
       if (game.scene === 'PLAYING' || boot.testMode) render();
       else if (!pending) ui.render(game);
-      if (game.scene !== 'PAUSED') sound.music(ui.world, !!game.boss && game.scene === 'PLAYING', game.scene === 'LEVEL_CLEAR');
+      if (game.scene !== 'PAUSED') sound.music(ui.world, !!(game.boss || game.miniBoss) && game.scene === 'PLAYING', game.scene === 'LEVEL_CLEAR');
     },
   });
   if (import.meta.env.DEV || boot.testMode) registerGameDebug({
     getState: () => ({
       ...game.state(), muted: save.muted, selected: save.hero, completed: save.completed,
+      survivalRecord: save.survivalRecords[game.difficulty],
       screenTargets: game.targets.map(t => renderer.screenPoint(t)),
       screenBalloons: game.drops.filter(d => d.kind === 'balloon').map(t => renderer.screenPoint(t)),
       stickers: save.stickers, backing: sound.backing, audioFailed: sound.failed, mapWorld: ui.world + 1
@@ -245,6 +297,9 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds:
     advanceTime: ms => loop.advanceTime(ms), loadLevel: id => start(Number(id)),
     triggerAction(action, payload) {
       switch (action) {
+        case 'setDifficulty': return act('difficulty-' + String(payload));
+        case 'startSurvival': remember(); return act('survival');
+        case 'triggerDash': return dash();
         case 'start': return start(Number(payload ?? 1));
         case 'moveRight': debugMove = { x: 1, y: 0 }; break;
         case 'move': debugMove = payload as Point; return;

@@ -1,3 +1,7 @@
+import {
+  Dash, Shot, nextRecipe, rules, separate, unlockedRecipes,
+  type Difficulty, type Recipe, type Visitor, type Zone,
+} from './combat';
 import { Motion, Strike } from './motion';
 import { SeededRng } from '@arturo/game-core';
 import {
@@ -5,8 +9,9 @@ import {
   type Goal, type Point, type Power,
 } from './adventure';
 
-type Scene = 'MENU' | 'MAP' | 'CAMP' | 'ALBUM' | 'PLAYING' | 'PAUSED' | 'UPGRADE' | 'LEVEL_CLEAR';
+type Scene = 'MENU' | 'MAP' | 'CAMP' | 'ALBUM' | 'PLAYING' | 'PAUSED' | 'UPGRADE' | 'LEVEL_CLEAR' | 'GAME_OVER';
 export type Checkpoint = {
+  difficulty?: Difficulty; hp?: number;
   level: number; chapter: number; hero: number; powers: Record<Power, number>;
   score: number; friends: number; rescues: number; stars: number; xp: number; xpLevel: number; companions: number[];
   // Absent on the original V2 chapter saves.
@@ -17,10 +22,9 @@ export type Checkpoint = {
   };
 };
 export type Event = 'hit' | 'heavy' | 'friend' | 'pick' | 'chapter' | 'chest' | 'combo' | 'boss' | 'hug' | 'warn' | 'super' | 'boost' | 'cast' | 'hint' | 'pop';
-export type Visitor = Point & { kind: string; phase: number; speed: number; hidden: boolean; chill: number; joy: number; strike?: Strike };
-type Drop = Point & { age: number; kind: 'star' | 'gem' | 'berry' | 'bonus' | 'balloon' };
+type Drop = Point & { age: number; kind: 'star' | 'gem' | 'berry' | 'bonus' | 'balloon' | 'evolution' };
 type Friend = Point & { id: number; next: number };
-type Effect = Point & { kind: Power | 'dust' | 'confetti' | 'heart' | 'boost'; age: number; radius: number; to?: Point; rank: number };
+type Effect = Point & { kind: Power | 'dust' | 'confetti' | 'heart' | 'boost' | 'blast'; age: number; radius: number; to?: Point; rank: number };
 type Hazard = Point & { age: number; radius: number; speed: number; vx: number; vy: number; hit: boolean; duration: number };
 type Boss = Point & { hugs: number; next: number; turn: number; hazards: Hazard[]; strike?: Strike };
 type Decoration = Point & { kind: string };
@@ -52,6 +56,26 @@ function nearest<T extends Point>(points: T[], from: Point) {
 export class Battle {
   scene: Scene = 'MENU';
   time = 0;
+  hp: number;
+  hurt = 0;
+  dash = new Dash();
+  shots: Shot[] = [];
+  chains = 0;
+  evolutions: Recipe[] = [];
+  announcement?: { name: string; until: number };
+  private shotAt = 2.25;
+  private ricochet = false;
+  private ticks = 0;
+  miniBosses = 0;
+  chests = 0;
+  private pulseAt = 0;
+  get maxHp() { return rules[this.difficulty].hearts; }
+  get gentle() { return this.difficulty === 'peque'; }
+  get survival() { return this.mode === 'survival'; }
+  get wave() { return this.survival ? 1 + Math.floor(this.ticks / 900) : this.chapter + 1; }
+  get survivalTime() { return this.survival ? this.ticks / 60 : 0; }
+  get lift() { return this.motion.lift + this.dash.lift; }
+  get miniBoss() { return this.visitors.find(v => v.boss && !v.joy); }
   idle = 0;
   stuck = 0;
   choiceTime = 0;
@@ -108,7 +132,9 @@ export class Battle {
   readonly route: ReturnType<typeof trail>;
   readonly stage: typeof stages[number];
 
-  constructor(public level: number, public hero: number, seed: number, private emit: (event: Event) => void = () => { }) {
+  constructor(public level: number, public hero: number, seed: number, private emit: (event: Event) => void = () => { },
+    readonly difficulty: Difficulty = 'peque', readonly mode: 'campaign' | 'survival' = 'campaign') {
+    this.hp = this.maxHp;
     this.rng = new SeededRng(seed + level * 997);
     this.stage = stages[level - 1];
     this.route = trail(level);
@@ -129,7 +155,7 @@ export class Battle {
   get sticker() { return (this.level - 1) * 3 + this.rescues % 3; }
   get buried() { return (this.mission === 'dig' && this.goal === 'chest') || (this.boss && this.goal === 'bone'); }
   get ice() { return this.mission === 'slide' || (this.world === 3 && !!this.boss); }
-  get handVisible() { return this.idle >= 8 && this.idle < 12; }
+  get handVisible() { return this.gentle && !this.survival && this.idle >= 8 && this.idle < 12; }
   get light() { return this.carrying === 'fly' || this.carrying === 'flame'; }
   get eggs() {
     const rank = this.powers.eggs + this.eggsFound;
@@ -140,7 +166,7 @@ export class Battle {
     const { level, chapter, hero, score, friends, rescues, stars, xp, xpLevel } = this;
     const origins = [...this.targetOrigins.keys()];
     return {
-      level, chapter, hero, score, friends, rescues, stars, xp, xpLevel,
+      level, chapter, hero, score, friends, rescues, stars, xp, xpLevel, difficulty: this.difficulty, hp: this.hp,
       powers: { ...this.powers }, companions: this.companions.map(f => f.id),
       progress: {
         mark: this.mark, player: position(this.player), age: this.time - this.appeared,
@@ -153,7 +179,13 @@ export class Battle {
   }
 
   start(saved?: Checkpoint) {
+    if (this.survival) {
+      this.scene = 'PLAYING';
+      for (let i = 0; i < 12; i++) this.spawn(i * tau / 12, 277 + i % 3 * 48);
+      return;
+    }
     if (saved && saved.level === this.level) {
+      if (saved.difficulty === this.difficulty) this.hp = saved.hp ?? this.maxHp;
       this.mark = saved.progress?.mark ?? this.route.findIndex(m => m.chapter === saved.chapter);
       this.player = position(saved.progress?.player ?? this.route[this.mark - 1]);
       this.powers = { ...saved.powers };
@@ -162,6 +194,7 @@ export class Battle {
         this.powers[old]--;
         this.powers[current]++;
       }
+      this.evolutions = unlockedRecipes(this.powers);
       this.score = saved.score;
       this.friends = saved.friends;
       this.rescues = saved.rescues;
@@ -450,12 +483,18 @@ export class Battle {
 
   releaseTarget() { this.selected = undefined; }
 
-  private spawn(angle: number, r: number) {
+  private spawn(angle: number, r: number, boss = false) {
     const pos = offset(this.player, angle, r);
-    if (distance(pos, this.target) < 118) pos.y -= 162;
-    const kind = this.rng.pick(worlds[this.world].creatures);
+    if (!this.survival && distance(pos, this.target) < 118) pos.y -= 162;
+    const world = this.survival ? (this.wave - 1) % worlds.length : this.world;
+    const kind = boss ? ['knight', 'moth', 'beetle', 'snow', 'sprout'][(this.miniBosses - 1) % 5] : this.rng.pick(worlds[world].creatures);
+    const tier = this.survival ? Math.floor((this.wave - 1) / 8) : 0;
+    const hp = boss ? 17 + this.miniBosses * 4 + (this.difficulty === 'maestro' ? 8 : 0)
+      : 1 + tier + Number(this.difficulty === 'maestro' && this.rng.next() < .45);
+    const speed = rules[this.difficulty].speed * (this.survival ? Math.min(1.95, 1 + this.wave * .042) : 1);
     this.visitors.push({
-      ...pos, kind, phase: this.rng.range(0, tau), speed: this.rng.range(84, 142),
+      ...pos, kind, phase: this.rng.range(0, tau), speed: boss ? 105 : this.rng.range(84, 142) * speed,
+      hp, maxHp: hp, boss, radius: boss ? 87 : 35, zones: [], ready: 0,
       hidden: kind === 'dune' || kind === 'bud', chill: 0, joy: 0
     });
   }
@@ -467,8 +506,17 @@ export class Battle {
   }
 
   private befriend(v: Visitor, from: Point = this.player, heavy = false) {
-    if (v.joy > 0) return;
-    v.strike = this.strike(v, from, heavy);
+    if (v.joy > 0 || v.strike?.frozen) return;
+    v.hp = Math.max(0, v.hp - (heavy ? 3 : 1));
+    v.strike = this.strike(v, from, heavy, v.boss);
+    if (v.hp > 0) return;
+    v.zones = [];
+    v.hidden = false;
+    if (v.boss) {
+      this.drops.push({ ...position(v), kind: 'evolution', age: 0 });
+      this.score += 500;
+      this.emit('super');
+    }
     v.joy = .78;
     this.friends++;
     this.score += 10;
@@ -479,11 +527,68 @@ export class Battle {
     if (this.combo % 15 === 0) this.emit('combo');
   }
 
+  triggerDash(direction: Point) {
+    if (this.scene !== 'PLAYING') return;
+    if (!direction.x && !direction.y) direction = this.moving ? this.velocity : { x: this.facing, y: 0 };
+    if (this.dash.start(direction)) {
+      if (direction.x) this.facing = Math.sign(direction.x);
+      this.emit('cast');
+      this.fx('dust', this.player, 94, Math.atan2(-direction.y, -direction.x));
+    }
+  }
+
+  private damage() {
+    if (this.gentle || this.shield || this.hurt || this.dash.immune || !this.hp) return;
+    this.hp--;
+    this.hurt = 1.55;
+    this.trauma = .9;
+    this.emit('heavy');
+    if (!this.hp) this.scene = 'GAME_OVER';
+  }
+
+  // Warnings lock onto the ground. Both movement and the immune dash can evade them.
+  private attack(v: Visitor, dt: number, d: number) {
+    if (!v.zones.length && this.time >= v.ready && (v.boss || (!this.gentle && d < 145))) {
+      const duration = rules[this.difficulty].windup + (v.boss ? .48 : 0);
+      const zone = (at: Point, radius: number): Zone => ({ ...position(at), radius, left: duration, duration });
+      v.zones.push(zone(this.player, v.boss ? 116 : 82));
+      if (v.boss) {
+        const a = this.time * .4;
+        const count = Math.min(6, this.miniBosses + 1);
+        for (let i = 0; i < count; i++) v.zones.push(zone(offset(this.player, a + i * tau / count, 233), 94));
+        this.emit('warn');
+      }
+    }
+    if (!v.zones.length) return false;
+    for (const z of v.zones) z.left -= dt;
+    if (v.zones[0].left <= 0) {
+      for (const z of v.zones) {
+        this.fx('blast', z, z.radius);
+        if (distance(z, this.player) <= z.radius) this.damage();
+      }
+      v.zones = [];
+      v.ready = this.time + (v.boss ? 2.3 : 1.1);
+    }
+    return true;
+  }
+
   private visitorsStep(dt: number) {
-    if (this.time >= this.spawnAt && this.visitors.length < 20) {
+    const rule = rules[this.difficulty];
+    if (this.survival && this.ticks % 3600 === 0) {
+      this.miniBosses++;
+      this.spawn(this.miniBosses % 2 ? -.16 : Math.PI, 315, true);
+      this.emit('boss');
+    }
+    const limit = this.survival ? Math.min(56, 22 + this.wave * 2) : 20;
+    if (this.time >= this.spawnAt && this.visitors.length < limit) {
       const angle = Math.atan2(this.target.y - this.player.y, this.target.x - this.player.x);
-      this.spawn(angle + this.rng.range(-1.6, 1.6), this.rng.range(405, 540));
-      this.spawnAt = this.time + (this.boss ? .8 : .59 - this.world * .04);
+      if (this.survival) {
+        this.spawn(this.rng.range(0, tau), this.rng.range(380, 510));
+        this.spawnAt = this.time + rule.cadence * Math.max(.095, .43 / (1 + this.wave * .13));
+      } else {
+        this.spawn(angle + this.rng.range(-1.6, 1.6), this.rng.range(405, 540));
+        this.spawnAt = this.time + rule.cadence * (this.boss ? .8 : .59 - this.world * .04);
+      }
     }
     if (this.time - this.lastFriend >= 2.1) this.combo = 0;
     const eggs = this.eggs;
@@ -498,12 +603,21 @@ export class Battle {
     }
     for (let i = this.visitors.length - 1; i >= 0; i--) {
       const v = this.visitors[i], d = distance(v, this.player);
-      if (v.joy > 0 || d > 900) {
+      if (v.joy > 0 || (!v.boss && d > 900)) {
         if (!v.strike?.frozen) v.joy -= dt;
         if (v.joy <= 0 || d > 900) this.visitors.splice(i, 1);
         continue;
       }
       const beat = Math.sin(this.time * 4 + v.phase);
+      if (this.dash.active && d < v.radius + 53) this.befriend(v, this.player, true);
+      if (v.joy) continue;
+      if (v.boss && d > 485) approach(v, this.player, dt * 365);
+      if (!this.gentle && eggs.some(egg => distance(egg, v) < 45 + this.powers.eggs * 6)) {
+        this.befriend(v);
+        if (v.joy) continue;
+      }
+      if (this.attack(v, dt, d)) { v.hidden = false; continue; }
+      if (v.strike?.frozen || (v.boss && d < 250)) continue;
       v.hidden = (v.kind === 'bud' || v.kind === 'dune') && !this.light && d > 145 && beat < .45;
       if (v.hidden) continue;
       v.chill = Math.max(0, v.chill - dt);
@@ -513,15 +627,33 @@ export class Battle {
       const speed = v.chill ? .12 : roll ? 1.65 : hop ? 1 + beat : 1;
       if (fly) v.y += beat * dt * 112;
       approach(v, this.player, v.speed * speed * dt);
-      if (d < 60 + Number(this.shield > 0) * 60 || eggs.some(egg => distance(egg, v) < 45 + this.powers.eggs * 6)) {
+      if ((this.gentle && !v.boss && d < (this.shield ? 120 : 60)) || eggs.some(egg => distance(egg, v) < 45 + this.powers.eggs * 6)) {
         this.befriend(v);
-        if (d < 60 && !this.shield) { this.shield = 1; this.fx('heart', v, 66); }
+        if (this.gentle && d < 60 && !this.shield) { this.shield = 1; this.fx('heart', v, 66); }
       }
     }
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const drop = this.drops[i];
       drop.age += dt;
       const d = distance(this.player, drop);
+      if (drop.kind === 'evolution') {
+        if (drop.age > 1.6) approach(drop, this.player, dt * 620);
+        if (d < 86) {
+          this.drops.splice(i, 1);
+          this.chests++;
+          const recipe = nextRecipe(this.powers);
+          if (recipe) {
+            for (const power of recipe.pair) this.powers[power] = Math.max(2, this.powers[power]);
+            this.evolve();
+          } else {
+            this.shield = 6;
+            this.score += 1000;
+            this.announce('¡Escudo de oro!');
+          }
+          this.emit('chest');
+        }
+        continue;
+      }
       if (drop.kind === 'balloon') {
         if (d < 122) this.pop(drop);
         else if (drop.age > 8) this.drops.splice(i, 1);
@@ -543,12 +675,51 @@ export class Battle {
         this.drops.splice(i, 1);
         if (drop.kind === 'bonus') this.surprise();
         else {
-          if (drop.kind === 'berry') this.shield = 4;
+          if (drop.kind === 'berry') this.shield = this.gentle ? 4 : 1.25;
           if (this.xpLevel < 10) this.xp++;
           this.score += 5;
           this.emit('friend');
         }
       } else if (drop.age > 9) this.drops.splice(i, 1);
+    }
+  }
+
+  private announce(name: string) {
+    this.announcement = { name, until: this.time + 2.7 };
+    this.fx('boost', this.player, 230, 3);
+    this.emit('super');
+  }
+
+  private evolve() {
+    const active = unlockedRecipes(this.powers);
+    for (const recipe of active) if (!this.evolutions.includes(recipe)) this.announce(recipe.name);
+    this.evolutions = active;
+  }
+
+  private projectiles(dt: number) {
+    const p = this.player;
+    if (this.time >= this.shotAt) {
+      const first = this.miniBoss ?? nearest(this.visitors.filter(v => !v.hidden && !v.joy), p);
+      if (first) {
+        const angle = Math.atan2(first.y - p.y, first.x - p.x);
+        const kind = this.ricochet ? 'ricochet' : 'boomerang';
+        const evolved = this.evolutions.some(r => r.id === (this.ricochet ? 'glacier' : 'cyclone'));
+        for (const a of evolved ? [-.52, 0, .52] : [0]) this.shots.push(new Shot(p, angle + a, kind, evolved));
+        this.shotAt = this.time + (evolved ? .78 : 1.65);
+        this.ricochet = !this.ricochet;
+        this.emit('cast');
+      }
+    }
+    this.shots = this.shots.filter(shot => shot.step(dt, p, this.visitors, v => {
+      this.befriend(v, shot, shot.evolved || shot.kind === 'ricochet');
+      if (shot.evolved) this.fx(shot.kind === 'ricochet' ? 'snow' : 'wind', v, 93);
+    }));
+    if (this.pulseAt <= this.time && this.evolutions.some(r => r.id === 'chorus')) {
+      this.pulseAt = this.time + 3.6;
+      this.fx('love', p, 345, 4);
+      this.fx('music', p, 240, 3);
+      for (const v of this.visitors) if (distance(v, p) < 345) this.befriend(v, p, true);
+      this.shield = 1.2;
     }
   }
 
@@ -559,12 +730,12 @@ export class Battle {
       const rank = this.powers[power];
       if (!rank || power === 'eggs' || this.next[power] > this.time || !candidates.length) continue;
       this.next[power] = this.time + cooldown[power] * (1.1 - .12 * rank);
-      const first = nearest(candidates, p);
+      const first = candidates.find(v => v.boss) ?? nearest(candidates, p);
       const radius = 128 + rank * 53;
       if (power === 'bolt') {
         let from = p;
         for (let i = 0; i < rank && candidates.length; i++) {
-          const v = nearest(candidates, from);
+          const v = i ? nearest(candidates, from) : first;
           this.fx(power, from, 0, rank, v);
           this.befriend(v, from);
           candidates.splice(candidates.indexOf(v), 1);
@@ -573,6 +744,9 @@ export class Battle {
       } else {
         if (power === 'meteor') {
           this.fx(power, first, radius, rank);
+          if (this.evolutions.some(r => r.id === 'nova')) {
+            for (const a of [0, tau / 3, 2 * tau / 3]) this.fx(power, offset(first, a + this.time, 204), radius, 3);
+          }
           this.emit('cast');
           continue;
         }
@@ -595,7 +769,7 @@ export class Battle {
     }
   }
 
-  // Every spell starts with a one second warning. Contact releases a friendly shield.
+  // Campaign bosses keep their original, tappable one-second warnings.
   private pattern(dt: number) {
     const b = this.boss!;
     if (this.time >= b.next && distance(this.player, b) < 535) {
@@ -638,6 +812,7 @@ export class Battle {
       const d = distance(h, this.player);
       if (!h.hit && (this.world === 1 ? Math.abs(d - h.radius) < 35 : d < h.radius + 22)) {
         h.hit = true;
+        if (!this.gentle) { this.damage(); continue; }
         this.shield = 2;
         this.fx('heart', this.player, 90);
         this.emit('super');
@@ -647,7 +822,16 @@ export class Battle {
 
   private feedback(dt: number) {
     this.trauma = Math.max(0, this.trauma - dt * 2.45);
-    for (const v of this.visitors) v.strike?.step(dt);
+    for (const v of this.visitors) {
+      const s = v.strike;
+      if (!s) continue;
+      const before = s.travel;
+      s.step(dt);
+      // Move the collision disc too, so recoil can hit the next row.
+      v.x += Math.cos(s.angle) * (s.travel - before);
+      v.y += Math.sin(s.angle) * (s.travel - before);
+      if (!v.joy && s.age > .28) v.strike = undefined;
+    }
     this.boss?.strike?.step(dt);
     // Resolve the meteor on contact, after the shadow has warned of the landing.
     const impacts: Effect[] = [];
@@ -666,14 +850,17 @@ export class Battle {
 
   levelUp() {
     if (this.scene !== 'PLAYING' || this.xpLevel >= 10) return;
+    const available = powers.filter(p => this.powers[p] < 3);
+    if (!available.length) return;
     this.xp = Math.max(0, this.xp - this.xpGoal);
     this.xpLevel++;
-    const available = powers.filter(p => this.powers[p] < 3);
     const learned = available.filter(p => this.powers[p]);
     this.choices = [];
     this.choiceTime = 0;
-    if (learned.length) this.choices.push(this.rng.pick(learned));
-    while (this.choices.length < 3) {
+    const focus = nextRecipe(this.powers)?.pair.find(p => this.powers[p] < 2);
+    if (focus) this.choices.push(focus);
+    else if (learned.length) this.choices.push(this.rng.pick(learned));
+    while (this.choices.length < Math.min(3, available.length)) {
       const p = this.rng.pick(available);
       if (!this.choices.includes(p)) this.choices.push(p);
     }
@@ -683,6 +870,7 @@ export class Battle {
   choose(power: Power, automatic = false) {
     if (this.scene !== 'UPGRADE' || !this.choices.includes(power)) return;
     this.powers[power]++;
+    this.evolve();
     this.next[power] = 0;
     this.scene = 'PLAYING';
     if (automatic) this.autoChoices++;
@@ -701,21 +889,24 @@ export class Battle {
     if (this.scene === 'UPGRADE') {
       // Cards pause the adventure clock. A child can leave the choice to the guide.
       this.choiceTime += dt;
-      if (this.choiceTime >= choiceSeconds) this.choose(this.choices[0], true);
+      if (this.gentle && this.choiceTime >= choiceSeconds) this.choose(this.choices[0], true);
       return;
     }
     if (this.scene !== 'PLAYING') return;
+    this.ticks++;
     this.time += dt;
+    this.hurt = Math.max(0, this.hurt - dt);
+    if (this.announcement && this.announcement.until < this.time) this.announcement = undefined;
     this.feedback(dt);
     this.boost = Math.max(0, this.boost - dt);
     this.shield = Math.max(0, this.shield - dt);
-    this.animateTargets();
+    if (!this.survival) this.animateTargets();
     const p = this.player, target = this.target;
     const d = distance(target, p);
     if (dx || dy) { this.idle = 0; this.steering = true; }
     else {
       this.idle += dt;
-      if (this.idle >= 8 && this.idle - dt < 8) this.emit('hint');
+      if (this.handVisible && this.idle - dt < 8) this.emit('hint');
     }
     this.stuck += dt;
     if (d < this.bestDistance - 15) { this.bestDistance = d; this.stuck = 0; }
@@ -735,7 +926,8 @@ export class Battle {
       this.guided = true;
       this.drift = 4;
     } else if (this.drift < 1) this.guided = false;
-    const assist = this.assistance = this.guided ? 1 : clamp((this.drift - 1.5) / 1.5, 0, 1);
+    const assist = this.survival || !this.gentle ? 0 : this.guided ? 1 : clamp((this.drift - 1.5) / 1.5, 0, 1);
+    this.assistance = assist;
     // Preserve a small amount of steering even under full assistance.
     const pull = assist * .96;
     dx = dx * (1 - pull) + tx * pull;
@@ -753,18 +945,28 @@ export class Battle {
     this.moving = Math.hypot(v.x, v.y) > 12;
     if (Math.abs(v.x) > 12) this.facing = Math.sign(v.x);
     this.motion.step(dt, v, this.facing);
-    p.x = clamp(p.x + dt * v.x, this.landmark.x - 2050, this.landmark.x + 1150);
-    p.y = clamp(p.y + dt * v.y, -1650, 1650);
+    if (!this.dash.active) { p.x += dt * v.x; p.y += dt * v.y; }
+    this.dash.step(dt, p);
+    if (!this.survival) {
+      p.x = clamp(p.x, this.landmark.x - 2050, this.landmark.x + 1150);
+      p.y = clamp(p.y, -1650, 1650);
+    }
     if (this.mom && distance(this.mom, p) > 108) approach(this.mom, p, dt * (distance(this.mom, p) > 159 ? 396 : 256));
     this.companions.forEach((f, i) => {
       const follow = this.companions[i - 1] ?? this.mom ?? p;
       if (distance(follow, f) > 72) approach(f, follow, dt * 366);
     });
     this.visitorsStep(dt);
+    this.projectiles(dt);
     this.cast();
+    separate(this.visitors, (target, source) => {
+      this.befriend(target, source, true);
+      this.chains++;
+    });
     if (this.boss) this.pattern(dt);
+    if (this.scene !== 'PLAYING') return;
     const magnet = (this.goal === 'gate' || this.goal === 'hug' ? 130 : 88) + assist * 110;
-    if (distance(target, p) < magnet && (!this.mom || distance(target, this.mom) < 243 + assist * 200)) this.collect(target);
+    if (!this.survival && distance(target, p) < magnet && (!this.mom || distance(target, this.mom) < 243 + assist * 200)) this.collect(target);
     if (this.xpLevel === 10) this.xp = this.xpGoal;
     if (this.xp >= this.xpGoal) this.levelUp();
   }
@@ -772,8 +974,16 @@ export class Battle {
   state() {
     return {
       game: 'dino-heroe', scene: this.scene, level: this.level, world: this.world + 1, hero: this.hero, score: this.score,
+      difficulty: this.difficulty, mode: this.mode, hp: this.hp, maxHp: this.maxHp, hurt: this.hurt,
+      dashCooldown: this.dash.cooldown, dashing: this.dash.active, dashInvulnerable: this.dash.immune,
+      evolutions: this.evolutions.map(r => r.id), survivalTime: this.survivalTime, wave: this.wave,
+      chains: this.chains, miniBosses: this.miniBosses, chests: this.chests,
+      enemies: this.visitors.map(v => ({ ...position(v), radius: v.radius, hp: v.hp, kind: v.kind, boss: v.boss })),
+      danger: this.visitors.flatMap(v => v.zones.map(z => ({ ...z, boss: v.boss }))),
+      projectiles: this.shots.map(({ x, y, vx, vy, kind, bounces, returning, evolved }) =>
+        ({ x, y, vx, vy, kind, bounces, returning, evolved })),
       velocity: position(this.velocity), lookAhead: position(this.motion.lead), cape: this.motion.cape,
-      lift: this.motion.lift, trauma: this.trauma, dust: this.effects.some(e => e.kind === 'dust'),
+      lift: this.lift, trauma: this.trauma, dust: this.effects.some(e => e.kind === 'dust'),
       impacts: [...this.visitors, ...(this.boss ? [this.boss] : [])].flatMap(v => {
         const s = v.strike;
         return s ? [{ at: position(v), offset: s.offset(), flash: s.flash, frozen: s.frozen, frame: s.frame,
@@ -787,7 +997,8 @@ export class Battle {
       friends: this.friends, enemiesCount: this.visitors.length, companions: this.companions.length,
       hand: this.handVisible, stuck: this.stuck, assistance: this.assistance, autoChoices: this.autoChoices,
       choiceTime: this.choiceTime, shield: this.shield, boost: this.boost,
-      bossActive: !!this.boss && this.scene !== 'LEVEL_CLEAR', boss: this.boss ? this.theme.boss : null,
+      bossActive: !!this.miniBoss || !!this.boss && this.scene !== 'LEVEL_CLEAR',
+      boss: this.miniBoss ? this.miniBoss.kind : this.boss ? this.theme.boss : null,
       warnings: this.boss?.turn ?? 0, hugs: this.boss?.hugs ?? 0,
       pops: this.pops, balloons: this.drops.filter(d => d.kind === 'balloon').map(position),
     };

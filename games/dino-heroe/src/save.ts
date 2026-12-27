@@ -1,12 +1,17 @@
 import { heroes, powers, stages, stickerNames, trail } from './adventure';
+import { difficulties, rules, type Difficulty } from './combat';
 import type { Checkpoint } from './battle';
 
 export const key = 'arturo_dino_heroe_v2';
 export type Save = {
   muted: boolean; hero: number; completed: number[]; stickers: number[]; records: number[]; rescued: number[];
+  difficulty: Difficulty;
+  survivalRecords: Record<Difficulty, { seconds: number; score: number }>;
   checkpoints: Partial<Record<number, Checkpoint>>;
 };
 export const newSave = (): Save => ({
+  difficulty: 'peque',
+  survivalRecords: { peque: { seconds: 0, score: 0 }, aventurero: { seconds: 0, score: 0 }, maestro: { seconds: 0, score: 0 } },
   muted: false, hero: 0, completed: [], stickers: [],
   records: stages.map(() => 0), rescued: stages.map(() => 0), checkpoints: {}
 });
@@ -14,6 +19,8 @@ export const newSave = (): Save => ({
 function valid(point: Checkpoint, n: number) {
   const within = (a: number, min: number, max: number) => Number.isInteger(a) && a >= min && a <= max;
   if (point?.level !== n || !within(point.chapter, point.progress ? 0 : 1, 5)) return false;
+  if (point.difficulty !== undefined && (!difficulties.includes(point.difficulty)
+    || !within(point.hp!, point.difficulty === 'peque' ? 0 : 1, rules[point.difficulty].hearts))) return false;
   const p = point.progress;
   if (p !== undefined) {
     const route = trail(n);
@@ -52,6 +59,13 @@ export function readSave(): Save {
     if (!data || typeof data !== 'object') return clean;
     const ids = (list: unknown, first: number, end: number) => Array.isArray(list)
       ? [...new Set<number>(list.filter(n => Number.isInteger(n) && n >= first && n < end))] : [];
+    if (difficulties.includes(data.difficulty)) clean.difficulty = data.difficulty;
+    for (const difficulty of difficulties) {
+      for (const field of ['seconds', 'score'] as const) {
+        const value = data.survivalRecords?.[difficulty]?.[field];
+        if (Number.isSafeInteger(value) && value > 0) clean.survivalRecords[difficulty][field] = value;
+      }
+    }
     clean.muted = data.muted === true;
     clean.completed = ids(data.completed, 1, 16);
     clean.stickers = ids(data.stickers, 0, stickerNames.length);

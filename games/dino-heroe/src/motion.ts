@@ -8,7 +8,7 @@ export class Strike {
   speed: number;
   readonly angle: number;
   readonly stop: number;
-  constructor(at: Point, from: Point, heavy: boolean, private anchored = false) {
+  constructor(at: Point, from: Point, readonly heavy: boolean, private anchored = false) {
     this.angle = Math.atan2(at.y - from.y, at.x - from.x);
     this.stop = heavy ? 7 : 3;
     this.speed = anchored ? 370 : heavy ? 680 : 475;
