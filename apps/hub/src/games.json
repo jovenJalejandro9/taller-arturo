@@ -2,7 +2,7 @@
   {
     "slug": "dino-rebotes",
     "title": "Dino Rebotes",
-    "subtitle": "5 mundos · 40 niveles",
+    "subtitle": "40 niveles · Duelo 2P/CPU",
     "badge": "Peggle",
     "engine": "2d",
     "art": "paper-rebotes.jpg",
@@ -16,7 +16,7 @@
   {
     "slug": "dino-bola-3d",
     "title": "Dino Bola 3D",
-    "subtitle": "5 mundos · 20 niveles",
+    "subtitle": "20 niveles · Duelo · Reloj",
     "badge": "3D",
     "engine": "3d",
     "art": "paper-bola.jpg",
@@ -30,7 +30,7 @@
   {
     "slug": "dino-heroe",
     "title": "Súper Dino",
-    "subtitle": "5 islas · 15 fases",
+    "subtitle": "15 fases · Arena Infinita",
     "badge": "Acción",
     "engine": "2d",
     "art": "paper-heroe.jpg",
@@ -44,28 +44,28 @@
   {
     "slug": "dino-karts",
     "title": "Dino Mini-Karts",
-    "subtitle": "3 circuitos · 4 pilotos",
+    "subtitle": "6 circuitos · Copa · Fantasma",
     "badge": "Carreras",
     "engine": "2d",
     "art": "paper-karts.jpg",
     "dino": "spr_paper_host3.png",
     "theme": "karts",
-    "worlds": 3,
-    "levels": 3,
+    "worlds": 6,
+    "levels": 6,
     "unit": "circuitos",
     "saveKey": "arturo_dino_karts_v1"
   },
   {
     "slug": "dino-tirachinas",
     "title": "Dino Tirachinas",
-    "subtitle": "3 mundos · 9 castillos",
+    "subtitle": "24 castillos · Infinitos ∞",
     "badge": "Física",
     "engine": "2d",
     "art": "paper-tirachinas.jpg",
     "dino": "spr_paper_host4.png",
     "theme": "tirachinas",
     "worlds": 3,
-    "levels": 9,
+    "levels": 24,
     "unit": "castillos",
     "saveKey": "arturo_dino_tirachinas_v1"
   }
