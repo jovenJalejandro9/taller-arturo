@@ -2,6 +2,10 @@
 
 ## Objetivo vigente
 
+M3 añade relieve jugable, masa y bamboleo a las tres islas de cada nivel. Las tres dificultades, el Duelo y el Contrarreloj amplían el libro de M2. La campaña, los modos libres, el álbum y el audio sin locuciones siguen disponibles.
+
+## Histórico de M2
+
 M2 convierte los cinco mundos de V2 en un libro desplegable de cartulina. Conserva los 20 niveles de tres islas, un modo libre por mundo y el guardado existente. El contrato de M2 sustituye las indicaciones anteriores sobre arte y locuciones. Las mediciones por versión están en PROGRESS.md.
 
 ## Histórico de M1
@@ -13,6 +17,17 @@ Construir **Dino Bola Tragona 3D** completo y pulido: 3 niveles jurásicos + Mod
 - Puerto Playwright exclusivo para este juego: **4271** (`http://127.0.0.1:4271/`).
 
 ## Decision Log
+
+### M3 · 27 de diciembre de 2026
+
+- Compartir una cuadrícula de alturas por isla entre Three.js y el motor de paso fijo. Cada celda se divide por la misma diagonal en ambos. Las orillas se aplanan para enlazar los puentes. Rapier mantiene los sensores en tres dimensiones a la altura de cada pieza. Las rampas se imprimen sobre la malla y se despeja el carril de obstáculos grandes.
+- Aplicar la componente tangencial de la gravedad al rodar. Al salir por la cresta se conserva la velocidad vertical de subida. Las setas y los géiseres dan un impulso. En vuelo se integra la gravedad de 15,5 m/s², elegida para conservar saltos breves. La separación respecto al suelo regula la cámara y la sombra. El contacto comprime la bola y levanta polvo.
+- Modelar la bola como un núcleo de masa proporcional al cubo del diámetro con carga en el borde. Usar el momento de inercia en la respuesta a los controles y amortiguar el desequilibrio en la dirección del último juguete grande. Se mantienen los 22 huecos visibles y se reutilizan las partículas.
+- Conservar la clave `arturo_dino_bola_v2` y usar Peque por defecto en partidas anteriores. Peque mantiene la guía y la campaña sin reloj. Aventurero y Maestro eliminan la guía automática, añaden uno y dos objetivos por búsqueda, respectivamente, y hacen huir a las piezas móviles. Maestro aumenta el rebote y permite 225, 235, 245 o 255 segundos según la parada. En Maestro se repite el nivel completo para evitar reiniciar el reloj en cada isla. Libre siempre carece de reloj.
+- Jugar los dos retos en la primera isla del Valle, accesible desde el principio. Los diámetros meta son 3, 3,6 y 4,2 m por dificultad. En Duelo gana quien llegue antes o quien absorba a los dos rivales. Las dos IA buscan piezas comestibles del mismo inventario y se orientan por distancia y tamaño. El HUD indica tamaño y rumbo de cada rival.
+- Al elegir Contrarreloj se aceptan 90 segundos en cualquier dificultad. Contar pasos de simulación para detener el reloj al pausar y guardar los tres mejores tiempos de victoria por dificultad. Los retos no abren niveles ni conceden pegatinas.
+- Exponer `setMode` (`campaign`, `free`, `duel`, `timeAttack`) y `setDifficulty` (`peque`, `aventurero`, `maestro`) directamente y mediante `triggerAction`. La prueba de Contrarreloj usa el joystick. El teletransporte permite repetir el mismo contacto con un gigante, una pendiente o un rival.
+- Usar ANGLE con Metal en Chromium para las pruebas locales en macOS. El renderizado por CPU con SwiftShader agotó el tiempo de varias cargas WebGL. CI y las demás plataformas mantienen la configuración compartida. Dar 240 segundos de tiempo de ejecución a las pruebas con tres arranques o cuatro niveles de ayuda, igual que a los recorridos largos. Se conservan las comprobaciones y los límites del tiempo simulado.
 
 ### M2 · 27 de diciembre de 2026
 

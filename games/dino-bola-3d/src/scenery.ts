@@ -14,7 +14,9 @@ cloud.bezierCurveTo(1.47, 0.55, 1.37, 0, 1, 0);
 cloud.closePath();
 const cloudShape = new T.ExtrudeGeometry(cloud, { depth: 0.08, bevelEnabled: false, curveSegments: 8 });
 const vellum = paper('card', false);
+Object.assign(vellum, { transparent: true, opacity: 0.73, depthWrite: false });
 vellum.color.set(0xfff5df);
+vellum.emissive.set(0x48351b);
 const string = new T.BoxGeometry();
 const cord = new T.MeshBasicMaterial({ color: 0x865235 });
 const lamp = new T.SphereGeometry(0.079, 8, 6);
@@ -71,7 +73,7 @@ export class Scenery extends T.Group {
     const rng = new SeededRng(901 + id);
     for (const { radius, scale, center } of game.zones) {
       const add = (batch: T.InstancedMesh, x: number, z: number, size: number, y = 0, yaw = 0, slope = 0) =>
-        this.props.push({ batch, x, z: z + center, size: size * scale, y: y * scale, yaw, slope });
+        this.props.push({ batch, x, z: z + center, size: size * scale, y: y * scale + game.floor(x, z + center), yaw, slope });
       const n = Math.round(tau * radius / scale);
       const sag = (i: number) => 1.96 - 0.76 * Math.sin(Math.PI * (i % 8) / 8);
       for (let i = 0; i < n; i++) {

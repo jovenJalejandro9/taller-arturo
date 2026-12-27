@@ -97,7 +97,7 @@
     {
       "id": "M3",
       "title": "Estándar AAA v4: Terreno 3D con relieve físico (cuestas/rampas + gravedad real), inercia por masa y bamboleo Katamari, 3 dificultades y Modo Duelo vs Bolas Rivales + Reto Contrarreloj",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-bola-3d/src/**",

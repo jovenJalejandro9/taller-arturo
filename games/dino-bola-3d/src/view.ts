@@ -33,6 +33,21 @@ const shadowMap = texture(64, c => {
 });
 const shadowMat = new T.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false });
 const disc = new T.PlaneGeometry(1, 1).rotateX(-pi / 2);
+const haloPaint = new T.MeshBasicMaterial({ color: 0xffdd13, side: T.DoubleSide });
+const trim = new T.MeshBasicMaterial({ color: 0xfff3c8, side: T.BackSide });
+const rimShape = new T.SphereGeometry(1.043, 32, 18);
+const dustMat = new T.MeshBasicMaterial({ color: 0xffe6ad, transparent: true, opacity: 0.67, depthWrite: false });
+
+function rivalModel(skin: number) {
+  const root = new T.Group();
+  const face = new T.Mesh(mascot(false, skin), material);
+  face.add(new T.Mesh(mascot(true), material));
+  const ball = new T.Mesh(shell(skin), material);
+  ball.castShadow = true;
+  root.add(ball, face, new T.Mesh(rimShape, trim));
+  return { root, face, ball };
+}
+
 const star = new T.Shape();
 for (let i = 0; i < 10; i++) {
   const r = i % 2 ? 0.48 : 1;
@@ -73,7 +88,11 @@ export class View {
   private globe = new T.Mesh(shell(0), material);
   private sun = new T.DirectionalLight(0xffefd0, 2.85);
   private ring = new T.Group();
-  private shade = new T.Mesh(disc, shadowMat);
+  private shade = new T.Mesh(new T.PlaneGeometry(1, 1, 14, 14).rotateX(-pi / 2), shadowMat.clone());
+  private rivals = [rivalModel(1), rivalModel(3)];
+  private groundFocus = 0;
+  private landing = 0;
+  private dust = new T.InstancedMesh(new T.IcosahedronGeometry(), dustMat, 16);
   private batches = new Map<string, T.InstancedMesh>();
   private shadows!: T.InstancedMesh;
   private glints = new T.InstancedMesh(sparkle, white, 360);
@@ -84,7 +103,7 @@ export class View {
   closeTarget = false;
   private sparks = new T.InstancedMesh(sparkle, particleMaterial, 48);
   private particles = Array.from({ length: 48 }, () => ({
-    pos: new T.Vector3(), velocity: new T.Vector3(), life: 0, scrap: false,
+    pos: new T.Vector3(), velocity: new T.Vector3(), life: 0, scrap: false, dust: false,
   }));
   private nextParticle = 0;
   private scraps = new T.InstancedMesh(new T.PlaneGeometry(1, 2), particleMaterial, 48);
@@ -104,7 +123,8 @@ export class View {
   private spin = new T.Quaternion();
   get motion() {
     return { roll: this.spin.toArray(), fov: this.camera.fov, focus: this.focus.toArray(),
-      attached: this.attached.children.length, airborne: this.flights.length };
+      attached: this.attached.children.length, airborne: this.flights.length,
+      landing: this.landing, dust: this.dust.count, shadowY: this.shade.position.y, shadowOpacity: this.shade.material.opacity };
   }
   private width = 0;
   private height = 0;
@@ -112,8 +132,8 @@ export class View {
   private terrain = new Terrain();
   private skin = 0;
   private shake = 0;
-  private halo = new T.InstancedMesh(new T.RingGeometry(0.82, 1, 48).rotateX(-pi / 2),
-    new T.MeshBasicMaterial({ color: 0xffdd13, side: T.DoubleSide }), 20);
+  private halos = Array.from({ length: 20 }, () =>
+    new T.Mesh(new T.RingGeometry(0.84, 1, 48).rotateX(-pi / 2), haloPaint));
   private path = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6),
     new T.MeshBasicMaterial({ color: 0xffffb1 }), 30);
   private motes = new T.InstancedMesh(sparkle, white, 40);
@@ -139,15 +159,17 @@ export class View {
     this.scene.add(sun, sun.target, rim, new T.HemisphereLight(0xfff9ed, 0xffc7ba, 1.61),
       this.hero, this.shade, this.stage, this.island);
     this.hero.add(this.press);
-    this.press.add(this.body, this.attached, this.globe);
+    this.press.add(this.body, this.attached, this.globe, new T.Mesh(rimShape, trim));
+    this.dust.frustumCulled = false;
+    this.island.add(this.dust, ...this.rivals.map(r => r.root));
     this.body.add(this.eyes);
     this.globe.castShadow = this.body.castShadow = true;
     this.stage.add(this.friend);
     this.glints.frustumCulled = false;
-    this.path.frustumCulled = this.halo.frustumCulled = this.motes.frustumCulled = false;
-    this.island.add(this.terrain, this.halo, this.path, this.motes, this.ring, this.sparks, this.scraps, this.trail, this.glints);
+    this.path.frustumCulled = this.motes.frustumCulled = false;
+    this.island.add(this.terrain, ...this.halos, this.path, this.motes, this.ring, this.sparks, this.scraps, this.trail, this.glints);
     for (const [r, w, c, o] of [[1, 0.19, 0xffaf26, 0.17], [1, 0.09, 0xffcf3a, 0.49], [1, 0.032, 0xffffcc, 1]]) {
-      const band = new T.Mesh(new T.RingGeometry(r - w, r + w, 64).rotateX(-pi / 2),
+      const band = new T.Mesh(new T.RingGeometry(r - w, r + w, 64, 2).rotateX(-pi / 2),
         new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false }));
       this.ring.add(band);
     }
@@ -163,6 +185,7 @@ export class View {
   }
 
   center(game: Game) {
+    this.groundFocus = game.terrainHeight;
     this.focus.set(game.x, this.zoom(game.size), game.z);
     this.spring.setScalar(0);
   }
@@ -181,7 +204,7 @@ export class View {
     for (const f of this.flights) this.island.remove(f.mesh);
     this.flights = [];
     this.shake = 0;
-    this.squash = 0;
+    this.landing = this.squash = 0;
     this.attached.clear();
     this.shellIndex = 0;
     this.attached.quaternion.identity();
@@ -251,9 +274,9 @@ export class View {
       const mesh = new T.Mesh(model(item.kind), surface(item.kind));
       mesh.castShadow = true;
       mesh.userData.slot = slot;
-      mesh.userData.size = T.MathUtils.clamp(item.size / game.size, 0.31, 0.57);
+      mesh.userData.size = T.MathUtils.clamp(item.size / game.size, 0.39, 0.75);
       mesh.rotation.y = item.yaw;
-      const from = new T.Vector3(item.x, game.airborne.includes(item) ? game.height : 0, item.z);
+      const from = new T.Vector3(item.x, game.airborne.includes(item) ? game.base : game.floor(item.x, item.z), item.z);
       mesh.position.copy(from);
       mesh.scale.setScalar(item.size);
       this.island.add(mesh);
@@ -262,17 +285,30 @@ export class View {
     this.burst(game, special ? 27 : 8);
   }
 
-  private burst(game: Game, count: number) {
+  land(game: Game) {
+    this.landing = 1;
+    this.burst(game, 14, true);
+  }
+
+  private burst(game: Game, count: number, dust = false) {
     const rng = this.effectsRng;
     for (let i = 0; i < count; i++) {
       const p = this.particles[this.nextParticle++ % this.particles.length];
+      p.dust = dust;
       p.scrap = i % 2 === 0;
       p.life = count === 1 ? 0.37 : 0.58;
-      p.pos.set(game.x, game.size * 0.62, game.z);
+      p.pos.set(game.x, game.base + game.size * 0.62, game.z);
       const a = rng.range(0, 2 * pi), v = rng.range(1.3, 2.7) * game.size;
       p.velocity.set(Math.cos(a) * v, rng.range(1.3, 3.8) * game.size, Math.sin(a) * v);
+      if (dust) {
+        p.life = 0.42;
+        p.pos.y = game.base + 0.08 * game.size;
+        p.pos.x += Math.cos(a) * game.size * 0.37;
+        p.pos.z += Math.sin(a) * game.size * 0.37;
+        p.velocity.y *= 0.54;
+      }
       if (count === 1) {
-        p.pos.y = game.height + game.size * 0.1;
+        p.pos.y = game.base + game.size * 0.1;
         p.velocity.y *= 0.66;
       }
     }
@@ -284,7 +320,7 @@ export class View {
       const u = Math.min(1, ++f.age / 11), radius = game.size / 2;
       const a = mesh.userData.slot * 2.39996;
       direction.set(Math.cos(a), Math.sin(a) * 0.82, -0.42 * Math.sin(a)).normalize();
-      mesh.position.set(game.x, game.height + radius, game.z).addScaledVector(direction, radius);
+      mesh.position.set(game.x, game.base + radius, game.z).addScaledVector(direction, radius);
       mesh.position.lerp(f.from, 1 - u * u);
       mesh.position.y += Math.sin(u * pi) * game.size * 0.72;
       mesh.scale.setScalar(T.MathUtils.lerp(f.size, mesh.userData.size * radius, u));
@@ -295,7 +331,7 @@ export class View {
       if (old) this.attached.remove(old);
       this.attached.add(mesh);
       direction.applyQuaternion(inverse.copy(this.spin).invert());
-      mesh.position.copy(direction).multiplyScalar(0.94);
+      mesh.position.copy(direction).multiplyScalar(1.02);
       mesh.quaternion.setFromUnitVectors(axis.set(0, 1, 0), direction);
       this.flights.splice(i, 1);
     }
@@ -311,6 +347,8 @@ export class View {
       if (game.boostTime && Math.round(game.time / dt) % 2 === 0) this.burst(game, 1);
     }
     this.bank += (T.MathUtils.clamp(turn * dist * 16, -0.3, 0.3) - this.bank) * 0.18;
+    this.landing = Math.max(0, this.landing - dt * 2.8);
+    this.groundFocus += (game.terrainHeight - this.groundFocus) * 0.18;
     this.squash *= 0.84;
     this.shake *= 0.85;
     this.snap(game);
@@ -324,7 +362,7 @@ export class View {
     for (const p of this.particles) {
       if (p.life <= 0) continue;
       p.pos.addScaledVector(p.velocity, 1 / 60);
-      p.velocity.y -= game.size * 0.25;
+      p.velocity.y -= game.size * (p.dust ? 0.092 : 0.25);
       p.life -= 1 / 60;
     }
     for (let j = 0; j < rainbow.length; j++) {
@@ -332,25 +370,26 @@ export class View {
       for (let i = first + trailSteps - 1; i > first; i--) this.history[i].copy(this.history[i - 1]);
       const offset = (j - 2.5) * game.size * 0.104;
       if (game.boostTime > 0 && dist > 0.001) {
-        this.history[first].set(game.x + dz / dist * offset, 0.09 * game.size + game.height, game.z - dx / dist * offset);
+        this.history[first].set(game.x + dz / dist * offset, 0.09 * game.size + game.base, game.z - dx / dist * offset);
       } else this.history[first].y = 0;
     }
   }
 
   private drawEffects(size: number) {
-    this.scraps.count = this.sparks.count = 0;
+    this.dust.count = this.scraps.count = this.sparks.count = 0;
     for (const p of this.particles) {
       if (p.life <= 0) continue;
       transform.position.copy(p.pos);
       transform.rotation.set(-0.55, p.scrap ? p.life * 17 : 0, p.life * 8);
-      transform.scale.setScalar(size * p.life * 0.24);
+      transform.scale.setScalar(size * p.life * (p.dust ? 0.53 : 0.24));
       transform.updateMatrix();
-      const pool = p.scrap ? this.scraps : this.sparks;
+      const pool = p.dust ? this.dust : p.scrap ? this.scraps : this.sparks;
       pool.setMatrixAt(pool.count++, transform.matrix);
     }
+    this.upload(this.dust);
     this.upload(this.sparks);
     this.upload(this.scraps);
-    this.trail.visible = this.history.some(p => p.y > 0);
+    this.trail.visible = this.history.some(p => p.y !== 0);
     if (this.trail.visible) {
       this.trail.count = 0;
       this.history.forEach((p, i) => {
@@ -370,6 +409,18 @@ export class View {
     }
   }
 
+  // Drape the contact shadow and the reach ring over the exact terrain
+  // triangles. A flat decal would vanish into banks or float above valleys.
+  private drape(mesh: T.Mesh, game: Game, span: number, x = game.x, z = game.z, ground = game.terrainHeight) {
+    const pos = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const px = x + pos.getX(i) * span, pz = z + pos.getZ(i) * span;
+      pos.setY(i, game.floor(px, pz) - ground);
+    }
+    pos.needsUpdate = true;
+    mesh.scale.set(span, 1, span);
+  }
+
   private field(game: Game) {
     const { x, z, size, time } = game, r = size / 2;
     const aspect = this.camera.aspect;
@@ -384,6 +435,8 @@ export class View {
       portrait = chase ? 1 : 1 - intro;
       scale = T.MathUtils.lerp(scale, framing, portrait);
     }
+    if (game.mode === 'duel') scale *= 1.24;
+    scale += Math.min(game.height * 0.23, scale * 0.65);
     const shock = this.shake * scale * 0.102 * Math.cos(time * 48);
     const cx = T.MathUtils.lerp(this.focus.x, x, portrait) + game.impact.x * shock;
     const cz = T.MathUtils.lerp(this.focus.z, z, portrait) + game.impact.z * shock;
@@ -394,20 +447,20 @@ export class View {
     }
     const lift = T.MathUtils.lerp(3.96, 5.55, portrait);
     const distance = T.MathUtils.lerp(5.43, 5.33, portrait);
-    this.camera.position.set(cx, lift * scale + game.height * 0.41, cz + distance * scale);
-    this.camera.lookAt(cx, r + game.height * 0.6, cz - (1.07 - portrait * 0.43) * scale);
+    this.camera.position.set(cx, this.groundFocus + lift * scale + game.height * 0.51, cz + distance * scale);
+    this.camera.lookAt(cx, this.groundFocus + r + game.height * 0.68, cz - (1.07 - portrait * 0.43) * scale);
     this.camera.updateMatrixWorld();
     this.bossScreen = null;
     if (boss) {
-      const p = this.projected.set(boss.x, boss.size * (game.worldId === 4 ? 1.55 : 1.26), boss.z).project(this.camera);
+      const p = this.projected.set(boss.x, game.floor(boss.x, boss.z) + boss.size * (game.worldId === 4 ? 1.55 : 1.26), boss.z).project(this.camera);
       const top = (1 - p.y) * this.height / 2;
-      p.set(boss.x, 0, boss.z).project(this.camera);
+      p.set(boss.x, game.floor(boss.x, boss.z), boss.z).project(this.camera);
       this.bossScreen = { x: (1 + p.x) * this.width / 2, top, bottom: (1 - p.y) * this.height / 2 };
     }
     const dest = game.next;
     this.closeTarget = false;
     if (dest) {
-      const p = this.projected.set(dest.x, 0.4 * dest.size, dest.z).project(this.camera);
+      const p = this.projected.set(dest.x, game.floor(dest.x, dest.z) + 0.4 * dest.size, dest.z).project(this.camera);
       const pixels = Math.hypot(p.x * this.width / 2, (p.y + 0.112) * this.height / 2);
       const arm = Math.min(this.height * 0.19, this.width * 0.27);
       this.closeTarget = Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.77 &&
@@ -416,7 +469,7 @@ export class View {
     this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     this.fog.density = 0.042 / scale;
     const sun = this.sun, area = scale * 9;
-    sun.target.position.set(x, 0, z - scale * 2);
+    sun.target.position.set(x, game.terrainHeight, z - scale * 2);
     sun.position.copy(sun.target.position).addScaledVector(axis.set(-7, 10, 4), scale);
     sun.shadow.normalBias = 0.015 * scale;
     Object.assign(sun.shadow.camera, { left: -area, right: area, top: area, bottom: -area, far: 27 * scale });
@@ -424,28 +477,51 @@ export class View {
     this.fog.color.set(game.biome.mist);
     this.sky.copy(this.fog.color);
     this.terrain.update(game);
-    this.hero.position.set(x, r + game.height + Math.sin(game.bounce / 0.36 * pi) * r * 0.54, z);
+    this.hero.position.set(x, game.base + r * (1 - 0.22 * this.landing ** 3), z);
     const squash = 0.26 * this.shake;
     this.hero.rotation.y = Math.atan2(game.impact.x, game.impact.z);
     this.hero.scale.set(r * (1 + squash * 0.4), r * (1 + squash * 0.33), r * (1 - squash));
-    this.press.rotation.y = -this.hero.rotation.y;
+    this.press.rotation.set(game.lean.z * game.tilt * 0.27, -this.hero.rotation.y, -(0.3 + game.lean.x * 0.12) * game.tilt, 'YXZ');
+    this.press.position.set(game.tilt * game.lean.x * 0.14, 0, game.tilt * game.lean.z * 0.14);
     this.globe.quaternion.copy(this.spin);
     this.attached.quaternion.copy(this.spin);
-    const pulse = this.squash * Math.cos(this.squash * 7);
+    const pulse = this.squash * Math.cos(this.squash * 7) + 1.65 * this.landing ** 2 * Math.cos((1 - this.landing) * 9);
     this.press.scale.set(1 + pulse * 0.13, 1 - pulse * 0.17 + game.height * 0.07 / size, 1);
     const lean = T.MathUtils.clamp(game.vx * 0.034, -0.36, 0.36);
     this.body.rotation.set(-0.43, lean, this.bank - lean * 0.65 + Math.sin(time * 8) * 0.035);
     this.body.scale.setScalar(1);
-    this.ring.position.set(x, 0.046, z);
-    this.ring.scale.setScalar(game.reachRadius);
-    this.shade.position.set(x, 0.036, z);
-    this.shade.scale.setScalar(1.67 * size - game.height * 0.3);
+    const separation = game.height / size;
+    this.ring.position.set(x, game.terrainHeight + 0.05 * size, z);
+    for (const mesh of this.ring.children) this.drape(mesh as T.Mesh, game, game.reachRadius);
+    this.shade.position.set(x, game.terrainHeight + 0.039 * size, z);
+    this.shade.material.opacity = 1 / (1 + separation * 0.53);
+    this.drape(this.shade, game, size * (1.67 - Math.min(0.79, separation * 0.43)));
     for (const b of this.batches.values()) b.count = 0;
-    this.shadows.count = this.glints.count = this.halo.count = this.path.count = 0;
+    this.shadows.count = this.glints.count = this.path.count = 0;
+    let haloCount = 0;
+    const decal = (batch: T.InstancedMesh, px: number, pz: number, h: number, span: number) => {
+      const slope = game.island.field.slope(px, pz);
+      transform.quaternion.setFromUnitVectors(axis.set(0, 1, 0), direction.set(-slope.x, 1, -slope.z).normalize());
+      transform.position.set(px, h, pz);
+      transform.scale.setScalar(span);
+      transform.updateMatrix();
+      batch.setMatrixAt(batch.count++, transform.matrix);
+    };
+    this.rivals.forEach(({ root, face, ball }, i) => {
+      const rival = game.rivals[i];
+      root.visible = !!rival && !rival.absorbed;
+      if (!root.visible) return;
+      root.position.set(rival.x, rival.base + rival.size / 2, rival.z);
+      root.scale.setScalar(rival.size / 2);
+      face.rotation.set(-0.45, Math.sin(rival.heading) * 0.42, rival.tilt * 0.2);
+      ball.rotation.set(rival.roll, rival.heading, 0, 'YXZ');
+      decal(this.shadows, rival.x, rival.z, rival.terrainHeight + 0.03, rival.size * 1.7);
+    });
     const draw = (t: Item, i: number, goal = false) => {
       const dx = t.x - x, dz = t.z - z;
       if (dz > 5 * scale + t.size || dz < -28 * scale || Math.abs(dx) > (6 * scale - dz * 0.48) * this.camera.aspect + t.size) return;
-      this.volume.center.set(t.x, t.size * 0.52, t.z);
+      const floor = game.floor(t.x, t.z);
+      this.volume.center.set(t.x, floor + t.size * 0.52, t.z);
       this.volume.radius = t.size * (goal ? 1.54 : 1.04);
       if (!this.frustum.intersectsSphere(this.volume)) return;
       const batch = this.batches.get(t.kind)!;
@@ -464,22 +540,25 @@ export class View {
         const age = when === undefined ? 0 : time - when;
         const jolt = Math.sin(age * 34) * Math.exp(-age * 6) * 0.46;
         const sway = wind ? Math.sin(time * (dance ? 5 : 1.7) + i) * (dance ? 0.27 : 0.084) : 0;
-        transform.position.set(t.x, goal ? bob : 0, t.z);
+        transform.position.set(t.x, floor + (goal ? bob : 0), t.z);
         transform.rotation.set(-game.impact.z * jolt, t.yaw, sway + game.impact.x * jolt);
         transform.scale.setScalar(s);
         transform.updateMatrix();
         batch.setMatrixAt(batch.count++, transform.matrix);
-      } else place(batch, batch.count++, t.x, bob + breathing * s, t.z, s, t.yaw + Math.sin(i + time * 2) * 0.11);
-      place(this.shadows, this.shadows.count++, t.x, 0.018, t.z, s * 1.54);
+      } else place(batch, batch.count++, t.x, floor + bob + breathing * s, t.z, s, t.yaw + Math.sin(i + time * 2) * 0.11);
+      decal(this.shadows, t.x, t.z, floor + 0.024 * s, s * 1.54);
       const shine = Math.sin(time * 4 + i * 37);
       if (goal) {
-        place(this.halo, this.halo.count++, t.x, 0.07, t.z, s * (0.89 + 0.09 * Math.sin(time * 5)));
+        const halo = this.halos[haloCount++];
+        halo.visible = true;
+        halo.position.set(t.x, floor + 0.066 * s, t.z);
+        this.drape(halo, game, s * (0.89 + 0.09 * Math.sin(time * 5)), t.x, t.z, floor);
         for (let j = 0; j < 4; j++) {
           const a = time * 2.7 + j * pi / 2;
-          place(this.glints, this.glints.count++, t.x + Math.sin(a) * s * 0.7, s * (1 + Math.sin(a * 3) * 0.41), t.z + Math.cos(a) * s * 0.65, s * 0.146);
+          place(this.glints, this.glints.count++, t.x + Math.sin(a) * s * 0.7, floor + s * (1 + Math.sin(a * 3) * 0.41), t.z + Math.cos(a) * s * 0.65, s * 0.146);
         }
       } else if (t.size < size && shine > 0.71 && this.glints.count < 275) {
-        place(this.glints, this.glints.count++, t.x + s * 0.33, s * 1.06 + bob, t.z, shine * 0.114 * s);
+        place(this.glints, this.glints.count++, t.x + s * 0.33, floor + s * 1.06 + bob, t.z, shine * 0.114 * s);
       }
     };
     for (const zone of game.zones) {
@@ -494,7 +573,7 @@ export class View {
     for (const t of game.gift) if (!t.collected) draw(t, 2);
     for (const [i, t] of game.airborne.entries()) if (!t.collected) {
       const batch = this.batches.get(t.kind)!;
-      const h = size * (0.6 + 1.24 * Math.sin(pi * (i + 1) / 8));
+      const h = game.floor(t.x, t.z) + size * (0.6 + 1.24 * Math.sin(pi * (i + 1) / 8));
       place(batch, batch.count++, t.x, h, t.z, t.size, time * 3);
       place(this.glints, this.glints.count++, t.x, h + t.size, t.z, t.size * 0.2);
     }
@@ -502,13 +581,13 @@ export class View {
     if (game.boss && game.mission !== 'boss') draw(game.boss, 1);
     if (game.befriended && game.free) {
       const friend = this.batches.get('king' + game.worldId)!;
-      place(friend, friend.count++, x - size * 1.14, Math.abs(Math.sin(time * 4)) * r * 0.37, z + r, r, 0.44);
+      place(friend, friend.count++, x - size * 1.14, game.floor(x - size * 1.14, z + r) + Math.abs(Math.sin(time * 4)) * r * 0.37, z + r, r, 0.44);
     }
     let tail: { x: number; z: number } = game;
     for (const [i, t] of game.followers.entries()) {
       const friends = this.batches.get(t.kind)!;
-      place(friends, friends.count++, t.x, Math.abs(Math.sin(time * 6 + i)) * r * 0.18, t.z, r * 1.02, Math.atan2(tail.x - t.x, tail.z - t.z));
-      place(this.shadows, this.shadows.count++, t.x, 0.023, t.z, r * 1.52);
+      place(friends, friends.count++, t.x, game.floor(t.x, t.z) + Math.abs(Math.sin(time * 6 + i)) * r * 0.18, t.z, r * 1.02, Math.atan2(tail.x - t.x, tail.z - t.z));
+      decal(this.shadows, t.x, t.z, game.floor(t.x, t.z) + 0.023, r * 1.52);
       tail = t;
     }
     // A dotted path appears in perspective and leads to the nearest mission token.
@@ -517,7 +596,8 @@ export class View {
       for (let step = 0; step < 24; step++) {
         const dist = (1.01 + (step + (time * 2) % 1) * 0.49) * size;
         if (dist >= d - dest.size * 0.94) break;
-        place(this.path, this.path.count++, x + (dest.x - x) * dist / d, 0.13 * size, z + (dest.z - z) * dist / d, size * (step % 3 ? 0.072 : 0.109));
+        const px = x + (dest.x - x) * dist / d, pz = z + (dest.z - z) * dist / d;
+        place(this.path, this.path.count++, px, game.floor(px, pz) + 0.13 * size, pz, size * (step % 3 ? 0.072 : 0.109));
       }
     }
     const flakes = game.worldId === 3;
@@ -526,10 +606,11 @@ export class View {
       const shift = (i * 3.97 + time * 0.46 - x / scale * 0.33 + 150) % 16 - 8;
       const depth = (i * 4.74 - z / scale * 0.31 + 180) % 12 - 8;
       const h = (i * 9.91 + time * 0.76) % 5;
-      place(this.motes, i, x + shift * scale, (flakes ? 5 - h : h) * scale, z + depth * scale, (flakes ? 0.054 : 0.043) * scale * Math.sin(h * pi / 5));
+      place(this.motes, i, x + shift * scale, game.terrainHeight + (flakes ? 5 - h : h) * scale, z + depth * scale, (flakes ? 0.054 : 0.043) * scale * Math.sin(h * pi / 5));
     }
     for (const b of this.batches.values()) this.upload(b);
-    for (const b of [this.shadows, this.halo, this.glints, this.path, this.motes]) this.upload(b);
+    for (let i = haloCount; i < this.halos.length; i++) this.halos[i].visible = false;
+    for (const b of [this.shadows, this.glints, this.path, this.motes]) this.upload(b);
     this.drawEffects(size);
     this.renderer.render(this.scene, this.camera);
   }
@@ -557,7 +638,9 @@ export class View {
     const t = this.breeze;
     this.hero.position.set(this.friend.visible ? -0.49 : 0, y + 0.079 * Math.sin(t * 3), 0);
     this.hero.scale.setScalar(1);
-    this.hero.rotation.y = this.press.rotation.y = 0;
+    this.hero.rotation.y = 0;
+    this.press.rotation.set(0, 0, 0);
+    this.press.position.setScalar(0);
     this.press.scale.setScalar(1);
     this.globe.quaternion.identity();
     this.sun.position.set(-5, 9, 6);
@@ -571,6 +654,10 @@ export class View {
       this.friend.scale.setScalar(1.26 * leap);
       this.friend.rotation.set(-0.15, -0.36, Math.sin(t * 3) * 0.14);
     }
+    const pos = this.shade.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) pos.setY(i, 0);
+    pos.needsUpdate = true;
+    this.shade.material.opacity = 1;
     this.shade.position.set(0, y - 1.09, 0);
     this.shade.scale.set(3.08, 1, 2.75);
     this.renderer.render(this.scene, cam);
@@ -602,6 +689,11 @@ export class View {
     this.eyes.scale.y = Math.max(0.075, Math.min(1, Math.abs((time + 1) % 3.8 - 2) * 11));
     this.eyes.position.y = (1 - this.eyes.scale.y) * 0.26;
     if (play) for (const m of this.attached.children) {
+      const speed = game ? Math.hypot(game.vx, game.vz) / game.size : 0;
+      const tremor = Math.sin(time * 25 + m.userData.slot * 2.4) * Math.min(1, speed * 0.21);
+      m.position.setLength(1.02 + 0.062 * tremor);
+      m.quaternion.setFromUnitVectors(axis.set(0, 1, 0), direction.copy(m.position).normalize());
+      m.rotateZ(0.135 * tremor);
       direction.copy(m.position).applyQuaternion(this.spin);
       const front = direction.z * 0.83 + direction.y * 0.56;
       m.scale.setScalar(m.userData.size * Math.max(0, Math.min(1, (0.56 - front) * 4)));

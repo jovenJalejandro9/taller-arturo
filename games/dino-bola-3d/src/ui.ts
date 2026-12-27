@@ -3,10 +3,11 @@ import { dino, icon, island, stars } from './art';
 import { title } from './backdrop';
 import { host, keepsake } from './paper';
 import { courses, names, skins, worlds } from './content';
+import { difficulties, rules, metres } from './rules';
 import type { Book } from './save';
 import type { Game } from './game';
 
-export type Scene = 'MENU' | 'MAP' | 'ROUTE' | 'ALBUM' | 'SKINS' | 'PLAYING' | 'PAUSED' | 'LEVEL_CLEAR';
+export type Scene = 'MENU' | 'MAP' | 'ROUTE' | 'ALBUM' | 'SKINS' | 'PLAYING' | 'PAUSED' | 'LEVEL_CLEAR' | 'RESULT';
 const button = (id: string, label: string, art: string, style = 'round') =>
   `<button id="${id}" class="${style}" aria-label="${label}">${art}</button>`;
 const sound = (muted: boolean) => button('sound', 'Sonido', icon(muted ? 'mute' : 'sound'));
@@ -110,9 +111,43 @@ function win(game: Game, book: Book) {
     </section>`;
 }
 
-function hud() {
-  return button('pause', 'Pausa', icon('pause')) + button('home', 'Volver al mapa', icon('map')) + `
-    <div id="meter"><div id="track"><div id="fill"></div>${stars(0)}</div><span id="size"></span></div>
+function selectors(book: Book) {
+  return `<div id="difficulties" role="group" aria-label="Dificultad">${difficulties.map(key =>
+    `<button id="${key}" aria-pressed="${book.difficulty === key}"><span>${rules[key].label}</span>
+    <small>${rules[key].age}</small></button>`).join('')}</div>
+    <footer>${button('duel', 'Duelo', icon('duel') + 'Duelo', 'pill teal')}
+    ${button('play', 'Jugar', icon('play') + 'Jugar', 'pill green')}
+    ${button('timeAttack', 'Contrarreloj', icon('clock') + 'Contrarreloj', 'pill yellow')}</footer>`;
+}
+
+function result(game: Game, book: Book) {
+  const won = game.outcome === 'won';
+  const timed = game.mode === 'timeAttack';
+  const heading = won ? '¡Lo lograste!' : game.outcome === 'timeout' ? '¡Tiempo!' : '¡Ganó tu rival!';
+  const times = book.records[game.difficulty];
+  const efforts = timed ? `<h3>Mejores tiempos · ${game.rules.label}</h3>
+    <ol>${[0, 1, 2].map(n => `<li>${n+1}° <strong>${times[n] ? seconds(times[n]) : '—'}</strong></li>`).join('')}</ol>` : '';
+  return (won ? party(game.level) : '') + `<section class="pause result">
+    ${banner(heading)}
+    <div class="summary">${icon(won ? 'crown' : 'clock')}${metres(game.size)} · ${seconds(game.time)}</div>
+    ${efforts}
+    <div class="actions">${button('home', game.challenge ? 'Inicio' : 'Mapa', icon(game.challenge ? 'home' : 'map'))}
+    ${button('restart', 'Otra vez', icon('retry') + 'Otra vez', 'pill green')}</div></section>`;
+}
+const seconds = (value: number) => value.toFixed(2).replace('.', ',') + ' s';
+
+function hud(game: Game) {
+  const challenge = game.challenge;
+  const title = game.mode === 'duel' ? 'Duelo' : game.mode === 'timeAttack' ? 'Contrarreloj' : game.free ? 'Libre' : '';
+  return button('pause', 'Pausa', icon('pause')) +
+    button('home', challenge ? 'Inicio' : 'Volver al mapa', icon(challenge ? 'home' : 'map')) + `
+    <div id="meter" class="${challenge ? 'challenge' : ''}">
+      <div id="track"><div id="fill"></div>${challenge ? '' : stars(0)}</div><span id="size"></span>
+      <span id="difficulty">${title ? title + ' · ' : ''}${game.rules.label}</span>
+    </div>
+    ${game.timer === null ? '' : `<div id="timer">${icon('clock')}<span></span></div>`}
+    ${game.mode !== 'duel' ? '' : `<div id="rivals">${game.rivals.map((_, i) =>
+      `<span>${dino(i ? 3 : 1, true)}<b></b>${icon('next')}</span>`).join('')}</div>`}
     <div id="mission"><canvas id="sample"></canvas><span id="count"></span></div>
     <div id="pointer"><svg viewBox="0 0 64 54"><path fill="#ffdb16" stroke="#fff" stroke-width="6"
     stroke-linejoin="round" d="M32 4L60 43L32 32L4 43Z"/><path fill="#fff794" d="M32 11V26L14 34Z"/></svg></div>
@@ -126,16 +161,17 @@ export function markup(scene: Scene, book: Book, w: number, game: Game | null) {
     case 'MENU': return `<a id="back" class="round" aria-label="Arcade" href="../../index.html">${icon('back')}</a>
       ${sound(book.muted)}<h1>${title()}</h1>
       ${worldsBook(book, true)}<div class="treasures">${keepsake('egg')}${keepsake('crystal')}</div>
-      <footer>${bookButton()}${button('play', 'Jugar', icon('play') + 'Jugar', 'pill green')}${closet(book.skin)}</footer>`;
+      ${bookButton()}${closet(book.skin)}${selectors(book)}`;
     case 'MAP': return map(book);
     case 'ROUTE': return route(book, w);
     case 'ALBUM': return album(book, w);
     case 'SKINS': return wardrobe(book);
-    case 'PLAYING': return hud();
+    case 'PLAYING': return hud(game!);
+    case 'RESULT': return result(game!, book);
     case 'PAUSED': return `<div class="scrim"></div>${sound(book.muted)}
       <section class="pause">${banner('Pausa')}
       ${button('resume', 'Continuar', icon('play'), 'pill green')}
-      <div class="actions">${button('restart', 'Repetir', icon('retry'))}${button('home', 'Mapa', icon('map'))}</div></section>`;
+      <div class="actions">${button('restart', 'Repetir', icon('retry'))}${button('home', game?.challenge ? 'Inicio' : 'Mapa', icon(game?.challenge ? 'home' : 'map'))}</div></section>`;
     case 'LEVEL_CLEAR': return win(game!, book);
   }
 }

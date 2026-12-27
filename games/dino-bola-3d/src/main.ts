@@ -7,6 +7,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Game, stickRadius, type Item, type Signal } from './game';
 import { View } from './view';
 import { Sound } from './sound';
+import { difficulties, modes, metres, stopwatch, type Difficulty, type Mode } from './rules';
 import { Book } from './save';
 import { icon } from './art';
 import { landscape } from './backdrop';
@@ -43,7 +44,7 @@ function show(next: Scene) {
     if (scene !== next) previous = scene;
   }
   scene = next;
-  sound.music(scene === 'PLAYING' ? world : scene === 'LEVEL_CLEAR' ? 5 : -1);
+  sound.music(scene === 'PLAYING' ? world : scene === 'LEVEL_CLEAR' || scene === 'RESULT' && game?.outcome === 'won' ? 5 : -1);
   if (next === 'LEVEL_CLEAR') view.celebrate(clock);
   root.className = 'arturo-overlay-root ' + scene;
   el('land').dataset.world = scene === 'LEVEL_CLEAR' ? String(world + 1) : '';
@@ -56,14 +57,29 @@ function show(next: Scene) {
   render();
 }
 
-function start(level: number, free = false, restart = false) {
+function start(level: number, mode: Mode = 'campaign', restart = false) {
   if (!courses[level - 1]) return;
   game?.world.free();
-  const checkpoint = restart || book.cleared[level - 1] ? 0 : book.stars[level - 1];
-  game = new Game(level, boot.seed, free, handle, checkpoint);
+  const checkpoint = restart || book.difficulty === 'maestro' || book.cleared[level - 1] ? 0 : book.stars[level - 1];
+  game = new Game(level, boot.seed, mode, handle, checkpoint, book.difficulty);
   world = game.worldId;
   view.reset(game);
   show('PLAYING');
+}
+
+function setDifficulty(value: unknown) {
+  const key = value as Difficulty;
+  if (!difficulties.includes(key)) return;
+  book.difficulty = key;
+  book.save();
+  if (scene === 'MENU') {
+    for (const id of difficulties) el(id).setAttribute('aria-pressed', String(id === key));
+  } else if (game && (scene === 'PLAYING' || scene === 'PAUSED')) start(game.level, game.mode, true);
+}
+
+function setMode(value: unknown) {
+  const mode = value as Mode;
+  if (modes.includes(mode)) start(mode === 'campaign' ? game?.level ?? 1 : mode === 'free' ? world * 4 + 1 : 1, mode, true);
 }
 
 function flash(message: string) {
@@ -87,6 +103,14 @@ function handle(type: Signal, item?: Item) {
     case 'bump':
       view.hit(g, item!);
       if (!batching) sound.bounce();
+      break;
+    case 'land':
+      view.land(g);
+      if (!batching) sound.land();
+      break;
+    case 'finish':
+      if (g.outcome === 'won' && g.mode === 'timeAttack') book.record(g.time);
+      show('RESULT');
       break;
     case 'jump':
       if (!batching) sound.jump();
@@ -158,9 +182,11 @@ root.addEventListener('click', e => {
       sound.pop(0.55, 3);
       break;
     case 'back': back(); break;
-    case 'home': show('MAP'); break;
+    case 'home': show(game?.challenge ? 'MENU' : 'MAP'); break;
+    case 'peque': case 'aventurero': case 'maestro': setDifficulty(id); break;
+    case 'duel': case 'timeAttack': setMode(id); break;
     case 'play': show('MAP'); break;
-    case 'free': start(world * 4 + 1, true); break;
+    case 'free': start(world * 4 + 1, 'free'); break;
     case 'album': page = world; show('ALBUM'); break;
     case 'skins': show('SKINS'); break;
     case 'prev': case 'nextPage':
@@ -169,7 +195,7 @@ root.addEventListener('click', e => {
       break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
-    case 'restart': start(game!.level, game!.free, true); break;
+    case 'restart': start(game!.level, game!.mode, true); break;
     case 'continue': game!.continueFree(); show('PLAYING'); break;
     case 'next':
       if (game!.level === 20) { show('MAP'); }
@@ -268,13 +294,28 @@ function render() {
       el('track').querySelectorAll('i').forEach((e, i) => e.classList.toggle('lit', i < g.stars));
     }
     const gesture = el('gesture');
-    gesture.hidden = g.idle < 8 || (g.idle - 8) % 16 > 5;
+    gesture.hidden = g.difficulty !== 'peque' || g.idle < 8 || (g.idle - 8) % 16 > 5;
     if (next) {
       const a = Math.atan2(next.x - g.x, g.z - next.z);
       el('pointer').style.transform = 'rotate(' + a + 'rad) translateY(calc(-1 * var(--arm)))';
       if (!gesture.hidden) gesture.style.setProperty('--swipe', a + 'rad');
     }
-    const meter = (g.free ? '∞ ' : '') + g.size.toFixed(1).replace('.', ',') + ' m';
+    if (g.timer !== null) {
+      const timer = el('timer'), label = timer.querySelector('span')!;
+      const time = stopwatch(Math.ceil(g.timer));
+      if (label.textContent !== time) label.textContent = time;
+      timer.classList.toggle('urgent', g.timer <= 10);
+    }
+    g.rivals.forEach((r, i) => {
+      const badge = el('rivals').children[i];
+      const label = badge.querySelector('b')!;
+      const score = r.absorbed ? '✓' : metres(r.size);
+      if (label.textContent !== score) label.textContent = score;
+      const arrow = badge.querySelector<SVGElement>('svg:last-child')!;
+      arrow.style.visibility = r.absorbed ? 'hidden' : '';
+      arrow.style.rotate = Math.atan2(r.z - g.z, r.x - g.x) + 'rad';
+    });
+    const meter = (g.free ? '∞ ' : '') + metres(g.size) + (g.challenge ? ' / ' + metres(g.goal) : '');
     if (el('size').textContent !== meter) el('size').textContent = meter;
     el('fill').style.transform = 'scaleX(' + g.progress + ')';
     el('feedback').hidden = clock >= flashEnd || g.mission === 'boss';
@@ -299,10 +340,15 @@ function update(dt: number) {
 }
 
 function state() {
-  const g = game;
+  const g = scene === 'MENU' || scene === 'MAP' || scene === 'ROUTE' ? null : game;
   return {
+    difficulty: book.difficulty, mode: g?.mode ?? 'campaign',
+    terrainHeight: g?.terrainHeight ?? 0, vy: g?.vy ?? 0, clearance: g?.height ?? 0,
+    wobble: g?.wobble ?? 0, massInertia: g?.massInertia ?? 0, landings: g?.landings ?? 0,
+    timer: g?.timer ?? null, goal: g?.goal, outcome: g?.outcome, records: book.records,
+    rivals: g?.rivals.map(r => ({ x: r.x, z: r.z, size: r.size, count: r.count, absorbed: r.absorbed })) ?? [],
     game: 'dino-bola-3d', scene, level: g?.level, world: world + 1, freeMode: g?.free, elapsedSeconds: g?.time,
-    size: g?.size, player: g ? { x: g.x, z: g.z, y: g.size / 2 + g.height } : undefined, stars: g?.stars, zone: g?.zone, phase: g?.phase,
+    size: g?.size, player: g ? { x: g.x, z: g.z, y: g.size / 2 + g.base } : undefined, stars: g?.stars, zone: g?.zone, phase: g?.phase,
     mission: g?.mission, next: g?.next, remaining: g?.remaining, absorbedCount: g?.count, boss: g?.boss,
     befriended: g?.befriended, chests: g?.chests, followers: g?.followers.length, assist: g?.assist, idle: g?.idle,
     turbo: g?.boostTime, recharge: g?.recharge, rainbows: g?.rainbows, bounce: g?.bounce,
@@ -329,14 +375,17 @@ async function bootGame() {
   if (courses[level - 1] && (boot.testMode || book.open(level))) start(level);
   else show('MENU');
   if (boot.testMode || import.meta.env.DEV) registerGameDebug({
+    ...{ setDifficulty, setMode },
     getState: state,
     advanceTime: ms => loop.advanceTime(ms),
-    loadLevel: id => start(Number(id), false, true),
-    teleport: (x, y, z) => { if (game) { game.x = x; game.z = z ?? y; game.vx = game.vz = 0; view.center(game); render(); } },
+    loadLevel: id => start(Number(id), 'campaign', true),
+    teleport: (x, y, z) => { if (game) { game.teleport(x, z ?? y); view.center(game); render(); } },
     triggerAction: (action, payload) => {
+      if (action === 'setDifficulty') setDifficulty(payload);
+      if (action === 'setMode') setMode(payload);
       if (action === 'batch') batching = payload === true && boot.testMode;
       if (action === 'start') start(1);
-      if (action === 'startFreeMode') start(world * 4 + 1, true);
+      if (action === 'startFreeMode') start(world * 4 + 1, 'free');
       if (action === 'turbo') game?.boost();
       if (action === 'moveRight' || action === 'stopMove') input.setVirtualKey('ArrowRight', action === 'moveRight');
       if (action === 'stick' && Array.isArray(payload)) joy = { x: Number(payload[0]), z: Number(payload[1]) };

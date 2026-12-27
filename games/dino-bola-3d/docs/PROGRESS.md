@@ -47,3 +47,22 @@ SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-bola-3d-M2/sc
 
 - Revisadas en esa carpeta `m2-menu.png`, `m2-world1-valle.png`, `m2-world2-selva.png`, `m2-world5-volcan.png`, `m2-win.png` y `m2-tablet.png`. Las capturas muestran el diorama iluminado y el objetivo despejado, con el medidor y los controles dentro del marco. También se revisaron `m2-turbo.png` y `m2-rebote.png`. Se corrigió la posición de los cierres sobre las tarjetas y la alineación de los botones de pausa. Playwright comprueba que los nombres de los cinco mundos quedan libres en portada y mapa a 1280×720, 1024×768, 768×1024, 390×844 y 844×390.
 - M2 queda en `ready_for_review`. Gemini y Alex revisarán el diff, el informe y las capturas antes de integrar. Quedan por medir los FPS y escuchar la mezcla en una tablet física.
+
+## 27 de diciembre de 2026 · M3 · Relieve, dificultades y retos
+
+- Los cinco mundos comparten el nuevo terreno. Los contactos de Rapier, las señales, los juguetes y la bola siguen las alturas de la malla. El rodamiento responde al desnivel, la masa y las piezas recogidas. Se añadieron saltos balísticos, sombra de contacto, compresión y polvo al caer, además de empuje de gigantes, vibración de juguetes y contraste entre cartón, oro y celofán.
+- El libro permite elegir Peque, Aventurero o Maestro y guarda la selección. Los dos últimos exigen búsquedas más largas, con piezas que escapan y sin corrección automática. Maestro añade choques más fuertes y límite de tiempo a la campaña. Se conservan las cinco zonas libres, las 40 pegatinas, los aspectos y el audio táctil sin locuciones.
+- Duelo enfrenta a dos bolas rivales que buscan y recogen piezas del escenario y se pueden absorber al superarlas en tamaño. Contrarreloj permite 90 segundos para alcanzar la meta. Hay reintento y clasificación local de los tres mejores tiempos de cada dificultad. La pausa congela la simulación.
+- El puente de desarrollo y prueba expone `difficulty`, `mode`, `terrainHeight`, `vy`, `massInertia`, `wobble`, `rivals`, `timer`, `setDifficulty` y `setMode`. Se añadieron también altura sobre el suelo, aterrizajes, resultado y récords.
+- `node games/dino-bola-3d/scripts/sim-duration.mjs` pasó en Peque con semilla 12345. Los 20 niveles terminaron con los seis controles (120 recorridos). La campaña sumó 52 min 39,30 s con turbo y 58 min 48,15 s con arrastre normal. En una simulación adicional del mismo motor, el joystick con turbo completó las 20 paradas en Maestro dentro del límite de cada una.
+- Pasaron el typecheck y la compilación. Vite mantiene el aviso por tamaño del módulo principal de Three.js y Rapier (2,72 MB minificado).
+- En Chromium con SwiftShader hubo esperas de más de 100 s al recrear WebGL. La primera pasada terminó con 19 de 20 casos y en la segunda se repitieron los tiempos de espera. Tras comprobar el Valle en Metal, se activó ese motor en las pruebas locales de macOS. Se amplió el tiempo de ejecución de los dos casos de reanudación y ayuda, manteniendo sus aserciones. La verificación final completa pasó las **20 pruebas en 5,6 minutos** en el puerto 4271 con `?testMode=true&seed=12345`, sin errores de ejecución, consola, red ni WebGL.
+
+```bash
+npm -w games/dino-bola-3d run typecheck
+npm -w games/dino-bola-3d run build
+SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-bola-3d-M3/screenshots" caffeinate -i npx playwright test games/dino-bola-3d/tests/e2e --trace off
+```
+
+- Revisadas las cinco capturas obligatorias en esa carpeta (`m3-menu-modes.png`, `m3-hills-ramps.png`, `m3-duel-rivals.png`, `m3-time-attack.png` y `m3-tablet.png`). También se revisaron `m3-air.png`, `m3-landing.png`, `m3-records.png` y `m3-time-{390,768,844}.png`. El aro se adaptó al relieve para que las cuestas no lo corten. La bola, las rivales, la meta y el reloj son legibles y los controles quedan dentro de la pantalla en las cinco resoluciones.
+- M3 queda en `ready_for_review`. Siguiente paso para Gemini y Alex, revisar el diff, el informe y las capturas antes de integrar. La prueba táctil fue emulada. Quedan la escucha y la medición de fluidez en una tablet física.

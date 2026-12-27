@@ -107,6 +107,10 @@ export class Sound {
     this.tone(125, 0.32, 0.155, 0, 354, 'triangle');
     this.tone(371, 0.19, 0.045, 0.014, 630);
   }
+  land() {
+    this.rustle(0.17, 0.12, 1250);
+    this.tone(138, 0.16, 0.095, 0, 62);
+  }
   turbo() { this.rustle(0.65, 0.24, 3900); }
   jump() { this.tone(375, 0.32, 0.09, 0, 835); }
   flourish(win = false) {
