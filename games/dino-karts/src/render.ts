@@ -1,6 +1,7 @@
-import { type Art, type Pen, gold, gradient, light, line, oval, polygon, rect, shadow, star, tau } from './paper';
-import { type Frame, offset } from './track';
-import { drivers, type Kart, rainbow, type Race } from './race';
+import { type Art, type Pen, gold, gradient, light, line, oval, polygon, rect, shadow, stamp, star, surface, tau } from './paper';
+import { Course, type Frame, offset } from './track';
+import { drivers, Kart, rainbow, type Race } from './race';
+import { chassis } from './championship';
 import { Table } from './table';
 
 function smoke(g: Pen, x: number, y: number, r: number) {
@@ -22,12 +23,6 @@ function trail(g: Pen, k: Kart, ticks: number) {
   const path = k.trail;
   for (let i = 1; i < path.length; i++) {
     const cur = path[i], prev = path[i - 1], age = path.length - 1 - i;
-    if (cur.slide) {
-      for (const lane of [-23, 23]) {
-        const a = offset(prev, lane), b = offset(cur, lane);
-        line(g, [a.x, a.y, b.x, b.y], '#482c2045', 7);
-      }
-    }
     if (cur.boosted && age < 16) {
       g.globalAlpha = .9 - age * .053;
       rainbow.forEach((c, j) => {
@@ -52,7 +47,7 @@ function kart(g: Pen, k: Kart, art: Art, isPlayer: boolean, t: number) {
   g.save();
   g.translate(k.x, k.y);
   g.translate(0, -8 - z * 53);
-  g.scale(scale, scale);
+  g.scale(scale * (1 + k.compression * .46), scale * (1 - k.compression));
   if (k.shield || k.star) {
     light(g, 0, -12, 91, k.shield ? '#ffec8cb0' : '#faffc894');
     oval(g, 0, -12, 68, 76, '#fff48919', gold(g, -76, 76), 4);
@@ -104,6 +99,19 @@ function kart(g: Pen, k: Kart, art: Art, isPlayer: boolean, t: number) {
   for (const sign of [-1, 1]) oval(g, 42, sign * 14, 4, 6, '#fff8c4', '#d19944', 1);
   line(g, [-35, -26, -35, 26], dark, 9);
   line(g, [-37, -25, -37, 25], '#ffda78', 3);
+  if (k.chassis) {
+    const paint = chassis[k.chassis].colour;
+    const spread = [0, 51, 37, 43, 48][k.chassis];
+    for (const sign of [-1, 1]) {
+      polygon(g, [-45, sign * spread, 8, sign * 24, -23, sign * 17, -45, sign * 20], paint, '#fff2c6', 3);
+      if (k.chassis === 2) rect(g, -57, sign * 16 - 6, 25, 12, 4, '#463146', '#ffbc68', 3);
+      if (k.chassis === 4) {
+        polygon(g, [0, sign * 24, 21, sign * 46, 34, sign * 36, 27, sign * 17], paint, '#fff1aa', 3);
+        line(g, [-39, sign * 38, -20, sign * 28], '#462433', 5);
+      }
+      if (k.chassis === 3) polygon(g, [12, sign * 21, 64, 0, 32, 0], paint, '#ffecb3', 2);
+    }
+  }
   g.restore();
 
   // Upright paper standee. Its pivot stays inside the seat in every direction.
@@ -139,6 +147,21 @@ function kart(g: Pen, k: Kart, art: Art, isPlayer: boolean, t: number) {
     g.fillText('TÚ', 0, y + 5);
   }
   g.restore();
+}
+
+// The garage shows the same kart and modifications as the race.
+export function previews(art: Art, driver: number) {
+  const course = new Course(0);
+  return chassis.map((_, model) => {
+    const g = surface(240, 176);
+    const k = new Kart(driver, 0, 0, course, model);
+    k.heading = .25;
+    g.translate(119, 111);
+    g.scale(1.7, 1.33);
+    oval(g, 0, 9, 47, 33, '#59202166');
+    kart(g, k, art, false, 0);
+    return g.canvas.toDataURL();
+  });
 }
 
 function box(g: Pen, p: Frame, time: number) {
@@ -196,6 +219,54 @@ function gate(g: Pen, race: Race) {
   g.restore();
 }
 
+function coin(g: Pen, p: Frame, time: number) {
+  g.save();
+  g.translate(p.x, p.y);
+  oval(g, 3, 5, 17, 7, '#51271361');
+  g.translate(0, -19 + 4 * Math.sin(time * 4 + p.x));
+  g.scale(.62 + .38 * Math.cos(time * 4 + p.y * .017), 1.24);
+  light(g, 0, 0, 41, '#ffea7399');
+  oval(g, 2, 1, 20, 20, '#c5701d', '#893e12', 2);
+  oval(g, 0, 0, 19, 19, gold(g, -19, 19), '#fffbba', 2);
+  oval(g, 0, 0, 14, 14, '#ee9418', '#b86b10', 1.5);
+  star(g, 0, 0, 12, '#fff9ae');
+  star(g, 13, -14, 9, '#fffce1', 4, .26);
+  g.restore();
+}
+
+// Paper foliage moves 1.3x as fast as the table. The middle of the view
+// stays open even when the camera is leading a boost.
+function foreground(g: Pen, r: Race, zoom: number) {
+  const { width, height } = g.canvas;
+  const unit = Math.min(width, height) / 720;
+  g.save();
+  g.scale(unit, unit);
+  g.fillStyle = ['#10352e', '#125069', '#391632', '#212150', '#10475c', '#0b132b'][r.course.id];
+  g.globalAlpha = .68;
+  for (const sign of [-1, 1]) {
+    const dx = r.camera.x * zoom * 1.3 / unit;
+    for (let j = -1; j < width / (430 * unit) + 1; j++) {
+      const x = j * 430 - dx % 430 + sign * 74;
+      const h = 70 + 34 * Math.sin((x + dx) * .012 + r.camera.y * .006);
+      g.save();
+      g.translate(x, sign === 1 ? height / unit + 14 : -14);
+      g.scale(1, sign);
+      for (let i = -3; i <= 3; i++) {
+        g.save();
+        g.rotate(i * .49);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(-31, -h * .52, i * 6, -h);
+        g.quadraticCurveTo(22, -h * .4, 0, 0);
+        g.fill();
+        g.restore();
+      }
+      g.restore();
+    }
+  }
+  g.restore();
+}
+
 export class RaceView {
   private readonly table: Table;
   constructor(private race: Race, private art: Art) {
@@ -209,20 +280,52 @@ export class RaceView {
     const { width: w, height: h } = g.canvas;
     const zoom = Math.min(Math.max(w / 1280, h / 1280), h / 700) * cam.zoom;
     g.save();
-    g.fillStyle = ['#155751', '#2186af', '#512e48'][r.course.id];
+    g.fillStyle = ['#155751', '#2186af', '#512e48', '#242554', '#136689', '#131439'][r.course.id];
     g.fillRect(0, 0, w, h);
     g.translate(w / 2, h * .53);
     g.scale(zoom, .8 * zoom);
     g.translate(-cam.x, -cam.y);
     this.table.draw(g, cam, t);
-    if (Math.hypot(cam.x, cam.y) < 1170) gate(g, r);
-    for (const k of r.karts) trail(g, k, r.ticks);
-    for (const at of r.course.config.boxes) {
+    if (Math.hypot(cam.x, cam.y) < 1170) {
+      this.table.stand(g, t);
+      gate(g, r);
+    }
+    const visible = r.karts.filter(k => !k.finishTick);
+    const roadLayer = (deck: boolean) => {
+      if (r.coins < 10) r.course.coins.forEach((v, i) => {
+        if (deck === r.course.deck(v.at) && !r.taken.has(i) && Math.hypot(v.x - cam.x, v.y - cam.y) < 1170) coin(g, v, t);
+      });
+      for (const egg of r.eggs) {
+        if (egg.deck !== deck) continue;
+        oval(g, egg.x, egg.y, 29, 11, '#4627257a');
+        g.drawImage(this.art.spr_paper_egg, egg.x - 32, egg.y - 60, 64, 64);
+      }
+      for (const mark of r.marks) {
+        if (deck !== mark.deck || Math.abs(mark.a.x - cam.x) > 1050 || Math.abs(mark.a.y - cam.y) > 970) continue;
+        for (const side of [-25, 25]) {
+          const a = offset(mark.a, side), b = offset(mark.b, side);
+          line(g, [a.x, a.y, b.x, b.y], '#311b2780', 8);
+        }
+      }
+    };
+    roadLayer(false);
+    const under = (k: Kart) => r.course.id === 4 && !r.course.deck(k.distance) &&
+      Math.abs(k.x * r.course.sign - 900) < 340 && Math.abs(k.y) < 337;
+    this.table.bridge(g, under(p));
+    if (r.course.id === 4) roadLayer(true);
+    const onScreen = visible.filter(k => !under(k) || under(p));
+    for (const k of onScreen) trail(g, k, r.ticks);
+    if (!r.recording) for (const at of r.course.config.boxes) {
       if (r.lastBox === at) continue;
       for (const side of [-111, 0, 111]) {
         const b = r.course.at(at, side);
         if (Math.hypot(b.x - cam.x, b.y - cam.y) < 1170) box(g, b, t + side * .01);
       }
+    }
+    if (r.shell) stamp(g, 'shell', r.shell.x, r.shell.y, .86, 0, t * 9);
+    if (r.magnet) {
+      oval(g, p.x, p.y, 260, 260, '#80fff517', '#affffc83', 4);
+      light(g, p.x, p.y, 120, '#85fff97a');
     }
     if (r.wave > 0) {
       g.globalAlpha = r.wave;
@@ -230,22 +333,42 @@ export class RaceView {
       g.globalAlpha = 1;
     }
     // Shadows land on the board, never across another driver's face.
-    for (const k of r.karts) {
+    for (const k of onScreen) {
       const z = k.zHeight;
       shadow(g, 7 + z * 16, 3 + z * 8, 6 + z * 9, '#30160cc5');
-      oval(g, k.x + 4 + z * 10, k.y + 8 + z * 11, 47, 38, z > .2 ? '#321a153d' : '#321a1577');
+      oval(g, k.x + 4 + z * 10, k.y + 8 + z * 11, 47 - 6 * z, 38 - 5 * z, z > .2 ? '#321a153d' : '#321a1577');
     }
     shadow(g);
-    for (const k of [...r.karts.slice(1).sort((a, b) => a.y - b.y), p]) kart(g, k, this.art, k === p, t);
+    if (r.ghost && Math.hypot(r.ghost.x - p.x, r.ghost.y - p.y) > 40) {
+      const ghost = r.ghost;
+      g.save();
+      light(g, ghost.x, ghost.y - 28, 99, '#5cfaffdb');
+      g.globalAlpha = .54;
+      kart(g, ghost, this.art, false, t);
+      g.globalAlpha = Math.min(1, Math.max(0, (Math.hypot(ghost.x - p.x, ghost.y - p.y) - 72) / 42));
+      rect(g, ghost.x - 51, ghost.y - 130, 102, 29, 12, '#23557a', '#baffff', 2);
+      g.fillStyle = '#d7ffff';
+      g.textAlign = 'center';
+      g.font = 'bold 17px sans-serif';
+      g.fillText('Fantasma', ghost.x, ghost.y - 110);
+      g.restore();
+    }
+    for (const k of [...onScreen.slice(1).sort((a, b) => a.y - b.y), p]) {
+      kart(g, k, this.art, k === p, t);
+    }
     for (const f of r.particles) {
       g.save();
       g.translate(f.x, f.y);
       g.rotate(f.life * 9);
       g.globalAlpha = Math.min(1, f.life * 4);
-      rect(g, -f.size / 2, -f.size, f.size, f.size * 1.6, 1, f.colour);
+      if (f.kind === 'ice') star(g, 0, 0, f.size * 1.32, f.colour, 4, .43);
+      else if (f.kind === 'water') oval(g, 0, 0, f.size * .73, f.size, f.colour, '#f4ffff', 2);
+      else if (f.kind === 'cardboard' || f.kind === 'sand') oval(g, 0, 0, f.size, f.size * .8, f.colour);
+      else rect(g, -f.size / 2, -f.size, f.size, f.size * 1.6, 1, f.colour);
       g.restore();
     }
     g.restore();
+    foreground(g, r, zoom);
     const shade = g.createRadialGradient(w / 2, h / 2, .27 * h, w / 2, h / 2, Math.hypot(w, h) / 2);
     shade.addColorStop(0, '#2d110900');
     shade.addColorStop(1, '#2b132c4c');

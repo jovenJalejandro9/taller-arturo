@@ -175,3 +175,93 @@ a.back,.hud { left:max(env(safe-area-inset-left),20px) }
   a.back .icon { font-size:20px }
   .tools .stars { display:none }
 }
+
+/* The two facing pages share the same baseline in landscape. */
+main.sheet { width:1040px;gap:18px }
+main .wordmark { width:664px;height:112px;margin:-20px 0 -18px }
+.modes,.engines { display:flex;gap:14px;justify-content:center }
+.modes .leather { font-size:21px;padding:0 25px }
+main .leather[aria-pressed=true] {
+  background:linear-gradient(#2c9f81,#116258);color:#fffce3;border-color:#ffe19b;
+  box-shadow:0 0 0 3px #f7bd4e,0 6px 0 #7f431e,0 10px 12px #29120d80 }
+main .leather[aria-pressed=true] .icon { color:#ffdf71 }
+.book { display:grid;grid-template-columns:309px 650px;gap:24px 46px;justify-items:center }
+.book section { width:100% }
+.book h2 { justify-content:center;font-size:23px;margin:0 0 17px }
+.book .drivers,.book .tracks { display:grid;gap:17px 20px;grid-template-columns:repeat(2,1fr);margin:0 }
+.book .tracks { grid-template-columns:repeat(3,1fr) }
+.book .card { width:100%;height:112px;border-radius:17px }
+.book .driver img { height:96px;top:-11px }
+.book .track img { height:73px }
+.book .card strong { height:28px;font-size:17px;border-radius:3px 3px 10px 10px }
+.book .track strong { font-size:15px;letter-spacing:0 }
+.book .card i { width:30px;height:30px;right:-11px;top:-11px;font-size:17px }
+.earned:not(:empty) { font-size:15px;background:#391f20c4;border-radius:8px;padding:2px 6px }
+.engines { width:100% }
+.engines .leather,.garage { height:49px;font-size:18px;flex:1;padding:0 13px }
+.engines b { color:#af4721 }
+.engines [aria-pressed=true] b { color:#ffdf71 }
+.garage { width:100% }
+.garage .kart { color:#137969;rotate:26deg }
+.coin.icon { color:#f8ad14;stroke:#713a14;stroke-width:1.75 }
+.hint { color:#fff9dd;text-shadow:0 2px 2px #32180e;font-size:19px;padding:3px 18px;
+  background:linear-gradient(90deg,transparent,#173c36b3 10% 90%,transparent);margin:0 0 -6px }
+main .cta { height:69px;font-size:33px }
+.portrait main.sheet { width:740px;height:1000px;gap:24px }
+.portrait main .wordmark { width:596px;height:103px;margin:36px 0 -22px }
+.portrait .book { grid-template-columns:1fr;width:690px;gap:22px }
+.portrait .book .drivers { grid-template-columns:repeat(4,1fr) }
+.portrait .book .card { height:114px }
+.portrait .garage { width:360px;grid-row:4 }
+.portrait .modes .leather { font-size:17px;padding:0 14px }
+.portrait main .cta { height:68px }
+.portrait .hint { font-size:17px }
+.workshop { position:fixed;inset:50% auto auto 50%;margin:0;translate:-50% -50%;text-align:center;background:none;border:0;width:990px;max-width:none;max-height:none;pointer-events:auto;
+  transform:scale(var(--scale));overflow:visible;padding:0 }
+.workshop::backdrop { background:#151b20df }
+.workshop h2 { justify-content:center;font-size:35px }
+.models { display:flex;justify-content:center;gap:24px;margin:35px auto }
+.model { width:177px;height:340px;padding:0 20px 46px;font-size:17px }
+.model img { position:static;width:112px;height:82px;margin-top:-10px }
+.model em,.model span { display:block }
+.model em { font-size:25px;margin-bottom:12px }
+.model meter { width:100%;height:20px }
+.model:disabled { filter:saturate(.4) brightness(.8) }
+.model strong { gap:8px;background:#663921 }
+.portrait .workshop { width:720px }
+.portrait .models { flex-wrap:wrap }
+.portrait .model { width:199px;height:305px }
+.event { display:flex;position:absolute;top:calc(100% + 13px);left:0;gap:12px;background:#36212add;
+  color:#fff4d2;white-space:nowrap;font-size:17px;padding:6px 17px;border-radius:18px;box-shadow:0 3px 0 #34170e55 }
+.event span { color:#ffe16e }
+.rank { font-variant-numeric:tabular-nums }
+.message { top:20px;left:59% }
+@media(min-width:981px) and (max-width:1180px) {
+  .message { left:68%;font-size:20px }
+}
+.podium h1 { font-size:59px }
+.prize { font-size:62px }
+.award { font-size:33px;min-height:44px;margin:5px 0 10px }
+.steps { height:282px;margin:0 0 20px }
+.place span { color:#5f3019;font-size:21px }
+.place:has(span).p1 { height:100px }
+.place:has(span).p2 { height:86px }
+.place:has(span).p3 { height:74px }
+.place:has(span) strong { padding-top:5px }
+.reward.leather { height:39px;font-size:18px;margin-bottom:22px;gap:8px }
+.again .cta { height:70px }
+@media(max-width:980px) {
+  .message { top:80px;left:64%;font-size:17px;height:40px }
+  .event { font-size:14px }
+}
+@media(max-width:650px) {
+  .event { top:calc(100% + 7px);font-size:12px }
+  .hud { gap:4px }
+  .hud .leather { font-size:13px;height:38px;padding:0 9px;white-space:nowrap }
+  .tools .round { width:38px;height:38px }
+  .message { top:92px;left:50% }
+}
+@media(max-width:420px) {
+  .hud .icon { display:none }
+  .hud .cash .icon { display:inline }
+}

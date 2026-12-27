@@ -6,6 +6,7 @@ import {
   FixedTimestepLoop, InputController, loadAssetManifest, readGameBootParams, registerGameDebug,
 } from '@arturo/game-core';
 import { type Art, light, star, tau } from './paper';
+import { Cup, type Difficulty, type Mode, Replay } from './championship';
 import { Race, rainbow, totalLaps } from './race';
 import { RaceView } from './render';
 import { Sound } from './sound';
@@ -43,10 +44,19 @@ async function bootGame() {
         input.endFrame();
       }
 
-      function start() {
+      function start(next = false) {
+        if (next && ui.cup) {
+          ui.cup.round++;
+          ui.track = ui.cup.track;
+        } else {
+          ui.cup = ui.mode === 'cup' ? new Cup(ui.track) : undefined;
+        }
+        const { difficulty, chassis, ghosts } = ui.profile;
+        const record = ghosts[ui.profile.key(ui.track)];
         clearInput();
         view?.dispose();
-        race = new Race(ui.track, ui.driver, boot.seed, (name, level) => sound.cue(name, level));
+        race = new Race(ui.track, ui.driver, boot.seed, (name, level) => sound.cue(name, level),
+          { difficulty, chassis, mode: ui.mode }, ui.mode === 'timeTrial' && record ? new Replay(record) : undefined);
         view = new RaceView(race, art);
         background.setVisible(false);
         ui.show(scene = 'PLAYING');
@@ -55,6 +65,8 @@ async function bootGame() {
 
       function finish() {
         if (scene !== 'PLAYING' || !race) return;
+        ui.cup?.score(race.order);
+        if (race.player.finishTick) ui.profile.result(race, ui.cup);
         race.finish();
         clearInput();
         scene = 'PODIUM';
@@ -66,9 +78,21 @@ async function bootGame() {
         ui.podium(race, art);
       }
 
-      function action(name: string) {
+      function action(name: string, value?: unknown) {
         switch (name) {
-          case 'start': start(); break;
+          case 'start':
+            if (ui.cup && scene === 'PODIUM') ui.track = ui.cup.start;
+            start();
+            break;
+          case 'next':
+            if (scene === 'PODIUM' && ui.cup && !ui.cup.final) start(true);
+            break;
+          case 'selectChassis': case 'setMode': case 'setDifficulty':
+            if (scene === 'MENU') {
+              ui.configure(name, value);
+              sound.cue('hop');
+            }
+            break;
           case 'pick': sound.cue('hop'); break;
           case 'pause':
             if (scene !== 'PLAYING') return;
@@ -86,12 +110,15 @@ async function bootGame() {
             view?.dispose();
             race = undefined;
             view = undefined;
+            if (ui.cup) ui.track = ui.cup.start;
+            ui.cup = undefined;
+            ui.select();
             ui.show(scene = 'MENU');
             background.setTexture('bg_paper_world1').setVisible(true);
             resize();
             break;
           case 'mute': sound.toggle(); ui.sound(sound.muted); break;
-          case 'useItem': race?.useItem(); break;
+          case 'useItem': if (scene === 'PLAYING') race?.useItem(); break;
           case 'finishRace': finish(); break;
           case 'steerLeft': case 'steerRight': case 'straight':
             input.setVirtualKey('ArrowLeft', name === 'steerLeft');
@@ -201,7 +228,11 @@ async function bootGame() {
         resize();
         if (boot.level !== null) loadLevel(boot.level);
         loop.start();
-        if (import.meta.env.DEV || boot.testMode) registerGameDebug({
+        if (!(import.meta.env.DEV || boot.testMode)) return;
+        const debug = {
+          setDifficulty: (value: Difficulty) => action('setDifficulty', value),
+          setMode: (value: Mode) => action('setMode', value),
+          selectChassis: (value: number) => action('selectChassis', value),
           getState: () => {
             const k = race?.player;
             return {
@@ -212,11 +243,24 @@ async function bootGame() {
               heading: k?.heading ?? 0, stars: ui.stars, bgmSource: sound.bgmSource,
               elapsedSeconds: race?.time ?? 0, velocity: k?.velocity, zHeight: k?.zHeight,
               distance: k?.distance, collisions: k?.collisions, lastPower: race?.lastPower,
+              difficulty: ui.profile.difficulty, mode: ui.mode, chassis: ui.profile.chassis,
+              bank: ui.profile.coins, unlockedChassis: ui.profile.unlockedChassis, cups: ui.profile.cups,
+              coins: race?.coins ?? 0, topSpeed: k?.topSpeed, slipAngle: k?.slipAngle ?? 0,
+              surface: k?.surface ?? 'cardboard', vz: k?.vz ?? 0, compression: k?.compression,
+              draft: k?.draft, contacts: k?.contacts, lane: k?.lane, length: race?.course.length,
+              marks: race?.marks.length, onBridge: race && k && race.course.deck(k.distance),
+              cupStanding: ui.cup?.standings ?? [], round: ui.cup ? ui.cup.round + 1 : 0,
+              ghostActive: !!race?.ghost, ghost: race?.ghost && { x: race.ghost.x, y: race.ghost.y },
+              record: ui.profile.ghosts[ui.profile.key(ui.track)]?.ticks,
+              rivals: race?.karts.slice(1).map(a => ({ driver: a.driver, distance: a.distance, speed: a.speed,
+                mass: a.mass, skid: a.skid, finishTick: a.finishTick })),
+              magnet: race?.magnet, eggs: race?.eggs.length, shell: !!race?.shell,
               shield: k?.shield, zoom: race?.camera.zoom, muted: sound.muted,
             };
           },
-          advanceTime: ms => loop.advanceTime(ms), loadLevel, triggerAction: action,
-        });
+          advanceTime: (ms: number) => loop.advanceTime(ms), loadLevel, triggerAction: action,
+        };
+        registerGameDebug(debug);
       });
     }
   }

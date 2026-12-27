@@ -128,6 +128,9 @@ export class Sound {
         this.rustle(.12);
         break;
       case 'lap': this.tone(784, .5, .15); this.tone(1046.5, .65, .16, .12); break;
+      case 'coin': this.tone(920 + charge * 44, .18, .07, 0, 1640); break;
+      case 'egg': case 'shell': this.tone(430, .34, .1, 0, 95); this.rustle(.25); break;
+      case 'magnet': this.tone(370, .52, .12, 0, 1480); break;
       case 'confetti': this.rustle(.55); this.tone(680, .29, .13, 0, 280); break;
       case 'star': case 'shield': case 'box':
         [659.26, 784, 987.77].forEach((hz, i) => this.tone(hz, .27, .078, i * .06));
