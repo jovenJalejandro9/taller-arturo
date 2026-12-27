@@ -35,6 +35,38 @@
         "m1-podium.png",
         "m1-tablet.png"
       ]
+    },
+    {
+      "id": "M2",
+      "title": "Estándar AAA v4: Física libre 2D sin raíl (slip-angle, superficies, gravedad vz y masas), 6 circuitos + Copa Grand Prix + Contrarreloj Fantasma + Espejo, 3 dificultades/cilindradas y maqueta 4 planos",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-karts/src/**",
+        "games/dino-karts/tests/**",
+        "games/dino-karts/index.html",
+        "games/dino-karts/docs/PLAN.md",
+        "games/dino-karts/docs/PROGRESS.md",
+        "games/dino-karts/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Física libre 2D auténtica (sin raíl forzado en Aventurero/Maestro): vector orientación (heading) y vector velocidad desacoplados con slip-angle real, contravolante en derrape, fricción física diferenciada por superficie (cartón liso, hierba/arena fuera de pista, placas de hielo/papel encerado, charcos), saltos en rampa con velocidad vertical vz + gravedad real + compresión elástica de suspensión al aterrizar, y colisiones kart-kart con conservación de momento según masa del piloto",
+        "Selector de 3 dificultades/cilindradas persistido en localStorage (Peque 50cc con asistencia suave de carril, Aventurero 100cc conducción libre e IA real sin frenar en vuelta 3, Maestro 150cc IA agresiva, velocidad alta y sin auto-disparo de objetos)",
+        "Contenido ampliado para larga duración: 6 circuitos de maqueta Pop-Up (Selva de Cartón, Playa Plegada, Volcán de Pan de Oro, Cueva de Cristales con hielo, Lago de las Burbujas con puentes y Bosque Nocturno con atajo secreto) jugables en Carrera Rápida, Copa Grand Prix (3 circuitos con clasificación acumulada), Modo Espejo y Contrarreloj contra tu Fantasma grabado",
+        "Monedas doradas en pista (suben velocidad punta hasta 10 monedas y desbloquean 4 chasis de kart con estadísticas distintas de Velocidad/Giro/Turbo) + 6 objetos tácticos reales (Estrella, Escudo, Onda Confeti, Huevo Resbaladizo trasero, Concha Perseguidor e Imán de Monedas)",
+        "Salto visual 2.5D en 4 planos: puentes elevados con sombra proyectada sobre la pista inferior, arcos de meta pop-up, gradas de cartón con público dino animado, marcas de derrape persistentes, estela de polvo/hielo/agua según superficie, cámara look-ahead dinámica y siluetas de primer plano en paralaje",
+        "Mantiene window.__GAME_DEBUG__ completo (incluyendo difficulty, mode, slipAngle, surface, vz, coins, cupStanding, ghostActive) y cero voces creepy; typecheck, build y Playwright en puerto 4274 pasan en verde con todas las capturas M2 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-karts run typecheck && npm -w games/dino-karts run build && npx playwright test games/dino-karts/tests/e2e",
+      "screenshots_required": [
+        "m2-menu-modes.png",
+        "m2-free-drift-skidmarks.png",
+        "m2-ice-cave-track.png",
+        "m2-grand-prix-hud.png",
+        "m2-time-trial-ghost.png",
+        "m2-podium-cup.png",
+        "m2-tablet.png"
+      ]
     }
   ]
 }

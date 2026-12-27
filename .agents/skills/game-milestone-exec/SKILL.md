@@ -12,7 +12,7 @@ description: >-
 Ejecuta el hito asignado en `games/<slug>/docs/milestones/<ID>.md` de principio a fin hasta dejar el código tipado, probado y verificado visualmente.
 
 ## Protocolo de ejecución
-1. **Contexto mínimo y exacto:** lee el brief del hito, `docs/feature_list.json`, `docs/PLAN.md`, `docs/PROGRESS.md` y solo las secciones relevantes de `docs/GDD.md`.
+1. **Contexto mínimo y exacto:** lee el brief del hito, `docs/feature_list.json`, `docs/PLAN.md`, `docs/PROGRESS.md`, `.agents/skills/game-design-spec/references/aaa-craft-standards.md` y solo las secciones relevantes de `docs/GDD.md`.
 2. **Implementación con criterio:**
    - Respeta estrictamente `scope_files` y los límites del hito; no metas features de hitos futuros.
    - Usa las utilidades compartidas de `@arturo/game-core` (bucle *fixed-timestep* `1/60s`, RNG con semilla, `registerGameDebug`, input teclado+táctil, cargador de `asset-manifest.json`) y `@arturo/ui-kit` para HUD/menús en DOM.

@@ -36,6 +36,37 @@
         "m1-victory.png",
         "m1-tablet.png"
       ]
+    },
+    {
+      "id": "M2",
+      "title": "Estándar AAA v4: Físicas de fractura y mecanismos Matter.Constraint, 24 castillos Kishōtenketsu + Modo Castillos Infinitos, 3 dificultades, 5 héroes seleccionables y profundidad en 4 planos",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-tirachinas/src/**",
+        "games/dino-tirachinas/tests/**",
+        "games/dino-tirachinas/index.html",
+        "games/dino-tirachinas/docs/PLAN.md",
+        "games/dino-tirachinas/docs/PROGRESS.md",
+        "games/dino-tirachinas/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Selector de 3 dificultades reales persistido en localStorage (Peque 3-4 con rescate amistoso, Aventurero 5-7 con objetivos más resistentes y estrellas exigentes, Maestro Reto con tiros limitados reales y pantalla de Reintentar si fallas)",
+        "Campaña ampliada a 24 castillos diseñados como puzles Kishōtenketsu (3 mundos x 8 castillos con Castillo Jefe al final de cada mundo) + Modo Castillos Infinitos con generador físico determinista por semilla (validado estable al inicio) y contador de racha",
+        "Físicas AAA en Matter.js: matriz real de eficacia material x héroe (Raptor pulveriza hielo/papel vegetal, Rex rompe madera, Estego fractura piedra, Bomba Huevo y Trini Embestida), fractura de vigas largas en 2 fragmentos rígidos físicos con inercia al romperse, y mecanismos reales con Matter.Constraint (cuerdas cortables con roca colgante, balancines con pivote, plataformas sostenidas por globos ascendentes y bloques elásticos de goma)",
+        "Cola de lanzamiento seleccionable (5 héroes papercraft cosidos spr_paper_host0..4 con 5 poderes distintos al tocar en vuelo), goma del tirachinas con oscilación de muelle amortiguado (damped spring) y micro-hitstop selectivo en impactos fuertes",
+        "Salto visual en 4 planos: tejados triangulares/arcos/pilares con 3 estados visibles de grietas, enemigos con expresiones reactivas en tiempo real (burla en reposo, pánico cuando el proyectil se acerca, mareo al caer), sombra de contacto separada del suelo, primer plano teatral en paralaje 1.3x y reacción ambiental (árboles que tiemblan y pájaros de papel al explotar)",
+        "Mantiene window.__GAME_DEBUG__ completo (incluyendo difficulty, mode, infiniteStreak, constraints, fragments, selectHero) y cero voces creepy; typecheck, build y Playwright en puerto 4275 pasan en verde con todas las capturas M2 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-tirachinas run typecheck && npm -w games/dino-tirachinas run build && npx playwright test games/dino-tirachinas/tests/e2e",
+      "screenshots_required": [
+        "m2-menu-difficulty.png",
+        "m2-mechanisms-rope-balloon.png",
+        "m2-fracture-impact.png",
+        "m2-boss-castle.png",
+        "m2-infinite-mode.png",
+        "m2-tablet.png"
+      ]
     }
   ]
 }
