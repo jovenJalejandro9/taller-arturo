@@ -136,11 +136,11 @@ export class Sound {
       case 'ice':
         for (const ratio of [1, 1.52, 2.12]) this.tone((970 + v * 240) * ratio, .5, level * .26, 890 * ratio, ratio * .03);
         break;
-      case 'tnt': case 'rex': case 'stone': case 'estego':
+      case 'tnt': case 'rex': case 'stone': case 'estego': case 'trini':
         this.tone(160, .42, level + .14, 43);
         this.tone(1250, .34, level + .2, 90, 0, 'noise');
         break;
-      case 'pop': case 'raptor': case 'jump':
+      case 'pop': case 'raptor': case 'jump': case 'balloon': case 'huevo': case 'rubber':
         this.tone(358, .21, .24, cue === 'jump' ? 630 : 1240);
         this.tone(840, .23, .1, 1430, .067);
         break;

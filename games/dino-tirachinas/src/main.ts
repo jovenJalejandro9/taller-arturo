@@ -6,6 +6,7 @@ import {
   FixedTimestepLoop, InputController, SeededRng, loadAssetManifest, readGameBootParams,
   registerGameDebug, type AssetManifest,
 } from '@arturo/game-core';
+import { heroes, type Hero } from './castles';
 import { Game, gravity, type Point } from './game';
 import { Effects, paint } from './render';
 import { Theatre } from './scenery';
@@ -29,12 +30,12 @@ function connect(scene: Phaser.Scene, manifest: AssetManifest) {
   const texture = scene.textures.createCanvas('theatre', 1280, 720)!;
   const board = scene.add.image(0, 0, 'theatre').setOrigin(0);
   let drag: (Point & { id: number }) | undefined;
-  const start = (id: number) => {
+  const start = (id: number, seed?: number, streak?: number) => {
     drag = undefined;
     fx.reset();
-    game.start(id);
+    game.start(id, seed, streak);
   };
-  const view = new View(game, art, sound, start);
+  const view = new View(game, art, sound, start, boot.seed);
   // Many inputs (and entire debug replays) may arrive before the next
   // display frame. Only rasterise the latest fixed-step state.
   let dirty = true;
@@ -142,8 +143,13 @@ function connect(scene: Phaser.Scene, manifest: AssetManifest) {
     },
     advanceTime: ms => loop.advanceTime(ms),
     triggerAction(action, data) {
-      const p = data as { level?: number; x?: number; y?: number; dx?: number; dy?: number } | undefined;
+      const p = data as { level?: number; x?: number; y?: number; seed?: number; hero?: Hero; difficulty?: string; dx?: number; dy?: number } | undefined;
       switch (action) {
+        case 'selectHero':
+          game.selectHero(p?.hero ?? (typeof data === 'number' ? heroes[data] : data as Hero));
+          break;
+        case 'setDifficulty': view.setDifficulty(p?.difficulty ?? String(data)); break;
+        case 'startInfinite': start(1, p?.seed ?? (typeof data === 'number' ? data : boot.seed)); break;
         case 'start': start(p?.level ?? Number(data ?? 1)); break;
         case 'skipPan': game.skipPan(); break;
         case 'pull': game.aim(p?.dx ?? p?.x, p?.dy ?? p?.y); break;
@@ -177,7 +183,7 @@ void loadAssetManifest().then(manifest => {
       default: 'matter',
       matter: {
         autoUpdate: false, enableSleeping: true, gravity: { x: 0, y: gravity },
-        positionIterations: 10, velocityIterations: 8,
+        positionIterations: 18, velocityIterations: 14, constraintIterations: 4,
       },
     },
   });
