@@ -23,6 +23,11 @@ const dino = `<g stroke="#473424" stroke-width="4" stroke-linejoin="round">
   <ellipse cx="33" cy="54" rx="8" ry="4" fill="#ec9a82"/><path d="M30 33Q34 25 42 23" stroke="white" opacity=".65" stroke-width="5" fill="none" stroke-linecap="round"/>`;
 
 const icons: Record<string, string> = {
+  pair: `<g transform="translate(-2 9) scale(.72)">${dino}</g>
+    <g transform="translate(101 32) scale(-.7 .7)">${dino.replace('url(#lime)', '#fdaf59')}</g>`,
+  rival: `<g transform="translate(0 10) scale(.93)">${dino.replace('url(#lime)', '#76c7bc')}</g>
+    <path d="M12 38L17 6L34 20L48 1L58 23L80 15L70 43Z" fill="url(#honey)" stroke="#773921" stroke-width="4"/>
+    <circle cx="45" cy="27" r="7" fill="#db5646"/>`,
   star: `<g fill="url(#honey)" stroke="#9e5420" stroke-width="4">${star}</g><path fill="#fffdd5" d="M15 42L40 38L49 16L46 43Z"/>`,
   empty: `<g fill="#925c35" stroke="#d7ae79" stroke-width="5">${star}</g>`,
   giant: `<g transform="rotate(13 50 50)">${egg}</g><g transform="translate(84 24)">${sparkle}</g>`,

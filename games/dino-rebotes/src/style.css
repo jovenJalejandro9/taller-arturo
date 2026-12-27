@@ -1380,3 +1380,449 @@ h2 {
     animation: none;
   }
 }
+
+/* Two stitched strips between the book and its five bookmarks. */
+#menu {
+  --tabs: max(72px, min(11.9dvh, 10vw));
+  --options-bottom: calc(var(--tabs) + max(2.6dvh, 15px) + 32px);
+  --strip: clamp(72px, 10dvh, 92px);
+}
+h1 {
+  width: min(45vw, 65dvh);
+}
+#adventure {
+  inset-block: 19.5dvh calc(var(--options-bottom) + var(--strip) + max(4.8dvh, 33px));
+}
+#island {
+  padding-block: 0.8em;
+}
+#route {
+  margin-block: 0.55em 0.4em;
+}
+[data-level] {
+  --btn: clamp(72px, 10.6vmin, 104px);
+}
+#options,
+#options > div {
+  display: flex;
+  gap: clamp(9px, 1vw, 18px);
+}
+#options {
+  position: absolute;
+  bottom: var(--options-bottom);
+  left: 50%;
+  translate: -50%;
+  gap: clamp(24px, 3vw, 52px);
+}
+#options button {
+  position: relative;
+  height: var(--strip);
+  width: min(16vw, 25dvh);
+  border-radius: 14px;
+  border: 3px solid #d5a968;
+  box-shadow: var(--lift);
+  gap: 0.4em;
+  font-size: clamp(15px, min(1.65vw, 2.62dvh), 26px);
+  background: var(--linen);
+}
+#options button::after {
+  content: '';
+  border: 1.5px dashed #9c6f4494;
+  border-radius: 9px;
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+}
+#options :is([aria-pressed='true'], [data-duel]) {
+  color: #fff5cd;
+  border-color: #ffe192;
+  text-shadow: 0 2px #402314;
+  background: var(--emerald);
+}
+#options [data-duel] {
+  background: var(--grain), linear-gradient(150deg, #ce603a, #943421);
+}
+#options [data-duel='cpu'] {
+  background: var(--grain), linear-gradient(150deg, #337a8e, #1d455e);
+}
+#options :is([aria-pressed='true'], [data-duel])::after {
+  border-color: #ffe3acd4;
+}
+#options span {
+  display: grid;
+  gap: 0.18em;
+  text-align: left;
+}
+#options small {
+  font-size: 0.72em;
+}
+#options .icon {
+  font-size: 2em;
+}
+#options .check {
+  position: absolute;
+  top: -14px;
+  right: 0;
+  padding: 3px;
+  font-size: 24px;
+  border-radius: 50%;
+  background: #245c45;
+  border: 2px solid #ffe192;
+}
+#rank, #match {
+  font-size: clamp(14px, min(1.6vw, 2.6dvh), 24px);
+  filter: var(--cut);
+}
+#rank {
+  background: var(--grain), var(--ink);
+  color: #fff4ca;
+  border-radius: 1em;
+  border: 2px solid #f9d79c;
+  text-shadow: 0 2px #201309;
+  padding: 0.22em 0.7em;
+}
+#rank .icon {
+  font-size: 1.32em;
+  margin-right: 0.3em;
+}
+#rank small {
+  display: block;
+  margin: 0.18em;
+  color: #ffda84;
+}
+.duel :is(#phase-meter, #identity) {
+  display: none;
+}
+#match {
+  --team: #175f54;
+  width: min(94%, 270px);
+  background: var(--linen);
+  border: 3px solid #f5cd8a;
+  border-radius: 16px;
+  overflow: clip;
+}
+#match[data-turn='2'] {
+  --team: #a63c23;
+}
+#turn {
+  text-wrap: balance;
+  background: var(--grain), var(--team);
+  color: #fff5ce;
+  text-shadow: 0 2px #422412;
+  padding: 0.55em 0.15em;
+}
+#scores {
+  display: flex;
+  font-size: 0.79em;
+  padding: 0.4em;
+}
+#scores > div {
+  width: 50%;
+  position: relative;
+  padding: 0.45em 0 1.4em;
+  border-radius: 9px;
+}
+#scores .active {
+  background: var(--grain), var(--team);
+  color: #fff6d8;
+  text-shadow: 0 2px #301a11;
+}
+#scores b {
+  display: block;
+  font-size: 1.5em;
+  margin-block: 0.15em;
+}
+#scores small {
+  position: absolute;
+  bottom: 0.35em;
+  left: 0;
+  width: 100%;
+  font-size: 0.95em;
+}
+#round {
+  font-size: 0.82em;
+  padding: 0 0 0.5em;
+}
+#result-icon {
+  font-size: min(15dvh, 25vw);
+  filter: var(--cut);
+}
+#result .panel {
+  width: min(94vw, 560px);
+}
+#result p {
+  font-size: clamp(16px, 3vmin, 24px);
+}
+#fire:disabled {
+  opacity: 0.8;
+}
+@media (max-aspect-ratio: 6/5) {
+  #menu {
+    --tabs: max(72px, 12vw);
+  }
+  h1 {
+    width: 49vw;
+    left: 45%;
+  }
+  #adventure {
+    top: 16dvh;
+  }
+  #options {
+    width: 95%;
+    justify-content: center;
+    gap: 2.6vw;
+  }
+  #options button {
+    width: 17vw;
+    flex-direction: column;
+    font-size: min(2.35vw, 2dvh);
+    gap: 0.1em;
+  }
+  #options span {
+    text-align: center;
+  }
+  #options .icon:not(.check) {
+    font-size: 1.75em;
+  }
+  #rank {
+    font-size: clamp(14px, 2.25vw, 19px);
+  }
+  #match {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    width: auto;
+    font-size: clamp(14px, 2vw, 17px);
+  }
+  #turn {
+    padding: 0.5em;
+  }
+  #round {
+    grid-area: 2 / 1;
+    padding: 0.4em;
+  }
+  #scores {
+    grid-area: 1 / 2 / 3 / 3;
+    width: 13em;
+    padding: 0.22em;
+  }
+  #scores > div {
+    padding: 0.16em 0 1.18em;
+  }
+  #scores small {
+    bottom: 0.15em;
+  }
+  #scores b {
+    margin: 0;
+  }
+  .duel #goal {
+    display: none;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait), (max-aspect-ratio: 2/3) {
+  #menu {
+    --tabs: max(72px, 15vw);
+    --options-bottom: calc(var(--tabs) + 40px);
+    --strip: 72px;
+  }
+  h1 {
+    top: 92px;
+    left: 50%;
+    width: min(84vw, 38dvh);
+  }
+  #adventure {
+    top: calc(94px + min(21vw, 10dvh));
+    bottom: calc(var(--options-bottom) + 101px);
+  }
+  #hero {
+    height: min(16dvh, 31%);
+  }
+  #friend {
+    width: 14%;
+  }
+  #island {
+    padding: 0.45em 0.2em 0.74em;
+  }
+  [data-level] {
+    --btn: 72px;
+  }
+  #options {
+    width: 100%;
+    gap: clamp(0px, (100vw - 360px) / 3, 1.9vw);
+  }
+  #options > div {
+    gap: clamp(0px, (100vw - 360px) / 5, 1vw);
+  }
+  #options button {
+    width: 18.1vw;
+    font-size: clamp(11px, 2.95vw, 16px);
+    border-width: 2px;
+    gap: 0.24em;
+  }
+  #options .icon:not(.check) {
+    font-size: 2.2em;
+  }
+  #options .check {
+    font-size: 19px;
+    top: -5px;
+  }
+  #options small {
+    font-size: 0.9em;
+  }
+  #options span {
+    gap: 0.25em;
+    letter-spacing: -0.02em;
+  }
+  #options button::after {
+    inset: 2px;
+  }
+  #hud #status {
+    gap: 3px;
+  }
+  #rank {
+    padding: 0.1em 0.6em;
+    font-size: 13px;
+  }
+  #rank small {
+    display: inline;
+    margin-left: 0.5em;
+  }
+  #rank .icon, #phase-meter {
+    display: none;
+  }
+  #match {
+    font-size: 13px;
+    grid-template-columns: 1fr;
+    width: min(100vw - 176px, 265px);
+    border-width: 2px;
+  }
+  #turn {
+    padding: 0.24em;
+  }
+  #scores {
+    grid-area: 2 / 1;
+    width: auto;
+    font-size: 12px;
+  }
+  #scores b {
+    font-size: 1.2em;
+  }
+  #scores > div {
+    padding-bottom: 0.18em;
+  }
+  #scores small {
+    position: static;
+    display: inline;
+    font-size: 0.9em;
+  }
+  #scores b {
+    display: inline-block;
+    margin-inline: 0.3em;
+  }
+  #round {
+    grid-area: 3 / 1;
+    padding: 0 0 0.15em;
+  }
+  .duel #rank {
+    position: absolute;
+    top: calc(49dvh - var(--board-height) / 2 - var(--edge) - 25px);
+    white-space: nowrap;
+  }
+  #hud.duel #supply {
+    left: 50%;
+    translate: -50%;
+  }
+}
+@media (orientation: portrait) and (max-height: 780px) {
+  h1 {
+    width: min(36vw, 170px);
+    top: 32px;
+    left: 39%;
+  }
+  #adventure {
+    top: 93px;
+  }
+  #hero {
+    height: 24%;
+  }
+  #hud #rank {
+    position: static;
+  }
+  #hud.duel #round {
+    display: none;
+  }
+  #hud #supply {
+    display: flex;
+    position: absolute;
+    bottom: calc(51dvh - var(--board-height) / 2 - max(3.2dvh, 17px) - 27px);
+    height: 24px;
+    font-size: 13px;
+  }
+  #callout {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 635px) {
+  #options button {
+    width: 16.9vw;
+    flex-direction: column;
+    font-size: 13px;
+    gap: 0;
+  }
+  #options span {
+    text-align: center;
+  }
+  #options .icon:not(.check) {
+    font-size: 1.8em;
+  }
+  #menu {
+    --options-bottom: 15px;
+  }
+  #menu:has(#album[hidden]) #worlds {
+    left: 0;
+    top: 90px;
+    bottom: 100px;
+    width: 91px;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 10px 0;
+    gap: 12px;
+    translate: 0;
+    touch-action: pan-y;
+    pointer-events: auto;
+  }
+  #worlds * {
+    touch-action: pan-y;
+  }
+  #adventure {
+    inset: 18dvh 2vw 112px 96px;
+  }
+  #island {
+    padding: 0.3em;
+  }
+  #route {
+    margin-top: 0;
+  }
+  #rank {
+    padding-block: 0;
+  }
+  #status {
+    gap: 1.2dvh;
+  }
+  #match {
+    font-size: 13px;
+  }
+  .duel #goal, #rank small {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 590px) {
+  #supply {
+    display: flex;
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50%;
+    font-size: 15px;
+  }
+}

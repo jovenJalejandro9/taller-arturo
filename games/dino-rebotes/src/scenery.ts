@@ -264,10 +264,17 @@ function gleam(c: CanvasRenderingContext2D, x: number, y: number, r: number, sta
   c.fill();
 }
 
-export function scenery(c: CanvasRenderingContext2D, world: number, art: Gallery, t: number, depth: number) {
+export function scenery(c: CanvasRenderingContext2D, world: number, art: Gallery, t: number,
+  depth: number, energy: number, breeze: number) {
   const { width: w, height: h } = c.canvas;
   const edge = art.landscape(c, world);
   c.save();
+  const haze = c.createLinearGradient(w * 0.32, 0, w * 0.55, h);
+  haze.addColorStop(0, '#ffefc51c');
+  haze.addColorStop(0.55, '#ffefa802');
+  haze.addColorStop(1, '#16132938');
+  c.fillStyle = haze;
+  c.fillRect(0, 0, w, h);
   c.globalAlpha = 0.67;
   c.fillStyle = c.createPattern(grain, 'repeat')!;
   c.fillRect(0, 0, w, h);
@@ -290,18 +297,21 @@ export function scenery(c: CanvasRenderingContext2D, world: number, art: Gallery
         : edge + ((h - 2 * edge) * (y - 0.32)) / 0.36;
   for (const [i, [x, y]] of lights[world].entries()) {
     c.globalAlpha = 0.5 + 0.4 * Math.sin(t * 2.3 + i * 7);
-    gleam(c, posX(x), posY(y), 3 + c.globalAlpha * 2, i >= 4 || world === 4 || (world === 3 && !i));
+    gleam(c, posX(x), posY(y), 3 + c.globalAlpha * 2 + energy * 5, i >= 4 || world === 4 || (world === 3 && !i));
   }
+  // Integrate the extra speed over the combo so the stream, rising pearls
+  // and fireflies keep their phase when the light fades.
   for (const [i, m] of motes.entries()) {
     const drop = world === 1 && i % 2 === 0;
     const spores = world === 3;
-    const y = (((m.y + t * m.v * (drop ? 4 : -1) - depth * 0.04) % 1) + 1) % 1;
+    const y = (((m.y + (t + breeze * 5) * m.v * (drop ? 4 : -1) - depth * 0.04) % 1) + 1) % 1;
     const x =
       w * (drop || spores ? (i % 4 < 2 ? 0.06 : 0.78) + m.x * 0.16 : m.x) + 10 * Math.sin(m.y * 10 + t * m.r);
     const py = y * h * (spores ? 0.88 : 1);
-    c.globalAlpha = (0.46 + 0.4 * Math.sin(t * 1.7 + m.x * 42)) * Math.min(1, y * 12, (1 - y) * 12);
+    c.globalAlpha = Math.min(1, 0.46 + energy * 0.37 + 0.4 * Math.sin(t * 1.7 + m.x * 42))
+      * Math.min(1, y * 12, (1 - y) * 12);
     if (world === 2) {
-      const r = m.r * 5;
+      const r = m.r * (5 + energy * 4);
       const pearl = c.createRadialGradient(x, py, 1, x, py, r);
       pearl.addColorStop(0, '#defefa06');
       pearl.addColorStop(0.8, '#b7eee833');
@@ -316,12 +326,61 @@ export function scenery(c: CanvasRenderingContext2D, world: number, art: Gallery
       c.stroke();
     } else if (drop) {
       c.beginPath();
-      c.moveTo(x, py - m.r * 4);
+      c.moveTo(x, py - m.r * (4 + energy * 15));
       c.quadraticCurveTo(x + 4 * m.r, py + m.r * 2, x, py + m.r * 2);
-      c.quadraticCurveTo(x - 4 * m.r, py + m.r * 2, x, py - m.r * 4);
+      c.quadraticCurveTo(x - 4 * m.r, py + m.r * 2, x, py - m.r * (4 + energy * 15));
       c.fillStyle = '#fffce7';
       c.fill();
-    } else gleam(c, x, py, m.r, (world === 4 || world === 0) && i % 4 === 0);
+    } else if (world === 4 && i % 3 && energy > 0.01) {
+      c.fillStyle = i % 2 ? '#ffb137' : '#ffe286';
+      c.beginPath();
+      c.moveTo(x - 2, py);
+      c.lineTo(x + 4 * Math.sin(i), py + m.r * 18 * energy);
+      c.lineTo(x + 2, py);
+      c.lineTo(x, py - 4);
+      c.fill();
+    } else {
+      const drift = spores ? 45 * energy * Math.sin(t * 4 + i) : 0;
+      gleam(c, x + drift, py, m.r * (1 + energy * (spores ? 1.8 : 0.9)), (world === 4 || world === 0) && i % 4 === 0);
+    }
   }
   c.restore();
+}
+
+// Two dark, folded wings in front of the stage. Even at full zoom they
+// occupy only the corners beyond the bucket's travel and the launch arc.
+export function foreground(c: CanvasRenderingContext2D, world: number, t: number,
+  angle: number, zoom: number, energy: number) {
+  const tone = ['#143c40', '#193f30', '#123644', '#30213e', '#482433'][world];
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(400 + side * (410 + (zoom - 1) * 20) - Math.sin(angle) * 7 * 1.3, 837);
+    c.scale(-side, -1);
+    c.shadowBlur = 7;
+    c.shadowColor = '#1c0d0ab0';
+    for (let i = 0; i < 6; i++) {
+      c.save();
+      c.rotate(0.06 - i * 0.31 + (0.04 + energy * 0.06) * Math.sin(t * 1.3 + i + side));
+      const h = 75 + Math.sin(i * 5 + side) * 17 + 27 * (i / 5);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(-22, h * 0.66, 6, h);
+      c.quadraticCurveTo(22, h * 0.68, 0, 0);
+      c.fillStyle = tone;
+      c.fill();
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(-22, h * 0.66, 6, h);
+      c.fillStyle = '#fff6a926';
+      c.fill();
+      c.beginPath();
+      c.moveTo(0, 2);
+      c.lineTo(5, h * 0.85);
+      c.strokeStyle = '#fff6a938';
+      c.lineWidth = 1.5;
+      c.stroke();
+      c.restore();
+    }
+    c.restore();
+  }
 }

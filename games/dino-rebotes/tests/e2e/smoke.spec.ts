@@ -25,10 +25,15 @@ type State = ReturnType<Game['snapshot']> & {
   guide: Point[];
   firstBounce?: Point;
   stars: number;
+  record: number;
 };
 const url = 'http://127.0.0.1:4272/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-rebotes-M3', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-rebotes-M4', 'screenshots');
 let server: ChildProcess;
+
+// Phaser uses Canvas 2D. Avoid a full software GPU round trip on every
+// atlas readback and screenshot on headless Chromium.
+test.use({ launchOptions: { args: ['--disable-accelerated-2d-canvas'] } });
 
 test.beforeAll(async () => {
   server = spawn(
@@ -106,14 +111,16 @@ async function shot(page: Page, name: string) {
         errors.push('Premio fuera de pantalla ' + n.tagName);
     }
     if (!document.getElementById('hud')!.hidden) {
-      for (const n of document.querySelectorAll<HTMLElement>('#home,#hud button,#goal,#points,#supply,#level-title,#callout')) {
+      if (document.getElementById('hud')!.classList.contains('duel') && document.getElementById('points')!.offsetWidth)
+        errors.push('Marcador de campaña visible durante el duelo');
+      for (const n of document.querySelectorAll<HTMLElement>('#home,#hud button,#goal,#points,#supply,#level-title,#callout,#rank,#match')) {
         const r = n.getBoundingClientRect();
         if (!r.width || !r.height) continue;
         if (r.right > field.left + 1 && r.left < field.right - 1 &&
             r.bottom > field.top + 1 && r.top < field.bottom - 1) errors.push(n.id || n.outerHTML.slice(0, 40));
       }
     }
-    for (const n of document.querySelectorAll<HTMLElement>('#level-title,#goal span,#world-name,#worn,#sticker-name')) {
+    for (const n of document.querySelectorAll<HTMLElement>('#level-title,#goal span,#world-name,#worn,#sticker-name,#turn,#options button')) {
       if (n.offsetWidth && (n.scrollWidth > n.clientWidth + 2 || n.scrollHeight > n.clientHeight + 2)) {
         errors.push(n.textContent!);
       }
@@ -397,7 +404,9 @@ test('M3 · guía física, combo, cascada, poderes y cubo elástico', async ({ p
   expect(hit.balls[0]).toMatchObject(preview.guide[7]);
   expect(hit.balls[0].vy).toBeLessThan(0);
   expect(hit.balls[0].contact!.age).toBeLessThan(0.11);
-  expect(hit.balls[0].rotation).not.toBe(0);
+  // The centre egg rebounds head-on. Only the grazing eggs pick up spin.
+  expect(hit.balls[0].rotation).toBe(0);
+  expect(hit.balls[1].rotation).not.toBe(0);
   expect(hit.litPegsCount).toBeGreaterThan(0);
   expect(hit.targetsRemaining).toBeLessThan(preview.targetsRemaining);
   await advanceGameTime(page, 550);
@@ -441,16 +450,16 @@ test('M3 · guía física, combo, cascada, poderes y cubo elástico', async ({ p
   await shot(page, 'm3-iman');
 
   await load(page, 1);
-  await triggerGameAction(page, 'aim', -1.15);
+  await triggerGameAction(page, 'aim', -1.26);
   await triggerGameAction(page, 'fire');
-  await advanceGameTime(page, 1650);
+  await advanceGameTime(page, 2300);
   const rim = await read(page);
   expect(rim).toMatchObject({ rimHits: 1, catches: 0, ballsLeft: 11 });
   expect(rim.balls[0].vy).toBeLessThan(0);
   await load(page, 1);
-  await triggerGameAction(page, 'aim', -1.45);
+  await triggerGameAction(page, 'aim', -1.34);
   await triggerGameAction(page, 'fire');
-  await advanceGameTime(page, 4370);
+  await advanceGameTime(page, 3270);
   expect(await read(page)).toMatchObject({ catches: 1, ballsLeft: 12 });
   await shot(page, 'm3-huevo-gratis');
   guard.assertNoErrors();
@@ -601,5 +610,228 @@ test('M3 · los 40 cromos y el compañero elegido en los cinco mapas', async ({ 
     await page.locator('#home').click();
   }
   expect(hosts.size).toBe(5);
+  guard.assertNoErrors();
+});
+
+test('M4 · tres guías, reserva por nivel, derrota, reintento y persistencia', async ({ page }) => {
+  const guard = guardPage(page);
+  await page.goto(url);
+  await waitForGameReady(page);
+  await expect(page.locator('[data-difficulty="peque"]')).toHaveAttribute('aria-pressed', 'true');
+  await shot(page, 'm4-menu-difficulty-duel');
+  const guides: number[] = [];
+  for (const [difficulty, ballsLeft] of [['peque', 12], ['aventurero', 40], ['maestro', 25]] as const) {
+    await page.locator('[data-difficulty="' + difficulty + '"]').click();
+    await page.reload();
+    await waitForGameReady(page);
+    expect(await read(page)).toMatchObject({ scene: 'MENU', difficulty });
+    await page.locator('#start').click();
+    await triggerGameAction(page, 'aim', 0);
+    const start = await read(page);
+    guides.push(start.guide.length);
+    expect(start).toMatchObject({ mode: 'campaign', ballsLeft, ready: true });
+    await expect(page.locator('#rank')).toContainText(new RegExp(difficulty, 'i'));
+    if (difficulty !== 'peque') {
+      await advanceGameTime(page, 15000);
+      expect(await read(page)).toMatchObject({ shots: 0, hint: false });
+      const spent = await page.evaluate((count) => {
+        const d = window.__GAME_DEBUG__!;
+        for (let shot = 1; shot <= count; shot++) {
+          d.triggerAction!('aim', 0);
+          d.triggerAction!('fire');
+          d.advanceTime(5600);
+          const s = d.getState() as State;
+          if (s.assisted || s.demonstrating || s.ballsLeft !== count - shot) throw Error('Ayuda en tiro ' + shot);
+        }
+        return d.getState() as State;
+      }, ballsLeft);
+      expect(spent).toMatchObject({ scene: 'GAME_OVER', ready: false, ballsLeft: 0, unlocked: 1, stickers: 0 });
+      expect(spent.catches).toBeGreaterThan(0);
+      await page.keyboard.press('Space');
+      expect((await read(page)).shots).toBe(ballsLeft);
+      if (difficulty === 'maestro') await shot(page, 'm4-maestro-reintentar');
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      expect(await read(page)).toMatchObject({ difficulty, scene: 'PLAYING', shots: 0, ballsLeft, phase: 1, score: 0 });
+    }
+    await page.locator('#home').click();
+  }
+  expect(guides[0]).toBeGreaterThan(guides[1]);
+  expect(guides[1]).toBeGreaterThan(guides[2]);
+  await triggerGameAction(page, 'setDifficulty', 'peque');
+  await load(page, 3);
+  const refill = await page.evaluate(() => {
+    const d = window.__GAME_DEBUG__!;
+    d.triggerAction!('selectPower', 'magnet');
+    for (let i = 0; i < 65; i++) {
+      const prev = d.getState() as State;
+      d.triggerAction!('aim', 1.45);
+      d.triggerAction!('fire');
+      d.advanceTime(5600);
+      const next = d.getState() as State;
+      if (prev.ballsLeft === 1 && next.ballsLeft === 5) return next;
+    }
+  });
+  expect(refill).toMatchObject({ difficulty: 'peque', ready: true, ballsLeft: 5 });
+  guard.assertNoErrors();
+});
+
+test('M4 · la última bola de Maestro puede ganar y el récord se guarda por dificultad', async ({ page }) => {
+  const guard = guardPage(page);
+  await page.goto(url);
+  await waitForGameReady(page);
+  await triggerGameAction(page, 'setDifficulty', { difficulty: 'maestro' });
+  await page.locator('#start').click();
+  await triggerGameAction(page, 'aim', -1.1);
+  await triggerGameAction(page, 'fire');
+  await advanceGameTime(page, 5600);
+  const victory = await playUntil(page);
+  expect(victory).toMatchObject({ scene: 'LEVEL_CLEAR', shots: 25, ballsLeft: 0, unlocked: 2, stickers: 1 });
+  expect(victory.record).toEqual(victory.score);
+  expect(victory.bonusScore).toBeGreaterThan(0);
+  await page.reload();
+  await waitForGameReady(page);
+  await page.locator('[data-level="1"]').click();
+  await expect(page.locator('#rank')).toContainText('Récord · ' + victory.score);
+  await triggerGameAction(page, 'setDifficulty', 'aventurero');
+  expect(await read(page)).toMatchObject({ record: 0, unlocked: 2, stickers: 1 });
+  guard.assertNoErrors();
+});
+
+test('M4 · aceleración Magnus, muelles amortiguados, escudos y combos por mundo', async ({ page }) => {
+  const guard = guardPage(page);
+  await page.goto(url);
+  await waitForGameReady(page);
+  await load(page, 1);
+  await triggerGameAction(page, 'aim', 0);
+  await triggerGameAction(page, 'fire');
+  await advanceGameTime(page, 250);
+  const hit = await read(page);
+  const mount = hit.springDisplacements.find(s => s.id === 1)!;
+  const peg = hit.litPegs.find(p => p.id === mount.id)!;
+  expect(mount.dy).toBeGreaterThan(3);
+  expect(peg.y - peg.cy).toBeCloseTo(mount.dy, 5);
+  await advanceGameTime(page, 100);
+  const bounce = await read(page);
+  const rebound = bounce.springDisplacements.find(s => s.id === mount.id)!;
+  expect(rebound.dy).toBeLessThan(0);
+  expect(Math.abs(rebound.dy)).toBeLessThan(mount.dy);
+  const a = hit.balls[1], b = bounce.balls[1];
+  expect(b.impacts).toBe(a.impacts);
+  expect(b.spin).toBeGreaterThan(0);
+  expect(b.spin).toBeLessThan(a.spin);
+  expect(b.vx - a.vx).toBeCloseTo(-0.021 * a.spin * (a.vy + b.vy) * 0.05, 1);
+  for (const level of [1, 9, 17, 25, 33]) {
+    await load(page, level);
+    await triggerGameAction(page, 'aim', level === 33 ? -1.38 : 0.14);
+    await triggerGameAction(page, 'fire');
+    await advanceGameTime(page, level === 33 ? 1184 : 800);
+    const s = await read(page);
+    expect(s.hits).toBeGreaterThan(1);
+    if (level === 33) {
+      expect(s.shields).toHaveLength(2);
+      expect(Math.abs(s.shieldHit!.surfaceTangent)).toBeGreaterThan(10);
+      expect(Math.abs(s.shieldHit!.impulse)).toBeGreaterThan(1);
+      expect(Math.abs(s.magnusSpin)).toBeGreaterThan(3);
+      expect(s.springDisplacements.some(m => Math.hypot(m.dx, m.dy) > 2)).toBe(true);
+    }
+    await shot(page, level === 33 ? 'm4-magnus-spring-board' : 'm4-combo-' + s.world);
+  }
+  guard.assertNoErrors();
+});
+
+test.describe('M4 · tablet compartida', () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+  test('Duelo 2P conserva tablero, alterna tras la cascada y suma seis tiros sin tocar el álbum', async ({ page }) => {
+    const guard = guardPage(page);
+    await page.goto(url);
+    await waitForGameReady(page);
+    await page.locator('[data-difficulty="aventurero"]').tap();
+    await shot(page, 'm4-tablet-menu');
+    await page.locator('[data-duel="2p"]').tap();
+    const start = await read(page);
+    expect(start).toMatchObject({ duelTurn: 1, duelScores: [0, 0], mode: '2p', ballsLeft: 6 });
+    await page.locator('#fire').tap();
+    await advanceGameTime(page, 4850);
+    expect(await read(page)).toMatchObject({ duelTurn: 1, cascading: true, ready: false });
+    await advanceGameTime(page, 750);
+    const p2 = await read(page);
+    expect(p2).toMatchObject({ ready: true, duelTurn: 2, duelScores: [p2.score, 0], lastTurnScore: p2.score });
+    expect(p2.score).toBeGreaterThan(0);
+    expect(p2.targetsRemaining).toBeLessThan(start.targetsRemaining);
+    await expect(page.locator('#turn')).toHaveText('Turno de Jugador 2');
+    await shot(page, 'm4-duel-2p');
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.locator('[data-power="giant"]').tap();
+    await page.locator('#field').tap();
+    await advanceGameTime(page, 450);
+    await shot(page, 'm4-tablet');
+    await advanceGameTime(page, 5200);
+    const p1 = await read(page);
+    expect(p1.duelTurn).toBe(1);
+    expect(p1.duelScores[0]).toBe(p2.score);
+    expect(p1.duelScores[1]).toBeGreaterThan(0);
+    for (let n = 0; n < 4; n++) {
+      await page.locator('#fire').tap();
+      await advanceGameTime(page, 5600);
+    }
+    const end = await read(page);
+    expect(end).toMatchObject({ scene: 'DUEL_OVER', ballsLeft: 0, shots: 6, unlocked: 1, stickers: 0 });
+    expect(end.score).toEqual(end.duelScores[0] + end.duelScores[1]);
+    await shot(page, 'm4-duel-final');
+    await page.getByRole('button', { name: 'Revancha' }).tap();
+    expect(await read(page)).toMatchObject({ mode: '2p', shots: 0, duelScores: [0, 0], duelTurn: 1 });
+    await page.locator('#home').tap();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot(page, 'm4-mobile-menu');
+    await page.locator('[data-duel="2p"]').tap();
+    await page.locator('#fire').tap();
+    await advanceGameTime(page, 5600);
+    await shot(page, 'm4-mobile-duel');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator('#supply')).toBeVisible();
+    await shot(page, 'm4-mobile-landscape');
+    guard.assertNoErrors();
+  });
+});
+
+test('M4 · Dino CPU ensaya ángulos, apunta a la vista, respeta la pausa y juega hasta el final', async ({ page }) => {
+  const guard = guardPage(page);
+  await page.goto(url);
+  await waitForGameReady(page);
+  await page.locator('[data-difficulty="maestro"]').click();
+  await page.locator('[data-duel="cpu"]').click();
+  await page.keyboard.press('Space');
+  await advanceGameTime(page, 5600);
+  const early = await read(page);
+  expect(early).toMatchObject({ mode: 'cpu', duelTurn: 2, cpuAiming: true, ready: false, shots: 1 });
+  await page.locator('#pause').click();
+  await advanceGameTime(page, 3000);
+  expect((await read(page)).angle).toBe(early.angle);
+  await page.locator('#resume').click();
+  await advanceGameTime(page, 1050);
+  const plan = await read(page);
+  expect(plan.cpuTrials).toBe(32);
+  expect(plan.angle).not.toBeCloseTo(early.angle);
+  await expect(page.locator('#fire')).toBeDisabled();
+  await expect(page.locator('#turn')).toContainText('Dino CPU');
+  await page.keyboard.press('Space');
+  await triggerGameAction(page, 'aim', 1.23);
+  await triggerGameAction(page, 'fire');
+  expect(await read(page)).toMatchObject({ shots: 1, angle: plan.angle, duelScores: early.duelScores });
+  await shot(page, 'm4-duel-cpu');
+  await advanceGameTime(page, 550);
+  expect(await read(page)).toMatchObject({ shots: 2, angle: plan.cpuAngle });
+  await advanceGameTime(page, 5600);
+  const next = await read(page);
+  expect(next).toMatchObject({ duelTurn: 1, ready: true });
+  expect(next.duelScores[1]).toBeGreaterThan(0);
+  expect(next.duelScores[1]).toBe(plan.cpuExpectedScore);
+  for (let i = 0; i < 2; i++) {
+    await page.locator('#fire').click();
+    await advanceGameTime(page, 13000);
+  }
+  expect(await read(page)).toMatchObject({ scene: 'DUEL_OVER', shots: 6, stickers: 0, unlocked: 1 });
+  await triggerGameAction(page, 'startDuel', { mode: 'cpu', level: 33 });
+  expect(await read(page)).toMatchObject({ mode: 'cpu', level: 33, duelTurn: 1, shots: 0 });
   guard.assertNoErrors();
 });

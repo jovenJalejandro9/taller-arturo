@@ -3,7 +3,7 @@ import { SeededRng, type AssetManifest } from '@arturo/game-core';
 import { W, H, catchY, rainbow, type Game, type Cue, currentY, baskets, rimRadius } from './game';
 
 import { worlds, type Peg, type Point } from './content';
-import { Gallery, scenery, backgrounds, grain } from './scenery';
+import { Gallery, scenery, foreground, backgrounds, grain } from './scenery';
 import type { Progress } from './progress';
 
 import {
@@ -24,6 +24,7 @@ import {
   bucket,
   trail,
   stamp,
+  shield,
 } from './paper';
 
 type Spark = Point & { vx: number; vy: number; life: number; color: string; label: string; shard: boolean };
@@ -37,6 +38,8 @@ export class Effects {
   rim = 0;
   pulse = 0;
   depth = 0;
+  energy = 0;
+  breeze = 0;
   private active = 0;
   private escapes: { x: number; y: number; age: number; skin: number }[] = [];
   private flashes: { a: Point; b: Point; age: number }[] = [];
@@ -66,10 +69,12 @@ export class Effects {
     this.escapes.length = this.flashes.length = 0;
     this.active = this.shake = this.pulse = this.depth = this.catch = 0;
     this.recoil = this.rim = this.giftTime = 0;
+    this.energy = this.breeze = 0;
   }
 
   burst(cue: Cue, x: number, y: number, hits: number, boss: boolean, points = 0) {
     if (cue === 'wall') return;
+    if (points && hits > 1) this.energy = Math.min(1, this.energy + hits * 0.1);
     if (cue === 'fire') this.recoil = 1;
     if (cue === 'quake' || cue === 'fever') {
       this.wave = { x, y, age: 0 };
@@ -118,6 +123,8 @@ export class Effects {
   tick(g: Game) {
     if (g.scene === 'PAUSED') return;
     this.clock += 1 / 60;
+    this.breeze += this.energy / 60;
+    this.energy *= 0.982;
     if (this.wave && (this.wave.age += 1 / 60) >= 0.36) this.wave = undefined;
     for (const e of this.escapes) e.age += 1 / 60;
     while (this.escapes.length && this.escapes[0].age >= 0.9) this.escapes.shift();
@@ -144,7 +151,8 @@ export class Effects {
     }
   }
 
-  paint(c: Brush, art: Gallery, bucketX: number, stretch: number) {
+  paint(c: Brush, art: Gallery, game: Game, stretch: number) {
+    const bucketX = game.bucketX;
     if (this.wave) {
       const { x, y, age } = this.wave;
       const r = 212 * Math.sqrt(age / 0.36);
@@ -214,7 +222,7 @@ export class Effects {
       c.save();
       place(c, Math.max(224, Math.min(576, bucketX)), 664 + 25 * this.giftTime, stretch);
       c.globalAlpha = Math.min(1, this.giftTime * 5);
-      caption(c, '¡HUEVO GRATIS! +1', 32);
+      caption(c, game.friendly ? '¡HUEVO GRATIS! +1' : '¡CAPTURA! +250', 32);
       c.restore();
     }
   }
@@ -265,8 +273,16 @@ function mascot(c: Brush, g: Game, art: Gallery) {
   const combo = g.mascotMood === 'combo',
     fever = g.feverActive,
     surprise = g.mascotMood === 'surprised';
-  const jump = fever || combo ? Math.abs(Math.sin(t * (fever ? 9 : 6))) : 0;
-  const squeeze = surprise ? 0.09 + 0.035 * Math.sin(t * 15) : 0.028 * Math.sin(t * 3.5) - 0.08 * jump;
+  const age = Math.min(1, g.powerAge / 0.94);
+  const windup = Math.sin(Math.min(1, age * 7) * Math.PI);
+  const beat = Math.max(0, (age - 1 / 7) * 7 / 6);
+  const hop = Math.sin(beat * Math.PI);
+  const triple = g.power === 'triple' ? Math.abs(Math.sin(beat * Math.PI * 3)) : 0;
+  const pull = g.power === 'magnet' ? hop * Math.cos(beat * 6) : 0;
+  const swell = g.power === 'giant' ? Math.sin(beat * 7) * (1 - beat) : 0;
+  const jump = Math.max(triple, fever || combo ? Math.abs(Math.sin(t * (fever ? 9 : 6))) : 0);
+  const squeeze = 0.14 * windup - 0.08 * swell +
+    (surprise ? 0.09 + 0.035 * Math.sin(t * 15) : 0.028 * Math.sin(t * 3.5) - 0.08 * jump);
   c.save();
   shadow(c, 2);
   poly(c, [-221, 143, -155, 113, 143, 110, 220, 147, 193, 201, -135, 214, -216, 188], '#8d5f3d', '#52311d', 4);
@@ -275,7 +291,9 @@ function mascot(c: Brush, g: Game, art: Gallery) {
   poly(c, [155, 177, 220, 147, 193, 201, 158, 203], '#b0824c');
   c.restore();
   c.save();
-  c.translate(0, 152 - jump * 58);
+  c.translate(-43 * pull, 152 - jump * 51);
+  c.scale(1 + 0.18 * swell, 1 + 0.13 * swell);
+  c.rotate(-0.3 * pull + 0.12 * triple * Math.cos(beat * 9));
   c.rotate(0.19 * dx + 0.025 * Math.sin(t * 3) + jump * (fever ? 0.22 * Math.sin(t * 9) : 0.1));
   c.scale((world > 1 ? -1 : 1) * (1 + squeeze), 1 - squeeze);
   c.translate(-188, world === 4 ? -314 : -357);
@@ -545,7 +563,7 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
   c.lineJoin = c.lineCap = 'round';
   const t = g.time;
   if (g.scene === 'LEVEL_CLEAR') {
-    fx.paint(c, art, g.bucketX, stretch);
+    fx.paint(c, art, g, stretch);
     return;
   }
   c.save();
@@ -573,7 +591,7 @@ function drawBoard(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progre
     if (c.globalAlpha) launcher(c, g, art, stretch, fx.recoil);
     c.restore();
   }
-  fx.paint(c, art, g.bucketX, stretch);
+  fx.paint(c, art, g, stretch);
   for (const [i, b] of g.balls.entries()) {
     c.save();
     c.globalAlpha = g.fade;
@@ -717,6 +735,7 @@ function stage(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progress, 
     c.stroke();
   }
   for (const p of g.lit) star(c, p.x, p.y, 14 + 3 * Math.sin(t * 4 + p.x), '#fff587', '#fffde3');
+  for (const s of g.board.shields) shield(c, s);
   for (const p of g.pegs) {
     c.save();
     place(c, p.x, p.y, stretch);
@@ -742,7 +761,7 @@ function stage(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progress, 
       c.restore();
     }
     if (p.target) c.scale(1 + bob * 0.03, 1 - bob * 0.03);
-    c.drawImage(stamp(p.kind, art), -60, -60, 120, 120);
+    c.drawImage(stamp(p.kind, art, fx.world), -60, -60, 120, 120);
     c.restore();
   }
   for (const p of g.litPegs) {
@@ -756,7 +775,7 @@ function stage(c: Brush, g: Game, art: Gallery, fx: Effects, profile: Progress, 
     c.rotate(0.28 * Math.sin(age * 24) * Math.exp(-age * 5));
     glow(c, 70 + 6 * Math.sin(t * 8 + p.id), blue ? '#a2f5ffdb' : '#ffba3ff0');
     glow(c, 44, '#fff5a9');
-    c.drawImage(stamp(p.kind, art), -60, -60, 120, 120);
+    c.drawImage(stamp(p.kind, art, fx.world), -60, -60, 120, 120);
     c.globalAlpha = 0.22 + flash * 0.78;
     oval(c, 0, 0, p.r, p.r, '#ffffed');
     c.globalAlpha = 1;
@@ -788,10 +807,14 @@ export function mountGame(
       const sky = this.textures.createCanvas('landscape', 1, 1)!;
       const bg = this.add.image(0, 0, 'landscape').setOrigin(0);
       const resolution = 1.25;
-      const texture = this.textures.createCanvas('board', W * resolution, Math.ceil(H * resolution))!;
+      // Bleed past the paper frame so leaves can wrap around both bridge ends.
+      const bleed = 40;
+      const width = W + bleed * 2, height = H + bleed * 2;
+      const texture = this.textures.createCanvas('board', width * resolution, Math.ceil(height * resolution))!;
       const board = this.add.image(0, 0, 'board');
       const ctx = texture.context;
       ctx.scale(resolution, resolution);
+      ctx.translate(bleed, bleed);
       let dirty = true,
         stretch = 1,
         last = -Infinity,
@@ -813,7 +836,8 @@ export function mountGame(
         bg.setDisplaySize(w, h);
         box = field.getBoundingClientRect();
         stretch = (box.height * W) / (box.width * H);
-        board.setPosition(box.x + box.width / 2, box.y + box.height / 2).setDisplaySize(box.width, box.height);
+        board.setPosition(box.x + box.width / 2, box.y + box.height / 2)
+          .setDisplaySize(box.width * width / W, box.height * height / H);
         last = -Infinity;
         dirty = true;
       };
@@ -829,7 +853,7 @@ export function mountGame(
           board.visible !== play ||
           lit !== game.bulletTimeActive
         ) {
-          scenery(sky.context, fx.world, art, fx.clock, fx.depth);
+          scenery(sky.context, fx.world, art, fx.clock, fx.depth, fx.energy, fx.breeze);
           lit = game.bulletTimeActive;
           if (lit) spotlight(sky.context, game, box, ratio);
           last = fx.clock;
@@ -839,8 +863,10 @@ export function mountGame(
         if (!play) return;
         pip.clearRect(-280, -280, 560, 560);
         mascot(pip, game, art);
-        ctx.clearRect(0, 0, W, H);
+        ctx.clearRect(-bleed, -bleed, width, height);
         drawBoard(ctx, game, art, fx, profile, stretch);
+        if (!game.feverActive && game.scene !== 'LEVEL_CLEAR')
+          foreground(ctx, fx.world, fx.clock, game.angle, game.cameraZoom, fx.energy);
       });
       this.scale.on('resize', resize);
       const observer = new ResizeObserver(resize);

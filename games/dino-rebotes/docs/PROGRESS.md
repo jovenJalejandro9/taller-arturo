@@ -1,5 +1,30 @@
 # Progress — Dino Rebotes Mágicos
 
+## M4 · 27 de diciembre de 2026
+
+Implementado en `milestone/dino-rebotes-M4`. Estado `ready_for_review`. Los 40 niveles y 216 tableros de los cinco mundos conservan el libro, el álbum, los poderes y Extreme Fever. La simulación incorpora giro por roce, desviación Magnus, pivotes con muelle y escudos giratorios. Los cinco escenarios reaccionan a los combos y el anfitrión tiene una animación por poder.
+
+El mapa permite elegir Peque, Aventurero o Maestro. Los dos últimos tienen reserva finita, derrota, reintento y récords propios. En Duelo se alternan tres tiros por jugador sobre el mismo tablero. Se puede compartir la pantalla o jugar contra Dino CPU. El rival espera su turno, simula disparos, apunta y lanza. La campaña y los duelos mantienen puntuaciones independientes. Las decisiones de equilibrio y las acciones del puente de depuración están en [PLAN.md](PLAN.md#decision-log).
+
+### Verificación de M4
+
+| Comando | Resultado |
+| --- | --- |
+| `npm -w games/dino-rebotes run typecheck` | Correcto, incluidos los tests. |
+| `npm -w games/dino-rebotes run build` | Correcto. Vite avisa del tamaño del paquete principal con Phaser, 1619,21 kB y 389,81 kB gzip. |
+| `node games/dino-rebotes/scripts/check-game.mjs` | 216 tableros, separación de escudos, 120 secuencias de ayuda, cinco finales, antiatasco, guía, pausa, guardado y 23 recursos del manifiesto. |
+| `npm -w games/dino-rebotes run sim` | 480 recorridos superados en Peque. El bot de referencia tarda 64,05 min con lluvia, 68,46 con gigante y 69,50 con imán. El caso más lento de ayuda dura 155,85 s. |
+| `SHOT_DIR=/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-rebotes-M4/screenshots npx playwright test games/dino-rebotes/tests/e2e` | 15/15 en Chromium con `?testMode=true&seed=12345` y Vite en 4272. Sin errores de consola, ejecución, red ni WebGL. Servidor cerrado. |
+
+Se comprobó la aceleración lateral entre impactos, la inversión y amortiguación del muelle, la transferencia del escudo y la coincidencia entre guía y disparo. Las pruebas agotan las reservas, ganan con el último huevo de Maestro y comprueban el récord al recargar. En los dos duelos se comprueban el reparto de puntos, el cambio de turno tras la cascada y el final. El disparo de Dino CPU logra la puntuación que predijo la simulación incluso al interrumpir la puntería con una pausa.
+
+Se revisaron 115 capturas de pantalla completa, 15 de ellas de M4. Se corrigieron el desbordamiento de la marca de selección, la esquina del primer plano, el salto de línea del turno y la duplicación del marcador de campaña en móvil. Los controles quedan fuera del área de tiro. Las cinco capturas del contrato están en la carpeta indicada por `SHOT_DIR`.
+
+- `m4-menu-difficulty-duel.png`, `m4-duel-2p.png`, `m4-duel-cpu.png`, `m4-magnus-spring-board.png` y `m4-tablet.png` cubren menú, turnos, cálculo de la CPU, escudos en el cráter y tiro en tablet vertical.
+- `m4-combo-1.png` a `m4-combo-4.png`, `m4-maestro-reintentar.png`, `m4-duel-final.png`, `m4-tablet-menu.png`, `m4-mobile-menu.png`, `m4-mobile-duel.png` y `m4-mobile-landscape.png` completan la inspección en 1280 × 720, 1024 × 768, 768 × 1024, 390 × 844 y 844 × 390.
+
+El manifiesto sigue sin incluir pistas Lyria ni voces. Se probaron la síntesis, el foley, el silencio y el cambio de pista con la muestra estéreo silenciosa de los tests. Falta la revisión independiente de Alex y Gemini antes de integrar en `main`. Conviene probar la fluidez y el sonido en la tablet física.
+
 ## M3 · 27 de diciembre de 2026
 
 Implementado en `milestone/dino-rebotes-M3`. Estado `ready_for_review`. Los cinco teatros, anfitriones cosidos y accesorios del manifiesto se usan en la partida y el libro. El mapa tiene costura dorada y pestañas de mundo. El HUD, la pausa, el álbum y el premio comparten cartulina, remaches y sombras. La fiesta abre un abanico plisado, con confeti y cinco bolsillos de bonus. Se conserva el guardado `arturo_dino_rebotes_v2` y la campaña de 40 niveles.

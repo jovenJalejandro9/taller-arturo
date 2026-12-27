@@ -1,8 +1,20 @@
 # ExecPlan · Dino Rebotes Mágicos V2
 
-El contrato vigente es M3 en `feature_list.json` y [el encargo de M3](milestones/M3.md). La campaña sigue siendo la de V2. Las comprobaciones y tiempos se registran en [PROGRESS.md](PROGRESS.md).
+El contrato vigente es M4 en `feature_list.json` y [el encargo de M4](milestones/M4.md). La campaña sigue siendo la de V2. Las comprobaciones y tiempos se registran en [PROGRESS.md](PROGRESS.md).
 
 ## Decision Log
+
+### M4 · 27 de diciembre de 2026
+
+- El huevo sale sin giro. El contacto tangencial genera rotación y la fuerza de Magnus desvía la velocidad perpendicularmente al vuelo. El giro decae en el aire. Cada muelle se integra respecto al centro fijo o en órbita de su ficha. El desplazamiento cambia la posición de colisión, también cuando la ficha queda iluminada. Guía, CPU y partida simulan los mismos ocho subpasos a 60 Hz. Las copias aíslan muelles, escudos, fichas y marcadores.
+- El lago introduce un escudo giratorio por figura. El bosque y el cráter combinan dos. Se comprueba que todo el disco barrido esté libre, con margen para los muelles. El choque usa la velocidad en el punto de contacto del escudo y el rozamiento limita el impulso tangencial. Maestro aumenta un 40 % el giro sobre la velocidad base de cada nivel.
+- Peque conserva los 12 huevos iniciales, la devolución por captura, la recarga de cinco en cinco, las ayudas y la reanudación. Aventurero recibe 40 o 48 huevos y Maestro 25 o 30 según haya cinco o seis cámaras. La reserva se entrega entera al empezar el nivel. En ambos retos se desactivan la demostración, el guiado automático y las recargas. Una captura vale 250 puntos. Agotar la reserva lleva a Reintentar tras la cascada, salvo que el último tiro complete el nivel. En ese caso prevalece la fiesta.
+- Las guías muestran hasta 90, 33 o 10 fotogramas de vuelo y hasta 18, 7 o 0 después del primer rebote. En los retos, las estrellas adicionales exigen un combo de ocho y tres capturas con al menos tres huevos sobrantes, respectivamente. Se conserva el álbum común y se guarda el récord de cada dificultad por nivel en `arturo_dino_rebotes_v2`. Los récords anteriores se asignan a Peque. Solo Peque reanuda una cámara guardada, para que cambiar de dificultad no permita recuperar huevos en los retos.
+- Cada duelo dura tres rondas de un tiro por jugador. El tablero conserva las fichas que quedan tras la cascada y pasa a la cámara siguiente si se completa. Se muestra el turno, la ronda, el total de cada jugador y el incremento por tiro. Las capturas dan puntos. Hay empate y revancha. Se puede visitar cualquier mundo en Duelo, usando la última parada disponible de ese mundo o la primera si aún está cerrado. Los duelos no alteran el álbum, los récords, el poder guardado ni la reanudación de campaña.
+- Dino CPU prueba 6, 16 o 32 ángulos según la dificultad. Combina un barrido con tiros hacia objetivos y simula un candidato por fotograma. Adelanta el escenario hasta el instante de salida, puntúa el vuelo completo y gira el cañón hacia el mejor resultado. Dispara a los 1,7 s de su turno. La pausa congela la deliberación y el jugador recupera el control después de la cascada.
+- El fondo recibe una veladura. Los combos avivan los cristales, las gotas de cascada, las burbujas, las luciérnagas y las chispas. El tercer plano conserva el huevo de papel sobre engastes de cristal, hoja, burbuja, alas o llama. Las hojas del primer plano se mueven con el apuntado y sobresalen del puente. El anfitrión se encoge antes de crecer, saltar tres veces o inclinarse con el imán.
+- En `window.__GAME_DEBUG__`, `triggerAction('setDifficulty', 'maestro')` cambia la dificultad y reinicia el nivel activo. `triggerAction('startDuel', { mode: 'cpu', level: 33 })` acepta `cpu` o `2p`. El estado incluye `difficulty`, `mode`, `duelTurn` (1 o 2), `duelScores`, `magnusSpin`, `springDisplacements`, la predicción de la CPU y el último impulso del escudo.
+- Chromium usa Canvas 2D por software en esta suite para agilizar las lecturas de píxeles. Se mantienen los controles de consola, red y WebGL. Se ajustan los ángulos de las pruebas de borde y captura al vuelo con Magnus. El giro se comprueba en un roce lateral y el tiro frontal conserva su eje.
 
 ### M3 · 27 de diciembre de 2026
 

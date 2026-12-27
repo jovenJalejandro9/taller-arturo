@@ -86,7 +86,9 @@ export type Peg = Point & {
   offset: number;
   speed: number;
   skin?: number;
+  spring?: { dx: number; dy: number; vx: number; vy: number };
 };
+export type Shield = Point & { angle: number; speed: number; half: number; r: number };
 export const missions = {
   sky: 'Enciende el cielo',
   figure: 'Huevos de oro',
@@ -121,11 +123,40 @@ export function chapters(id: number): Mission[] {
 }
 
 const tau = 2 * Math.PI;
-export function animate(p: Peg, time: number) {
-  if (!p.orbit) return;
+export function animate(p: Peg, time: number, dt = 0) {
+  const s = p.spring;
+  if (!p.orbit && !s) return;
   const a = p.offset + p.speed * time;
   p.x = p.cx + p.orbit * Math.cos(a);
   p.y = p.cy + (p.orbit > 50 ? p.orbit : p.orbit * 0.38) * Math.sin(a);
+  if (!s) return;
+  // Underdamped mount relative to the (possibly orbiting) socket.
+  s.vx -= (1225 * s.dx + 17 * s.vx) * dt;
+  s.vy -= (1225 * s.dy + 17 * s.vy) * dt;
+  s.dx += s.vx * dt;
+  s.dy += s.vy * dt;
+  if (s.dx ** 2 + s.dy ** 2 < 0.0004 && s.vx ** 2 + s.vy ** 2 < 0.36) {
+    p.spring = undefined;
+    return;
+  }
+  p.x += s.dx;
+  p.y += s.dy;
+}
+
+// Keep the entire swept disk clear of the drawing, including spring travel.
+function shieldsFor(id: number, pegs: Peg[]) {
+  const shields: Shield[] = [];
+  for (const side of [-1, 1]) {
+    for (const y of [370, 480, 265, 580, 185, 640]) {
+      const x = [185, 90, 275, 325].map(d => 400 + side * d)
+        .find(x => pegs.every(p => Math.hypot(p.x - x, p.y - y) > p.r + 64));
+      if (x === undefined) continue;
+      shields.push({ x, y, angle: side * 0.48, speed: side * (1.35 + id * 0.025), half: 41, r: 13 });
+      break;
+    }
+    if (id < 25 && shields.length) break;
+  }
+  return shields;
 }
 
 function outlineFor(id: number) {
@@ -294,5 +325,6 @@ export function layout(id: number, phase: number) {
   // An unpaired portal is a collectible, never a dead end.
   const portals = pegs.filter((p) => p.kind === 'portal');
   if (portals.length % 2) portals.at(-1)!.kind = 'green';
-  return { pegs, paths, mission };
+  const shields = mission === 'figure' && world >= 2 ? shieldsFor(id, pegs) : [];
+  return { pegs, paths, mission, shields };
 }
