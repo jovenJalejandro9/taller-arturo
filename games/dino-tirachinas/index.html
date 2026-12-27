@@ -2,15 +2,95 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <link rel="icon" href="data:," />
     <title>Dino Tirachinas</title>
-    <style>
-      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0f172a; }
-      #game-canvas { display: block; width: 100vw; height: 100vh; }
-    </style>
   </head>
   <body>
-    <canvas id="game-canvas"></canvas>
+    <main id="stage"><canvas id="game-canvas" aria-label="Tirachinas y castillo de papel"></canvas></main>
+    <div id="loading">Abriendo el libro…</div>
+    <template id="book">
+      <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+        <defs>
+          <linearGradient id="foil" x2="0" y2="1">
+            <stop stop-color="#fffab4"/><stop offset=".36" stop-color="#ffdf53"/>
+            <stop offset=".83" stop-color="#ffb628"/><stop offset="1" stop-color="#f28a26"/>
+          </linearGradient>
+          <linearGradient id="red" x2="0" y2="1">
+            <stop stop-color="#fe6943"/><stop offset=".5" stop-color="#dc3827"/><stop offset="1" stop-color="#b42620"/>
+          </linearGradient>
+          <path id="dino" fill-rule="evenodd" d="M92 102L148 85C233 60 264 202 186 220L132 235Z
+            M145 129L161 180C190 173 174 119 145 129Z
+            M239 69L284 63 300 203 255 209Z
+            M320 62L361 63 399 133 405 68 447 74 430 214 391 208 356 139 353 203 311 201Z
+            M459 141C477 49 624 84 594 182 569 274 430 236 459 141Z
+            M503 151C493 190 535 204 549 166 562 124 517 108 503 151Z"/>
+          <path id="star" d="M50 4Q53 3 55 8L68 33 96 37Q100 38 96 43L76 63 81 92Q81 96 76 94L50 81 24 94Q18 96 19 91L24 63 4 43Q0 38 5 37L33 33 46 7Q48 4 50 4Z"/>
+          <symbol id="play" viewBox="0 0 32 32"><path d="M6 4Q6 0 10 2L30 14Q33 16 30 18L10 30Q6 32 6 28Z"/></symbol>
+          <symbol id="back" viewBox="0 0 32 32"><path d="M14 4L2 16 14 28V21H30V11H14Z" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/></symbol>
+          <symbol id="map" viewBox="0 0 32 32"><path d="M1 6L10 2V26L1 30ZM12 2L20 6V30L12 26ZM22 6L31 2V26L22 30Z"/></symbol>
+          <symbol id="again" viewBox="0 0 32 32"><path d="M5 10A13 13 0 1 1 4 22L10 19A7 7 0 1 0 10 12L15 17H1V4Z"/></symbol>
+          <symbol id="sound" viewBox="0 0 32 32"><path d="M1 10H7L16 2V30L7 22H1Z"/><path d="M20 11Q25 16 20 21M24 6Q35 16 24 26" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></symbol>
+          <symbol id="mute" viewBox="0 0 32 32"><path d="M1 10H7L16 2V30L7 22H1Z"/><path d="M21 11L30 21M30 11L21 21" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></symbol>
+          <symbol id="crown" viewBox="0 0 32 32"><path d="M4 23L1 7 10 13 16 2 22 13 31 7 28 23ZM5 25H27V29H5Z" fill="url(#foil)" stroke="#af6019" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+          <symbol id="skip" viewBox="0 0 32 32"><path d="M1 4L16 15V4L32 16 16 28V17L1 28Z"/></symbol>
+        </defs>
+      </svg>
+      <div id="cover" class="page">
+        <h1 aria-label="Dino Tirachinas">
+          <svg aria-hidden="true" viewBox="0 0 690 360" stroke-linejoin="round">
+            <g stroke="#613121" stroke-width="5">
+              <path d="M121 98L115 54 164 83 189 27 221 95" fill="#ff8041"/>
+              <path d="M477 103L512 43 530 88 585 73 565 109" fill="#ff8041"/>
+            </g>
+            <use href="#dino" fill="#673720" stroke="#382b21" stroke-width="28" y="12"/>
+            <use href="#dino" fill="#b35918" stroke="#783917" stroke-width="22" y="7"/>
+            <use href="#dino" fill="url(#foil)" stroke="#fff4b0" stroke-width="9"/>
+            <path d="M108 111L143 101M252 84L272 81M331 79L350 79M479 137Q491 111 523 111"
+              stroke="#fffcd9" stroke-linecap="round" stroke-width="7" fill="none"/>
+            <g fill="#e6831c" opacity=".68"><circle cx="566" cy="177" r="8"/><circle cx="553" cy="194" r="5"/><circle cx="280" cy="177" r="8"/><circle cx="270" cy="161" r="4"/></g>
+            <path d="M95 243L7 264 45 301 36 348 138 319ZM595 243L683 264 645 301 654 348 552 319Z" fill="#c43326" stroke="#652516" stroke-width="6"/>
+            <path d="M101 313L138 319 132 281ZM589 313L552 319 558 281Z" fill="#761b15"/>
+            <path d="M72 225Q345 163 618 225L590 313Q345 261 100 313Z" fill="url(#red)" stroke="#77281c" stroke-width="7"/>
+            <path d="M83 232Q345 174 607 232L584 302Q345 254 106 302Z" fill="none" stroke="#ffb870" stroke-width="2.8" stroke-dasharray="7 6"/>
+            <path id="curve" d="M111 290 Q345 238 579 290" fill="none"/>
+            <text fill="#fffae7" stroke="#92271d" stroke-width="5" paint-order="stroke"><textPath href="#curve" startOffset="50%" text-anchor="middle" textLength="453" lengthAdjust="spacingAndGlyphs">TIRACHINAS</textPath></text>
+          </svg>
+        </h1>
+        <button id="play-now" class="paper primary" data-testid="game-menu-action"><svg><use href="#play"/></svg><span>Jugar</span></button>
+        <button id="castles" class="paper"><svg><use href="#map"/></svg><span>Castillos</span></button>
+      </div>
+      <div id="atlas" class="page" hidden>
+        <h2 class="ribbon">Elige un castillo</h2>
+        <div id="worlds"></div>
+      </div>
+      <div id="hud" hidden>
+        <div id="prompt" class="paper"></div>
+        <button id="skip-turn" aria-label="Siguiente tiro" class="paper circle" hidden><svg><use href="#skip"/></svg></button>
+      </div>
+      <div id="bar">
+        <a class="paper" href="../../index.html" id="arcade"><svg><use href="#back"/></svg><span>Arcade</span></a>
+        <button class="paper circle" id="home" aria-label="Portada"><svg><use href="#back"/></svg></button>
+        <button class="paper circle" id="choose" aria-label="Castillos"><svg><use href="#map"/></svg></button>
+        <button class="paper circle" id="restart" aria-label="Repetir castillo"><svg><use href="#again"/></svg></button>
+        <div id="chapter" class="ribbon"></div>
+        <div id="total" class="paper"><svg viewBox="-4 -4 108 108"><use href="#star" fill="url(#foil)" stroke="#ae5e18" stroke-width="6"/></svg><span></span></div>
+        <div id="count" class="paper"><svg><use href="#crown"/></svg><span></span></div>
+        <button class="paper circle" id="volume" aria-label="Silenciar"><svg><use href="#sound"/></svg></button>
+      </div>
+      <section id="result" class="page" hidden>
+        <div class="fan"></div>
+        <div id="prize" class="paper">
+          <h2 class="ribbon"></h2>
+          <div id="awards"></div>
+          <p></p>
+          <div id="actions">
+            <button id="replay" class="paper circle" aria-label="Volver a jugar"><svg><use href="#again"/></svg></button>
+            <button class="paper primary" id="continue"><svg><use href="#play"/></svg><span></span></button>
+          </div>
+        </div>
+      </section>
+    </template>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
