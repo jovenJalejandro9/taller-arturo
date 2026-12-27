@@ -105,7 +105,7 @@
     {
       "id": "M4",
       "title": "Estándar AAA v4: Física con efecto Magnus y pivotes elásticos, 3 dificultades con bolas limitadas reales, Modo Duelo (2 Jugadores en la misma tablet y vs CPU) y tableros reactivos por bioma",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-rebotes/src/**",

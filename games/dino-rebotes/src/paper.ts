@@ -1,5 +1,5 @@
 import { W, H, bucketWidth, catchY, launchY, rainbow, type Game } from './game';
-import type { Kind, Point } from './content';
+import type { Kind, Point, Shield } from './content';
 import { type Gallery, grain, surface } from './scenery';
 
 export type Brush = CanvasRenderingContext2D;
@@ -416,16 +416,77 @@ const lanterns: Partial<Record<Kind, string>> = {
   star: '#ffdf76',
 };
 
+// The same gold egg sits in a different folded socket in each theatre.
+const hues = ['#7adcef', '#88d989', '#6ee5ef', '#e7a4ff', '#ff7637'];
+function socket(c: Brush, world: number) {
+  const edge = '#fff2cd';
+  const hue = hues[world];
+  if (world === 2) {
+    oval(c, 0, 0, 25, 26, shade(c, -26, 52, '#cefbff80', '#29869d55', hue), edge, 2.5);
+    oval(c, -16, -16, 5, 3, 'white');
+    oval(c, 18, -19, 5, 5, hue, edge);
+    return;
+  }
+  for (const sign of [-1, 1]) {
+    c.save();
+    c.scale(sign, 1);
+    if (world === 0) {
+      poly(c, [5, 15, 15, -3, 25, -10, 25, 7, 13, 21], hue, edge);
+      poly(c, [8, 17, 24, -8, 17, 13], '#307a96');
+    } else if (world === 1) {
+      c.beginPath();
+      c.moveTo(2, 20);
+      c.quadraticCurveTo(6, -6, 28, -10);
+      c.quadraticCurveTo(29, 19, 2, 20);
+      fill(c, hue, edge, 2.5);
+      poly(c, [4, 19, 26, -6, 17, 14], '#2b8156');
+    } else if (world === 3) {
+      poly(c, [8, 13, 13, -17, 25, -24, 24, -7, 18, 8], hue, edge);
+      oval(c, 17, 7, 8, 9, '#b786cf', edge);
+      oval(c, 19, -10, 2, 5, '#fff3ce');
+    } else {
+      poly(c, [0, 21, 8, -23, 18, -7, 25, -15, 24, 6, 15, 20], hue, edge);
+      poly(c, [8, 18, 23, -8, 17, 13], '#ffcd55');
+    }
+    c.restore();
+  }
+}
+
+export function shield(c: Brush, s: Shield) {
+  const { half, r } = s;
+  c.save();
+  c.translate(s.x, s.y);
+  c.rotate(s.angle);
+  c.save();
+  shadow(c);
+  c.beginPath();
+  c.roundRect(-half - r, -r, (half + r) * 2, 2 * r, r);
+  fill(c, shade(c, -r, 2 * r, '#ffb364', '#c85734', '#8e3924'), '#ffefc0', 3);
+  c.restore();
+  for (let i = 0; i < 2; i++) {
+    c.rotate(Math.PI);
+    poly(c, [16, -7, 33, -7, 41, 0, 33, 7, 16, 7, 24, 0], foil(c, -7, 14));
+    oval(c, half + 4, 0, 3, 3, '#fff4bd');
+  }
+  oval(c, 0, 0, 15, 15, foil(c, -15, 30), '#6f3a20');
+  oval(c, 0, 0, 9, 9, '#20454a', '#fff2ba');
+  star(c, 0, 0, 7, '#fff6b8');
+  c.restore();
+}
+
 // Bake the fine grain and shadows once per kind, separately from animated light.
-const stamps = new Map<Kind, HTMLCanvasElement>();
-export function stamp(kind: Kind, art: Gallery) {
-  const cached = stamps.get(kind);
+const stamps = new Map<string, HTMLCanvasElement>();
+export function stamp(kind: Kind, art: Gallery, world: number) {
+  const themed = kind === 'gold' || kind === 'ice';
+  const key = themed ? kind + world : kind;
+  const cached = stamps.get(key);
   if (cached) return cached;
   const shape = surface(240);
   const ctx = shape.getContext('2d')!;
   ctx.translate(120, 120);
   ctx.scale(2, 2);
   ctx.lineJoin = ctx.lineCap = 'round';
+  if (themed) socket(ctx, world);
   cutout(ctx, kind, art);
   ctx.globalCompositeOperation = 'source-atop';
   texture(ctx, -60, -60, 120, 120);
@@ -433,10 +494,10 @@ export function stamp(kind: Kind, art: Gallery) {
   const c = canvas.getContext('2d')!;
   c.translate(120, 120);
   c.scale(2, 2);
-  const color = lanterns[kind];
+  const color = themed ? hues[world] : lanterns[kind];
   if (color) glow(c, kind === 'blue' ? 39 : 52, color + '72');
   shadow(c, 2);
   c.drawImage(shape, -60, -60, 120, 120);
-  stamps.set(kind, canvas);
+  stamps.set(key, canvas);
   return canvas;
 }

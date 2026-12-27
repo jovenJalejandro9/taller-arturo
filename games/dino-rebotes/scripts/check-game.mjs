@@ -14,7 +14,14 @@ for (const l of levels) {
   assert.equal(missions.includes('tickle'), l.boss);
   assert(missions.includes('rescue') && missions.includes('sky'));
   for (const [phase, mission] of missions.entries()) {
-    const { pegs } = layout(l.id, phase);
+    const { pegs, shields } = layout(l.id, phase);
+    assert.equal(shields.length, phase === 0 && l.id >= 17 ? (l.id < 25 ? 1 : 2) : 0);
+    for (const s of shields) {
+      const radius = s.half + s.r;
+      assert(s.x > radius && s.x + radius < W && s.y > 90 + radius && s.y + radius < catchY);
+      assert(pegs.every(p => Math.hypot(s.x - p.x, s.y - p.y) > radius + p.r + 10));
+      assert(shields.every(q => q === s || Math.hypot(s.x - q.x, s.y - q.y) > radius + q.half + q.r));
+    }
     assert(pegs.some((p) => p.target));
     assert.equal(pegs.filter((p) => p.kind === 'portal').length % 2, 0);
     if (mission === 'rescue') {

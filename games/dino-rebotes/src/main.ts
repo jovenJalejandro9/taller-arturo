@@ -10,7 +10,7 @@ import {
   registerGameDebug,
 } from '@arturo/game-core';
 import { levels, missions } from './content';
-import { Game, W, H, powers, pointsFor, type Power, type Signal } from './game';
+import { Game, W, H, difficulties, powers, pointsFor, type Difficulty, type Mode, type Power, type Signal } from './game';
 import { Progress } from './progress';
 import { backgrounds } from './scenery';
 import { Effects, mountGame } from './render';
@@ -40,11 +40,11 @@ const signal: Signal = (cue, x, y, peg) => {
   sound.effect(cue, cue === 'pop' ? game.popped : game.hits, game.info.world);
   switch (cue) {
     case 'phase':
-      if (game.level === profile.unlocked && !profile.records[game.level]) {
+      if (game.friendly && game.level === profile.unlocked && !profile.records[game.level]) {
         profile.checkpoint = game.checkpoint();
         profile.save();
       }
-      message(missions[game.board.mission]);
+      if (game.mode === 'campaign') message(missions[game.board.mission]);
       break;
     case 'win': {
       profile.complete(game.level, game.stars, game.score, rng.int(1, 5));
@@ -65,7 +65,7 @@ const signal: Signal = (cue, x, y, peg) => {
       message('+5');
       break;
     case 'catch':
-      if (game.catches % 3 === 0) {
+      if (game.friendly && game.catches % 3 === 0) {
         message('★ ¡Tiro mágico! ★');
       }
       break;
@@ -75,6 +75,7 @@ const signal: Signal = (cue, x, y, peg) => {
   }
 };
 const game = new Game(signal);
+game.difficulty = profile.difficulty;
 game.power = profile.power;
 fx.world = world;
 
@@ -91,6 +92,9 @@ function menu(nextWorld = world, book = false) {
   cancelDrag();
   if (game.scene !== 'MENU') fx.reset();
   game.scene = 'MENU';
+  game.mode = 'campaign';
+  game.power = profile.power;
+  game.difficulty = profile.difficulty;
   game.balls.length = 0;
   game.litPegs = [];
   game.bulletTimeActive = game.feverActive = game.resolving = false;
@@ -101,17 +105,28 @@ function menu(nextWorld = world, book = false) {
   view.map(world, album);
   interact();
 }
-function start(id: number, bypass = false) {
+function start(id: number, bypass = false, mode: Mode = 'campaign') {
   if (!levels[id - 1] || (!bypass && id > profile.unlocked)) return;
   interact();
   album = false;
   root.classList.remove('album');
   cancelDrag();
-  game.start(id, bypass ? undefined : profile.checkpoint);
+  game.power = profile.power;
+  game.start(id, bypass ? undefined : profile.checkpoint, mode);
   fx.reset();
   world = fx.world = game.info.world;
   theme(world);
   el('callout').hidden = true;
+}
+function chooseDifficulty(d: Difficulty) {
+  if (!difficulties.includes(d)) return;
+  game.difficulty = profile.difficulty = d;
+  profile.save();
+  if (game.scene === 'MENU') view.options();
+  else start(game.level, true, game.mode);
+}
+function duel(mode: Mode, level = Math.max(world * 8 + 1, Math.min(profile.unlocked, world * 8 + 8))) {
+  if (mode === '2p' || mode === 'cpu') start(level, true, mode);
 }
 function pause() {
   cancelDrag();
@@ -126,10 +141,13 @@ function pause() {
   }
 }
 function select(power: Power) {
-  if (!powers.includes(power) || !game.ready) return;
+  if (!powers.includes(power) || !game.canFire) return;
   game.interact();
-  game.power = profile.power = power;
-  profile.save();
+  game.power = power;
+  if (game.mode === 'campaign') {
+    profile.power = power;
+    profile.save();
+  }
   sound.effect('green', powers.indexOf(power) + 3);
 }
 function wear(id: number) {
@@ -184,6 +202,8 @@ function wire() {
     if (d.world) {
       menu(Number(d.world) - 1, album);
     } else if (d.level) start(Number(d.level));
+    else if (d.difficulty) chooseDifficulty(d.difficulty as Difficulty);
+    else if (d.duel) duel(d.duel as Mode);
     else if (d.power) select(d.power as Power);
     else if (d.skin) wear(Number(d.skin));
     else
@@ -208,6 +228,9 @@ function wire() {
           break;
         case 'fire':
           game.fire();
+          break;
+        case 'retry':
+          start(game.level, true, game.mode);
           break;
         case 'open':
           view.prize(true);
@@ -267,20 +290,20 @@ function wire() {
     if (boot.testMode) render();
   }
   field.onpointerdown = (e) => {
-    if (!game.ready || !e.isPrimary || e.button !== 0 || game.holding) return;
+    if (!game.canFire || !e.isPrimary || e.button !== 0 || game.holding) return;
     field.setPointerCapture(e.pointerId);
     drag = e.pointerId;
     game.holding = true;
     aimPointer(e);
   };
   field.onpointermove = (e) => {
-    if (game.ready && (drag === e.pointerId || (!game.holding && e.pointerType === 'mouse'))) aimPointer(e);
+    if (game.canFire && (drag === e.pointerId || (!game.holding && e.pointerType === 'mouse'))) aimPointer(e);
   };
   field.onpointercancel = field.onlostpointercapture = (e) => {
     if (drag === e.pointerId) cancelDrag();
   };
   field.onpointerup = (e) => {
-    if (drag !== e.pointerId || !game.ready) return;
+    if (drag !== e.pointerId || !game.canFire) return;
     aimPointer(e);
     cancelDrag();
     game.fire();
@@ -318,6 +341,7 @@ function connect() {
         skin: profile.skin,
         gift: profile.gift,
         stars: profile.records[game.level]?.stars ?? 0,
+        record: profile.best[game.difficulty][game.level] ?? 0,
         muted: sound.muted,
         bgmSource: sound.source,
         musicLevel: sound.musicLevel,
@@ -332,9 +356,15 @@ function connect() {
       },
       triggerAction: (action, payload) => {
         const p = payload as
-          | { angle?: number; x?: number; y?: number; level?: number; power?: Power }
+          | { angle?: number; x?: number; y?: number; level?: number; power?: Power; difficulty?: Difficulty; mode?: Mode }
           | undefined;
         switch (action) {
+          case 'setDifficulty':
+            chooseDifficulty(p?.difficulty ?? payload as Difficulty);
+            break;
+          case 'startDuel':
+            duel(p?.mode ?? (payload as Mode | undefined) ?? '2p', p?.level);
+            break;
           case 'start':
             start(p?.level ?? Number(payload ?? profile.unlocked), boot.testMode);
             break;

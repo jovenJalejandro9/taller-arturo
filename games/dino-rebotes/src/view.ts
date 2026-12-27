@@ -1,7 +1,7 @@
 import { createOverlayRoot } from '@arturo/ui-kit';
 import { sprite, logo, icon } from './art';
 import { worlds, levels, chapters, missions } from './content';
-import { powers, type Game } from './game';
+import { difficulties, duelRounds, powers, rules, type Game } from './game';
 import { trails, type Progress } from './progress';
 import { grain, type Gallery } from './scenery';
 
@@ -9,6 +9,8 @@ export const root = createOverlayRoot();
 export const el = (id: string) => document.getElementById(id)!;
 const canvas = (id: string) => document.getElementById(id) as HTMLCanvasElement;
 const powerNames = ['Huevo gigante', 'Lluvia triple', 'Imán arcoíris'];
+const badges = ['giant', 'dino', 'star'];
+const player = (g: Game, n: number) => n === 2 && g.mode === 'cpu' ? 'Dino CPU' : 'Jugador ' + n;
 const route = [
   [11, 71],
   [36, 82],
@@ -47,6 +49,17 @@ root.innerHTML = `${sprite}
         </div>
       </div>
     </div>
+    <div id="options">
+      <div role="group" aria-label="Dificultad" id="difficulty">
+        ${difficulties.map((d, i) => `<button data-difficulty="${d}">
+          ${icon(badges[i])}<span>${rules[d].name}<small>${rules[d].age}</small></span>${icon('check')}
+        </button>`).join('')}
+      </div>
+      <div role="group" aria-label="Duelo" id="duels">
+        <button data-duel="2p">${icon('pair')}<span>Duelo<small>2 jugadores</small></span></button>
+        <button data-duel="cpu">${icon('rival')}<span>Duelo<small>vs Dino CPU</small></span></button>
+      </div>
+    </div>
     <section id="album" hidden>
       <h2></h2>
       <div id="stickers"></div>
@@ -60,6 +73,12 @@ root.innerHTML = `${sprite}
   <section id="hud" data-testid="game-hud" hidden>
     <div id="status">
       <canvas id="companion" aria-label="Pip"></canvas>
+      <div id="rank"></div>
+      <div id="match" hidden>
+        <div id="turn" role="status"></div>
+        <div id="scores"></div>
+        <div id="round"></div>
+      </div>
       <div id="identity"><b id="level-title"></b></div>
       <div id="phase-meter"></div>
       <div id="goal"></div>
@@ -72,6 +91,14 @@ root.innerHTML = `${sprite}
     </div>
     ${disc('pause', 'Pausa', 'pause')}
     <div id="callout" hidden></div>
+  </section>
+  <section id="result" class="curtain" hidden>
+    <div class="panel">
+      <div id="result-icon"></div>
+      <h2></h2>
+      <p></p>
+      <button class="action" id="retry"></button>
+    </div>
   </section>
   <section id="break" class="curtain" hidden>
     <div class="panel">
@@ -136,6 +163,11 @@ export class View {
       .forEach((item, i) => art.landscape(item.getContext('2d')!, i));
   }
 
+  options() {
+    root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(b =>
+      b.setAttribute('aria-pressed', String(b.dataset.difficulty === this.data.difficulty)));
+  }
+
   map(world: number, album: boolean) {
     theme(world);
     const data = this.data;
@@ -144,6 +176,8 @@ export class View {
     this.lastHud = this.lastPhase = '';
     root.classList.toggle('album', album);
     el('album').hidden = !album;
+    el('options').hidden = album;
+    this.options();
     el('adventure').hidden = el('arcade').hidden = el('book').hidden = album;
     el('home').hidden = !album;
     el('worlds')
@@ -223,6 +257,33 @@ export class View {
       g.level === 40 ? icon('book') + ' Álbum' : icon('play') + (g.info.boss ? ' ¡Vamos!' : ' Seguir');
   }
 
+  private result() {
+    const g = this.game;
+    const duel = g.mode !== 'campaign';
+    const [a, b] = g.duelScores;
+    const title = a === b ? '¡Empate!' : '¡Gana ' + player(g, a > b ? 1 : 2) + '!';
+    el('result-icon').innerHTML = icon(duel ? 'star' : 'giant');
+    el('result').querySelector('h2')!.textContent = duel ? title : '¡Sin huevos!';
+    el('result').querySelector('p')!.textContent = duel
+      ? 'Jugador 1 · ' + a + '   /   ' + player(g, 2) + ' · ' + b
+      : rules[g.difficulty].name + ' · Nivel ' + g.level + ' · ' + g.score + ' puntos';
+    el('retry').innerHTML = icon('play') + (duel ? 'Revancha' : 'Reintentar');
+  }
+
+  private scoreboard() {
+    const g = this.game;
+    const n = g.duelTurn;
+    const name = player(g, n);
+    el('match').dataset.turn = String(n);
+    el('turn').textContent = g.cpuAiming ? 'Dino CPU apunta…' : 'Turno de ' + name;
+    el('scores').innerHTML = g.duelScores.map((score, i) => {
+      const active = i + 1 === n;
+      const gain = active ? g.turnScore : g.lastTurnScore;
+      return `<div class="${active ? 'active' : ''}">${player(g, i + 1)}<b>${score}</b>${gain ? '<small>+' + gain + '</small>' : ''}</div>`;
+    }).join('');
+    el('round').textContent = 'Ronda ' + (1 + Math.floor((g.shots - Number(!g.ready)) / 2)) + ' de ' + duelRounds;
+  }
+
   sync(muted: boolean, hint: boolean) {
     const g = this.game;
     const playing = g.scene === 'PLAYING',
@@ -236,6 +297,8 @@ export class View {
       el('hud').hidden = !playing;
       el('break').hidden = !paused;
       el('victory').hidden = !won;
+      el('result').hidden = g.scene !== 'DUEL_OVER' && g.scene !== 'GAME_OVER';
+      if (!el('result').hidden) this.result();
       el('home').hidden = menu && !root.classList.contains('album');
       el('sound').hidden = playing;
     }
@@ -271,17 +334,25 @@ export class View {
       el('nudge').style.top = rect.y + rect.height / 2 + 'px';
     }
     if (!playing) return;
-    const phaseKey = g.level + '-' + g.phase;
+    const duel = g.mode !== 'campaign';
+    const phaseKey = [g.level, g.phase, g.mode, g.difficulty].join('-');
     if (this.lastPhase !== phaseKey) {
       this.lastPhase = phaseKey;
+      el('hud').classList.toggle('duel', duel);
+      el('match').hidden = !duel;
+      el('points').hidden = duel;
+      const best = this.data.best[g.difficulty][g.level];
+      el('rank').innerHTML = icon(badges[difficulties.indexOf(g.difficulty)]) + rules[g.difficulty].name
+        + (!duel && best ? '<small>Récord · ' + best + '</small>' : '');
       el('level-title').textContent = g.level + ' · ' + g.info.title;
       el('phase-meter').innerHTML = chapters(g.level)
         .map((_, i) => `<i class="${i <= g.phase ? 'on' : ''}"></i>`)
         .join('');
     }
-    const hud = [phaseKey, g.power, g.score, g.ballsLeft, g.ready, g.assisted, g.remaining, g.feverActive].join('-');
+    const hud = [phaseKey, g.power, g.score, g.ballsLeft, g.ready, g.assisted, g.remaining, g.feverActive, g.duelTurn].join('-');
     if (this.lastHud === hud) return;
     this.lastHud = hud;
+    if (duel) this.scoreboard();
     const symbol = {
       figure: 'gold',
       rescue: 'dino',
@@ -296,12 +367,14 @@ export class View {
       icon(g.feverActive ? 'star' : symbol) +
       (g.feverActive ? '<b>×3</b><span>¡Fiesta!</span>' : `<b>${g.remaining}</b><span>${missions[g.board.mission]}</span>`);
     el('points').innerHTML = icon('star') + g.score;
-    el('supply').innerHTML = icon('giant') + g.ballsLeft;
-    el('field').classList.toggle('aim', g.ready);
-    el('fire').toggleAttribute('disabled', !g.ready);
+    const spent = g.duelTurn === 1 ? Math.ceil(g.shots / 2) : Math.floor(g.shots / 2);
+    el('supply').innerHTML = icon('giant') + (duel ? duelRounds - spent : g.ballsLeft);
+    el('field').classList.toggle('aim', g.canFire);
+    el('fire').toggleAttribute('disabled', !g.canFire);
+    el('fire').querySelector('span')!.textContent = duel && g.mode === 'cpu' && g.duelTurn === 2 ? 'Dino CPU' : '¡Lanza!';
     el('fire').classList.toggle('boost', g.assisted);
     root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach((b) => {
-      b.disabled = !g.ready;
+      b.disabled = !g.canFire;
       b.setAttribute('aria-pressed', String(b.dataset.power === g.power));
     });
   }
