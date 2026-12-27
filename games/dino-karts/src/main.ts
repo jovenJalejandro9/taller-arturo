@@ -1,131 +1,232 @@
+/// <reference types="vite/client" />
+import Phaser from 'phaser';
 import '@arturo/ui-kit/styles.css';
+import './style.css';
 import {
-  FixedTimestepLoop,
-  InputController,
-  SeededRng,
-  readGameBootParams,
-  registerGameDebug,
+  FixedTimestepLoop, InputController, loadAssetManifest, readGameBootParams, registerGameDebug,
 } from '@arturo/game-core';
-import { createHudBar, createMenuOverlay, createOverlayRoot, createTouchPad } from '@arturo/ui-kit';
+import { type Art, light, star, tau } from './paper';
+import { Race, rainbow, totalLaps } from './race';
+import { RaceView } from './render';
+import { Sound } from './sound';
+import { clamp, tracks } from './track';
+import { Interface, type Scene } from './ui';
 
 const boot = readGameBootParams();
-const rng = new SeededRng(boot.seed);
 const input = new InputController();
-input.attach();
-
 const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
-const ctx = canvas.getContext('2d')!;
+const ctx = canvas.getContext('2d', { alpha: false })!;
 
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-resize();
-window.addEventListener('resize', resize);
+async function bootGame() {
+  const manifest = await loadAssetManifest();
+  const sound = new Sound(manifest);
+  const images = manifest.assets.filter(a => a.kind === 'sprite' || a.kind === 'background');
 
-let scene: 'MENU' | 'PLAYING' = 'MENU';
-let score = 0;
-let elapsedSeconds = 0;
-const player = { x: 240, y: 360, speed: 300 };
-const target = { x: 400 + rng.range(80, 320), y: 220 + rng.range(0, 220) };
+  class Book extends Phaser.Scene {
+    preload() {
+      images.forEach(({ id, path }) => this.load.image(id, path));
+    }
 
-const overlay = createOverlayRoot();
-const hud = createHudBar([
-  { id: 'score', label: 'Puntos', initialValue: '0' },
-  { id: 'engine', label: 'Modo', initialValue: '2D' },
-]);
-hud.setVisible(false);
+    create() {
+      const art = Object.fromEntries(images.map(({ id }) => [id, this.textures.get(id).getSourceImage()])) as Art;
+      const background = this.add.image(0, 0, 'bg_paper_world1').setOrigin(.5);
+      const ui = new Interface(art, action, (code, pressed) => input.setVirtualKey(code, pressed));
+      let scene: Scene = 'MENU';
+      let race: Race | undefined;
+      let view: RaceView | undefined;
+      let drag: { id: number; x: number; steer: number } | undefined;
+      let time = 0;
 
-const menu = createMenuOverlay({
-  title: 'Dino Mini-Karts',
-  subtitle: 'Plantilla lista para implementar el Hito M1 (Greybox jugable).',
-  buttonLabel: 'Jugar',
-  onAction: startGame,
-});
+      function clearInput() {
+        drag = undefined;
+        for (const code of ['ArrowLeft', 'ArrowRight', 'Space']) input.setVirtualKey(code, false);
+        input.endFrame();
+      }
 
-const touchPad = createTouchPad(
-  [
-    { label: '◀', code: 'ArrowLeft', group: 'left' },
-    { label: '▶', code: 'ArrowRight', group: 'left' },
-    { label: '▲', code: 'ArrowUp', group: 'right' },
-    { label: '▼', code: 'ArrowDown', group: 'right' },
-  ],
-  (code, pressed) => input.setVirtualKey(code, pressed),
-);
-touchPad.classList.add('arturo-hidden');
+      function start() {
+        clearInput();
+        view?.dispose();
+        race = new Race(ui.track, ui.driver, boot.seed, (name, level) => sound.cue(name, level));
+        view = new RaceView(race, art);
+        background.setVisible(false);
+        ui.show(scene = 'PLAYING');
+        sound.play('bgm_track' + ui.track);
+      }
 
-overlay.append(hud.element, touchPad, menu.element);
+      function finish() {
+        if (scene !== 'PLAYING' || !race) return;
+        race.finish();
+        clearInput();
+        scene = 'PODIUM';
+        view?.dispose();
+        view = undefined;
+        background.setTexture(tracks[ui.track].bg).setVisible(true);
+        resize();
+        sound.play('bgm_win');
+        ui.podium(race, art);
+      }
 
-function startGame() {
-  scene = 'PLAYING';
-  score = 0;
-  elapsedSeconds = 0;
-  hud.setValue('score', '0');
-  hud.setVisible(true);
-  touchPad.classList.remove('arturo-hidden');
-  menu.hide();
-}
+      function action(name: string) {
+        switch (name) {
+          case 'start': start(); break;
+          case 'pick': sound.cue('hop'); break;
+          case 'pause':
+            if (scene !== 'PLAYING') return;
+            clearInput();
+            ui.show(scene = 'PAUSED');
+            sound.pause(true);
+            break;
+          case 'resume':
+            if (scene !== 'PAUSED') return;
+            ui.show(scene = 'PLAYING');
+            sound.pause(false);
+            break;
+          case 'menu':
+            sound.stop();
+            view?.dispose();
+            race = undefined;
+            view = undefined;
+            ui.show(scene = 'MENU');
+            background.setTexture('bg_paper_world1').setVisible(true);
+            resize();
+            break;
+          case 'mute': sound.toggle(); ui.sound(sound.muted); break;
+          case 'useItem': race?.useItem(); break;
+          case 'finishRace': finish(); break;
+          case 'steerLeft': case 'steerRight': case 'straight':
+            input.setVirtualKey('ArrowLeft', name === 'steerLeft');
+            input.setVirtualKey('ArrowRight', name === 'steerRight');
+            break;
+          case 'driftStart': case 'driftRelease':
+            input.setVirtualKey('Space', name === 'driftStart');
+            break;
+        }
+        render();
+      }
 
-function update(dt: number) {
-  if (scene !== 'PLAYING') {
-    input.endFrame();
-    return;
+      const resize = () => {
+        ui.resize();
+        const ratio = Math.min(devicePixelRatio, 1.5, 1920 / innerWidth, 1440 / innerHeight);
+        this.scale.resize(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio));
+        background.setPosition(canvas.width / 2, canvas.height / 2);
+        // Keep both wings of the paper theatre visible on tablets.
+        background.setDisplaySize(Math.max(canvas.width, canvas.height * 1.23), canvas.height);
+      };
+      const render = () => {
+        if (race && scene === 'PLAYING') {
+          ui.update(race);
+          sound.update(race.player.speed, race.player.boostTimer > 0);
+        }
+        this.game.step(time * 1000, 0);
+      };
+      const loop = new FixedTimestepLoop({
+        manualOnly: boot.testMode, stepSeconds: 1 / 60,
+        onUpdate(dt) {
+          if (scene !== 'PAUSED') time += dt;
+          if (scene === 'PLAYING' && race) {
+            const left = input.isDown('ArrowLeft', 'KeyA'), right = input.isDown('ArrowRight', 'KeyD');
+            race.step(dt, {
+              steer: left || right ? Number(right) - Number(left) : drag?.steer ?? 0,
+              drift: input.isDown('Space') || input.wasJustPressed('Space'),
+              use: input.wasJustPressed('ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Enter'),
+            });
+            if (race.finished) finish();
+          }
+          input.endFrame();
+        },
+        onRender: render,
+      });
+
+      this.game.events.on(Phaser.Core.Events.POST_RENDER, () => {
+        ctx.save();
+        ctx.resetTransform();
+        if (view) view.draw(ctx);
+        else {
+          const podium = scene === 'PODIUM';
+          for (let i = 0; i < (podium ? 105 : 26); i++) {
+            const x = ((i * .618) % 1) * canvas.width;
+            const y = ((i * .283 + (podium ? time * .12 : 0)) % 1) * canvas.height;
+            if (podium) {
+              ctx.save();
+              ctx.translate(x, y);
+              ctx.rotate(i + time * 3);
+              ctx.fillStyle = rainbow[i % 6];
+              ctx.fillRect(-4, -7, 8 * Math.cos(time * 4 + i), 14);
+              ctx.restore();
+            } else {
+              const size = 4 + 3 * Math.sin(time * 2 + i * tau / 9);
+              light(ctx, x, y, size * 4, '#ffb61a75');
+              star(ctx, x, y, size, '#ffe9a8', 4, .3);
+            }
+          }
+        }
+        ctx.restore();
+      });
+
+      input.attach();
+      window.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+      window.addEventListener('keydown', e => {
+        sound.unlock();
+        if (e.repeat) return;
+        if (e.code === 'Escape') action(scene === 'PAUSED' ? 'resume' : 'pause');
+        if (e.code === 'Enter' && scene === 'MENU' && document.activeElement === document.body) action('start');
+        if (scene === 'PLAYING' && e.code === 'Space') e.preventDefault();
+      });
+      window.addEventListener('resize', () => { resize(); render(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && scene === 'PLAYING') action('pause');
+      });
+      canvas.addEventListener('pointerdown', e => {
+        if (scene !== 'PLAYING' || drag) return;
+        canvas.setPointerCapture(e.pointerId);
+        drag = { id: e.pointerId, x: e.clientX, steer: 0 };
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (drag?.id === e.pointerId) drag.steer = clamp((e.clientX - drag.x) / 78, -1, 1);
+      });
+      canvas.addEventListener('lostpointercapture', e => { if (drag?.id === e.pointerId) drag = undefined; });
+
+      function loadLevel(id: string | number) {
+        const index = Number(id);
+        if (Number.isInteger(index) && tracks[index]) {
+          ui.track = index;
+          ui.select();
+          action('start');
+        }
+      }
+      // Phaser owns assets, display list and canvas. Use only one RAF clock
+      // and render synchronously after a manual step, including in Playwright.
+      queueMicrotask(() => {
+        this.game.loop.sleep();
+        resize();
+        if (boot.level !== null) loadLevel(boot.level);
+        loop.start();
+        if (import.meta.env.DEV || boot.testMode) registerGameDebug({
+          getState: () => {
+            const k = race?.player;
+            return {
+              game: 'dino-karts', scene, track: ui.track, driver: ui.driver,
+              lap: race?.lap ?? 1, totalLaps, position: race?.position ?? 1,
+              speed: k?.speed ?? 0, drifting: !!k?.driftTime, driftCharge: k?.driftCharge ?? 0,
+              boostTimer: k?.boostTimer ?? 0, item: race?.item ?? null, x: k?.x ?? 0, y: k?.y ?? 0,
+              heading: k?.heading ?? 0, stars: ui.stars, bgmSource: sound.bgmSource,
+              elapsedSeconds: race?.time ?? 0, velocity: k?.velocity, zHeight: k?.zHeight,
+              distance: k?.distance, collisions: k?.collisions, lastPower: race?.lastPower,
+              shield: k?.shield, zoom: race?.camera.zoom, muted: sound.muted,
+            };
+          },
+          advanceTime: ms => loop.advanceTime(ms), loadLevel, triggerAction: action,
+        });
+      });
+    }
   }
-  elapsedSeconds += dt;
-  if (input.isDown('ArrowRight', 'KeyD')) player.x += player.speed * dt;
-  if (input.isDown('ArrowLeft', 'KeyA')) player.x -= player.speed * dt;
-  if (input.isDown('ArrowUp', 'KeyW')) player.y -= player.speed * dt;
-  if (input.isDown('ArrowDown', 'KeyS')) player.y += player.speed * dt;
 
-  player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
-  player.y = Math.max(80, Math.min(canvas.height - 24, player.y));
-
-  const dx = player.x - target.x;
-  const dy = player.y - target.y;
-  if (Math.hypot(dx, dy) < 42) {
-    score += 10;
-    hud.setValue('score', String(score));
-    target.x = rng.range(120, Math.max(240, canvas.width - 120));
-    target.y = rng.range(120, Math.max(240, canvas.height - 120));
-  }
-  input.endFrame();
+  new Phaser.Game({
+    type: Phaser.CANVAS, canvas, width: innerWidth, height: innerHeight,
+    banner: false, scene: Book, backgroundColor: '#155751',
+    loader: { imageLoadType: 'HTMLImageElement' },
+    audio: { noAudio: true }, input: { keyboard: false, mouse: false, touch: false },
+  });
 }
 
-function render() {
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-const loop = new FixedTimestepLoop({
-  onUpdate: update,
-  onRender: render,
-  manualOnly: boot.testMode,
-});
-
-registerGameDebug({
-  getState: () => ({
-    game: 'dino-karts',
-    scene,
-    score,
-    elapsedSeconds: Number(elapsedSeconds.toFixed(3)),
-    player: { x: Math.round(player.x), y: Math.round(player.y) },
-  }),
-  advanceTime: (ms) => loop.advanceTime(ms),
-  triggerAction: (action) => {
-    if (action === 'start') startGame();
-    if (action === 'moveRight') input.setVirtualKey('ArrowRight', true);
-    if (action === 'stopMove') input.setVirtualKey('ArrowRight', false);
-  },
-});
-
-loop.start();
+void bootGame();
