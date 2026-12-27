@@ -2,12 +2,12 @@ export const worlds = [
   {
     title: 'Valle de Huevos', boss: 'Trufa', friend: 'tri', accent: '#76d938',
     small: ['egg', 'berry', 'flower', 'pink', 'blue'], medium: ['bush', 'log', 'tri'], big: ['nest', 'tree'],
-    ground: ['#9ddb53', '#94d84d', '#a8e55a', '#69bb42', '#ddfb70'], sea: '#12c6cd', mist: '#d8ffbc',
+    ground: ['#b6cf74', '#afc86b', '#c5d983', '#8cac54', '#efe99c'], sea: '#338991', mist: '#ffeabd',
   },
   {
     title: 'Selva de Palmeras', boss: 'Tambor', friend: 'stego', accent: '#05c59d',
     small: ['fruit', 'berry', 'flower', 'gold'], medium: ['fern', 'stego', 'drum'], big: ['palm', 'totem'],
-    ground: ['#48c87c', '#43c279', '#64d880', '#139265', '#aff552'], sea: '#008bba', mist: '#aeffec',
+    ground: ['#66b68d', '#5dab83', '#7dc193', '#368267', '#bcdd89'], sea: '#13839b', mist: '#f9efc6',
   },
   {
     title: 'Playa de las Conchas', boss: 'Coral', friend: 'fin', accent: '#ffac28',
@@ -22,7 +22,7 @@ export const worlds = [
   {
     title: 'Volcán de Gigantes', boss: 'Candela', friend: 'rex', accent: '#ff624a',
     small: ['crystal', 'bone', 'spark', 'fire'], medium: ['arch', 'anky', 'drum'], big: ['volcano', 'rex'],
-    ground: ['#aa77db', '#a370d5', '#b989e2', '#844bb3', '#f8aeff'], sea: '#ff4223', mist: '#ffc99d',
+    ground: ['#925e65', '#88555c', '#a16b68', '#604053', '#eba467'], sea: '#f73f15', mist: '#ffc99d',
   },
 ];
 

@@ -2,7 +2,7 @@
 
 ## Objetivo vigente
 
-V2 reúne cinco mundos, 20 niveles de tres islas y un modo libre por mundo. El contenido jugable y las mediciones están en GDD.md y PROGRESS.md.
+M2 convierte los cinco mundos de V2 en un libro desplegable de cartulina. Conserva los 20 niveles de tres islas, un modo libre por mundo y el guardado existente. El contrato de M2 sustituye las indicaciones anteriores sobre arte y locuciones. Las mediciones por versión están en PROGRESS.md.
 
 ## Histórico de M1
 Construir **Dino Bola Tragona 3D** completo y pulido: 3 niveles jurásicos + Modo Libre sin reloj, bola 3D que pega objetos y crece fluidamente a 60fps, controles 1-dedo para tablet, audio musical + voces de Arturo (ElevenLabs), guardado en `localStorage`, contrato `window.__GAME_DEBUG__` y verificación Playwright con capturas visuales.
@@ -13,6 +13,17 @@ Construir **Dino Bola Tragona 3D** completo y pulido: 3 niveles jurásicos + Mod
 - Puerto Playwright exclusivo para este juego: **4271** (`http://127.0.0.1:4271/`).
 
 ## Decision Log
+
+### M2 · 27 de diciembre de 2026
+
+- Compartir una carga del manifiesto entre el libro y el sonido. Decodificar los cinco anfitriones, el huevo y el cristal al arrancar. La portada permite tocar un mundo abierto directamente y «Jugar» abre el mapa con los totales de estrellas. Se mantienen los bloqueos de V2.
+- Generar las fibras, estrías, pliegues y láminas de oro con semilla fija. El shader del suelo modifica la tinta del material estándar para conservar la iluminación, la niebla y las sombras de Three.js. La cámara de sombras sigue la zona de juego para no repartir la resolución entre las tres islas.
+- Integrar empuje, fricción y rebote en el paso de 1/60 s compartido con la simulación. El choque devuelve la componente normal y conserva la tangencial. Tras el golpe se puede empujar para pasar. La colisión vuelve a activarse al alejarse, para que un obstáculo no bloquee a Arturo.
+- Usar el desplazamiento efectivo tras limitar la posición y el radio al comenzar el paso para acumular el giro. La cara se orienta hacia el jugador. La recogida cuenta al entrar en el radio de Rapier y el objeto termina su salto visual en 11 pasos. Se reutilizan 22 posiciones sobre la esfera y un máximo de 48 partículas. La cámara usa un muelle con amortiguación crítica, adelanto limitado por tamaño y zoom logarítmico.
+- Enviar la síntesis y las pistas por la salida común de Howler para que el silencio de GameAudio afecte también al rodamiento. Solo se reconocen bgm_world0 a bgm_world4 y bgm_win. Se usa el acompañamiento de Web Audio de cada mundo mientras falta la pista. Los hitos históricos conservan su descripción original.
+- Medir el cuaternión en Modo Libre para aislar el movimiento recto de la corrección hacia objetivos. Usar el teletransporte solo para preparar un contacto reproducible con el triceratops. Las victorias siguen jugando las rutas con entradas del joystick.
+
+### M1 · Histórico
 - 2026-12-26: Diseño cerrado tras las 5 preguntas clave con Alex (3–5 años, dinosaurios, 3 niveles + Modo Libre, voces ElevenLabs).
 
 - 2026-12-26 · La guía del repositorio exige Rapier para 3D. Sustituí la propuesta inicial de prescindir de WASM por sensores esféricos estáticos y una consulta de esfera creciente en el plano XZ. El movimiento y el rebote son deterministas, sin dinámica de cuerpos apilados. El puente calcula la altura de la bola a partir de su diámetro.
