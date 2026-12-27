@@ -39,7 +39,7 @@
     {
       "id": "M2",
       "title": "Estándar AAA v4: Física libre 2D sin raíl (slip-angle, superficies, gravedad vz y masas), 6 circuitos + Copa Grand Prix + Contrarreloj Fantasma + Espejo, 3 dificultades/cilindradas y maqueta 4 planos",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts/src/**",
