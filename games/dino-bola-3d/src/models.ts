@@ -4,11 +4,32 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 // Bake the little sculpted parts into one vertex-coloured mesh per toy.
 const bead = new T.SphereGeometry(1, 9, 6);
-const smooth = new T.SphereGeometry(1, 27, 18);
+const smooth = new T.SphereGeometry(1, 18, 12);
 const tube = new T.CylinderGeometry(1, 1, 2, 12);
 const point = new T.ConeGeometry(1, 2, 10);
-const ink = 0x251936, milk = 0xfffdf1, honey = 0xffb312, leaf = 0x74d921;
-const berry = 0xff315f, mint = 0x08af67, orange = 0xff5922;
+const ink = 0x301f2a, milk = 0xfffae7, honey = 0xffbd38, leaf = 0x96bf41;
+const berry = 0xf34754, mint = 0x257955, orange = 0xfb6232;
+
+// Two sides of a folded, notched leaf, pinched down at the tip.
+function frond() {
+  const vertices: number[] = [], indices: number[] = [], uv: number[] = [];
+  const widths = [0, 0.65, 0.91, 0.45, 0.99, 1, 0.35, 0.91, 0.64, 0.21, 0.42, 0];
+  for (const [i, width] of widths.entries()) {
+    const u = i / (widths.length - 1);
+    for (const side of [-1, 0, 1]) {
+      vertices.push(2 * u - 1, Math.sin(Math.PI * u) * (side ? 0.52 : 1.36) - u * 0.5, width * side);
+      uv.push(u, (side + 1) * 0.5);
+    }
+    if (i) for (const k of [3 * i - 3, 3 * i - 2]) indices.push(k, k + 1, k + 3, k + 1, k + 4, k + 3);
+  }
+  const g = new T.BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+const blade = frond();
 
 class Sculpt {
   parts: T.BufferGeometry[] = [];
@@ -24,7 +45,6 @@ class Sculpt {
       rgb.set([c.r * ao, c.g * ao, c.b * ao], i * 3);
     }
     g.setAttribute('color', new T.BufferAttribute(rgb, 3));
-    g.deleteAttribute('uv');
     g.scale(w, h, d).rotateX(pitch).rotateZ(tilt).rotateY(yaw).translate(x, y, z);
     this.parts.push(g);
   }
@@ -34,19 +54,21 @@ class Sculpt {
   }
 
   egg(x: number, y: number, z: number, r: number, color: number, spot: number) {
-    this.add(color, x, y, z, r, r * 1.3, r, 0, bead);
+    this.add(color, x, y, z, r, r * 1.3, r, 0, smooth);
     for (let i = 0; i < 10; i++) {
       const a = i * 2.4, b = 0.91 - i * 0.19;
       const l = r * Math.sqrt(1 - b * b);
-      this.add(spot, x + l * Math.sin(a) * 0.93, y + r * b * 1.2, z + l * Math.cos(a) * 0.93, r * 0.245);
+      this.add(spot, x + l * Math.sin(a), y + r * b * 1.29, z + l * Math.cos(a),
+        r * 0.22, r * 0.24, r * 0.047, 0, bead, a, -Math.asin(b));
     }
   }
 
   leaves(y: number, r: number, palm = false) {
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4;
-      this.add([mint, 0x96ed2a, 0x29c743][i % 3], r * 0.47 * Math.cos(a), y + (i % 2) * r * 0.18,
-        -r * 0.47 * Math.sin(a), r * 0.59, r * 0.115, r * 0.22, palm ? -0.22 + i % 2 * 0.55 : 0.22 + i % 2 * 0.4, bead, a);
+      const tilt = palm ? -0.34 + i % 2 * 0.57 : 0.25 + i % 2 * 0.43;
+      this.add([mint, 0xb0cc4e, 0x429753, 0x84b941][i % 4], r * 0.47 * Math.cos(a), y + r * Math.sin(tilt) * 0.47,
+        -r * 0.47 * Math.sin(a), r * 0.59, r * 0.16, r * 0.224, tilt, blade, a);
     }
   }
 
@@ -86,8 +108,9 @@ class Sculpt {
             kind === 'anky' ? point : bead);
         }
       }
-      this.add(ink, s * 0.19, y + 0.055, 0.59, 0.052, 0.078, 0.05);
-      this.add(milk, s * 0.19, y + 0.08, 0.635, 0.018);
+      this.add(milk, s * 0.18, y + 0.061, 0.567, 0.084, 0.102, 0.052);
+      this.add(ink, s * 0.182, y + 0.055, 0.595, 0.052, 0.072, 0.042);
+      this.add(milk, s * 0.177, y + 0.08, 0.632, 0.016);
       this.add(0xff95ac, s * 0.245, y - 0.034, 0.56, 0.065, 0.03, 0.05);
     }
     if (kind === 'anky') this.add(orange, 0, 0.47, -0.78, 0.16);
@@ -95,6 +118,17 @@ class Sculpt {
     this.add(0xffeca3, 0, y - 0.085, 0.6, 0.21, 0.125, 0.14);
     if (kind === 'tri') this.add(milk, 0, y + 0.035, 0.68, 0.06, 0.11, 0.06, 0, point);
   }
+}
+
+export function shell(skin: number) {
+  const b = new Sculpt();
+  b.add(skins[skin][1], 0, 0, 0, 1, 1, 1, 0, new T.SphereGeometry(1, 32, 20));
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16, yaw = j * Math.PI / 3;
+    b.add(0xffedb5, Math.sin(a) * Math.cos(yaw), Math.cos(a), -Math.sin(a) * Math.sin(yaw),
+      0.062, 0.013, 0.019, -a, bead, yaw);
+  }
+  return b.bake();
 }
 
 export function mascot(eyes = false, skin = 0) {
@@ -125,14 +159,18 @@ export function mascot(eyes = false, skin = 0) {
     }
   }
   if (!eyes) {
-    dot(color, 0, 0, 0, 1, 1, 1);
+    // The stitched shell underneath rotates independently of the face applique.
+    for (let i = 0; i < 31; i++) {
+      const a = i * Math.PI * 2 / 31;
+      b.add(0xffefbf, 0.85 * Math.sin(a), 0.85 * Math.cos(a), 0.52, 0.052, 0.019, 0.02, -a);
+    }
     dot(0xffee9e, 0, -0.5, 0.43, 0.72, 0.485, 0.576);
     dot(0x461336, 0, -0.325, 0.951, 0.328, 0.239, 0.087);
     dot(0xff4767, 0, -0.445, 1, 0.196, 0.095, 0.035);
     dot(color, 0, -0.152, 0.841, 0.571, 0.189, 0.307);
     for (let i = 0; i < 5; i++) {
       const a = 0.12 + i * 0.55;
-      b.add(i % 2 ? honey : crest, 0, Math.cos(a), -Math.sin(a), 0.178, 0.265, 0.238, 0, smooth, 0, -a);
+      b.add(i % 2 ? honey : crest, 0, Math.cos(a), -Math.sin(a), 0.178, 0.29, 0.238, 0, point, 0, -a);
     }
     for (const s of [-1, 1]) dot(crest, 0.374 * s, 0.91, -0.195, 0.144, 0.184, 0.152, -s * 0.41);
     if (skin) {
@@ -301,13 +339,16 @@ export function toy(kind: string) {
       b.leaves(0.56, 0.21);
       break;
     case 'bush': case 'tree': {
-      const y = kind === 'tree' ? 0.74 : 0.22;
-      a(0x9e4722, 0, y * 0.49, 0, 0.106, y * 0.49, 0.106, 0, tube);
-      for (const s of [-1, 1]) {
-        a(0x10ad45, 0.23 * s, y, 0, 0.292, 0.33, 0.292);
-        a(berry, 0.297 * s, y + 0.1, 0.276, 0.072);
+      const y = kind === 'tree' ? 0.78 : 0.22;
+      a(0x9e572f, 0, y * 0.49, 0, 0.106, y * 0.49, 0.106, 0, tube);
+      for (let i = 0; i < 9; i++) {
+        const yaw = i * 2.4, x = Math.sin(yaw), z = Math.cos(yaw);
+        const h = y + i * 0.033;
+        a([0x28754c, 0x328550, 0x71a439, 0x97be32][i % 4], 0.21 * x, h, 0.21 * z,
+          0.31, 0.048, 0.37, 0, tube, yaw, Math.PI / 2 - 0.45);
+        if (i % 2 === 0) a(berry, 0.33 * x, h - 0.06, 0.33 * z, 0.069);
       }
-      a(leaf, 0, y + 0.122, 0, 0.33, 0.393, 0.37);
+      b.leaves(y + 0.44, 0.35);
       break;
     }
     case 'nest':
@@ -333,7 +374,8 @@ export function toy(kind: string) {
       break;
     case 'palm':
       for (let i = 0; i < 7; i++) a(i % 2 ? 0xac542e : 0xd47e36, 0, i * 0.123 + 0.07, 0, 0.09, 0.068, 0.09, 0, tube);
-      b.leaves(0.88, 0.63, true);
+      b.leaves(0.88, 0.76, true);
+      b.leaves(1.02, 0.48);
       for (const s of [-1, 1]) a(0x994222, 0.1 * s, 0.805, 0.105, 0.101);
       break;
     case 'bone':
@@ -352,7 +394,11 @@ export function toy(kind: string) {
       a(0xff9063, 0, 0.69, 0, 0.56, 0.211, 0.221);
       break;
     case 'volcano':
-      a(0x603178, 0, 0.38, 0, 0.611, 0.38, 0.611, 0, new T.CylinderGeometry(0.42, 1, 2, 10));
+      for (let j = 0; j < 4; j++) {
+        const r = 0.66 - j * 0.098;
+        a([0x513952, 0x75445c, 0x955155, 0xb15840][j], 0, j * 0.18 + 0.1, 0, r, 0.104, r, 0,
+          new T.CylinderGeometry(0.72, 1, 2, 9), j * 0.22);
+      }
       a(orange, 0, 0.731, 0, 0.285, 0.106, 0.284);
       a(0xffec28, 0, 0.805, 0, 0.218, 0.078, 0.218);
       for (let i = 0; i < 5; i++) a(orange, 0.261 * Math.cos(i * 1.257), 0.63, 0.261 * Math.sin(i * 1.257),

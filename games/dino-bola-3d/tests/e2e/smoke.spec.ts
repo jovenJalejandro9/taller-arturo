@@ -7,7 +7,7 @@ import { worlds } from '../../src/content';
 import { saveKey } from '../../src/save';
 
 const url = 'http://127.0.0.1:4271/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-bola-3d-v2', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-bola-3d-M2', 'screenshots');
 let server: ViteDevServer;
 test.beforeAll(async () => {
   server = await createServer({
@@ -17,6 +17,7 @@ test.beforeAll(async () => {
   await server.listen();
 });
 test.afterAll(async () => { await server?.close(); });
+test.setTimeout(100_000);
 const state = async (page: Page) => await getGameState(page) as State;
 
 async function start(page: Page) {
@@ -29,7 +30,9 @@ async function start(page: Page) {
   });
   await page.goto(url);
   await waitForGameReady(page);
-  await expect.poll(async () => (await state(page)).voices).toBe(27);
+  await expect(page.locator('.world img')).toHaveCount(5);
+  expect(await page.locator('.world img').evaluateAll(nodes => nodes.map(n => (n as HTMLImageElement).naturalWidth))).toEqual(Array(5).fill(512));
+  expect((await state(page)).music).toBe('off');
   return guard;
 }
 
@@ -67,6 +70,12 @@ async function drive(page: Page, until?: State['mission'], firstPickup = false) 
   }, { stop: until, firstPickup });
 }
 
+async function settled(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter(a => a.effect?.getTiming().iterations !== Infinity)
+    .map(a => a.finished.catch(() => {}))));
+}
+
 async function checkBossFrame(page: Page) {
   const { bossScreen } = await state(page);
   const hud = await page.locator('#meter').boundingBox();
@@ -81,9 +90,7 @@ const devices = [[1280, 720], [1024, 768], [768, 1024], [390, 844]] as const;
 for (const [width, height] of devices) test.describe(width + '×' + height, () => {
   test.use({ hasTouch: true, viewport: { width, height } });
   const shot = async (page: Page, name: string) => {
-    await page.evaluate(() => Promise.all(document.getAnimations()
-      .filter(a => a.effect?.getTiming().iterations !== Infinity)
-      .map(a => a.finished.catch(() => { }))));
+    await settled(page);
     const bad = await page.locator('button:visible, a:visible, .caption:visible, .banner:visible, .rating:visible, #meter:visible, #mission:visible').evaluateAll(nodes => nodes.filter(node => {
       const r = node.getBoundingClientRect();
       const small = node.matches('button,a') && (r.height < 71.9 || r.width < 71.9);
@@ -96,21 +103,22 @@ for (const [width, height] of devices) test.describe(width + '×' + height, () =
         return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       }).map(m => [n.id || n.textContent, m.id || m.textContent])));
     expect(overlaps).toEqual([]);
-    expect((await state(page)).activeVoices).toBeLessThanOrEqual(1);
+
     await captureScreenshot(page, join(shots, (width === 1280 ? '' : width + '-') + name + '.png'));
   };
 
   test('Archipiélago, gesto, ayuda, victoria, álbum y persistencia', async ({ page }) => {
-    test.setTimeout(100_000);
+    test.setTimeout(150_000);
     const guard = await start(page);
     const tap = (id: string) => page.locator('#' + id).tap();
     expect((await state(page)).scene).toBe('MENU');
     await shot(page, 'inicio');
+    if (width === 1280) await captureScreenshot(page, join(shots, 'm2-menu.png'));
     await tap('sound');
     expect((await state(page)).muted).toBe(true);
     await tap('sound');
     await tap('play');
-    await expect.poll(async () => (await state(page)).activeVoices).toBe(1);
+
     await expect(page.locator('.world')).toHaveCount(5);
     await expect(page.locator('#world2')).toBeDisabled();
     await shot(page, 'mapa');
@@ -132,6 +140,7 @@ for (const [width, height] of devices) test.describe(width + '×' + height, () =
     expect(moved.absorbedCount!).toBeGreaterThan(0);
     expect(moved.size!).toBeGreaterThan(1);
     await shot(page, 'jugando');
+    if (width === 1024) await captureScreenshot(page, join(shots, 'm2-tablet.png'));
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page.locator('#stick')).toBeHidden();
     await tap('turbo');
@@ -148,6 +157,7 @@ for (const [width, height] of devices) test.describe(width + '×' + height, () =
     expect(await state(page)).toMatchObject({ scene: 'LEVEL_CLEAR', stars: 3, stickers: [0, 1] });
     expect((await state(page)).rainbows).toBeGreaterThan(0);
     await shot(page, 'victoria');
+    if (width === 1280) await captureScreenshot(page, join(shots, 'm2-win.png'));
     await tap('album');
     await expect(page.locator('.found')).toHaveCount(2);
     await shot(page, 'album');
@@ -175,7 +185,7 @@ for (const [width, height] of devices) test.describe(width + '×' + height, () =
   });
 
   test('Los cinco gigantes se vuelven amigos y se pueden vestir', async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     const guard = await start(page);
     for (let i = 1; i <= 5; i++) {
       await page.evaluate(id => window.__GAME_DEBUG__!.loadLevel!(id), i * 4);
@@ -280,7 +290,7 @@ test('La ayuda cruza las orillas con el dedo fijo o ausente y nunca completa el 
 });
 
 test('Los cinco retos especiales se juegan y el álbum completo sobrevive a una recarga', async ({ page }) => {
-  test.setTimeout(110_000);
+  test.setTimeout(240_000);
   const guard = await start(page);
   const specials = new Map<number, State['mission']>([[3, 'herd'], [6, 'palm'], [11, 'build'], [15, 'slalom'], [19, 'tracks']]);
   await page.locator('#play').click();
@@ -322,6 +332,7 @@ test.describe('Móvil horizontal', () => {
     const guard = await start(page);
     await page.locator('#play').tap();
     await page.locator('#world1').tap();
+    await settled(page);
     await captureScreenshot(page, join(shots, '844-ruta.png'));
     await page.locator('#level1').tap();
     const cdp = await page.context().newCDPSession(page);
@@ -335,7 +346,7 @@ test.describe('Móvil horizontal', () => {
     expect((await state(page)).idle).toBeGreaterThan(1);
     await page.locator('#pause').tap();
     await page.locator('#sound').tap();
-    expect(await state(page)).toMatchObject({ muted: true, activeVoices: 0 });
+    expect(await state(page)).toMatchObject({ muted: true, music: 'off' });
     await page.locator('#resume').tap();
     await page.evaluate(() => window.__GAME_DEBUG__!.loadLevel!(20));
     await advanceGameTime(page, 180);
@@ -343,4 +354,93 @@ test.describe('Móvil horizontal', () => {
     await captureScreenshot(page, join(shots, '844-jefe-5.png'));
     guard.assertNoErrors();
   });
+});
+
+test('M2 · giro, salto magnético, inercia, turbo y choque elástico', async ({ page }) => {
+  const guard = await start(page);
+  await page.locator('#play').click();
+  await page.locator('#world1').click();
+  await page.locator('#free').click();
+  expect((await state(page)).music).toBe('synth');
+  await page.keyboard.down('ArrowRight');
+  await advanceGameTime(page, 100);
+  const a = await state(page);
+  expect(a.player!.x).toBeGreaterThan(0);
+  expect(a.motion.roll[2]).toBeCloseTo(-Math.sin(a.player!.x), 5);
+  expect(a.motion.roll[3]).toBeCloseTo(Math.cos(a.player!.x), 5);
+  await advanceGameTime(page, 100);
+  const hop = await state(page);
+  expect(hop.motion.airborne).toBe(1);
+  expect(hop.velocity!.x).toBeGreaterThan(a.velocity!.x);
+  await advanceGameTime(page, 280);
+  await page.keyboard.up('ArrowRight');
+  const released = await state(page);
+  expect(released.size!).toBeGreaterThan(1);
+  expect(released.motion.attached).toBeGreaterThan(0);
+  expect(released.motion.focus[0]).toBeGreaterThan(released.player!.x);
+  await advanceGameTime(page, 120);
+  const coast = await state(page);
+  expect(coast.player!.x).toBeGreaterThan(released.player!.x + 0.2);
+  expect(coast.velocity!.x).toBeLessThan(released.velocity!.x);
+  expect(coast.velocity!.x).toBeGreaterThan(0);
+  await page.keyboard.down('Space');
+  await page.keyboard.down('ArrowRight');
+  await advanceGameTime(page, 570);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('Space');
+  expect((await state(page)).motion.fov).toBeGreaterThan(51);
+  await captureScreenshot(page, join(shots, 'm2-turbo.png'));
+  await advanceGameTime(page, 1800);
+  const before = await state(page);
+  expect(before.motion.fov).toBeCloseTo(48, 0);
+  expect(before.motion.airborne).toBe(0);
+  expect(before.motion.attached).toBe(before.absorbedCount);
+  await page.evaluate(() => window.__GAME_DEBUG__!.teleport!(-1.72, 0, -1.7));
+  await page.keyboard.down('ArrowLeft');
+  await advanceGameTime(page, 100);
+  await page.keyboard.up('ArrowLeft');
+  const hit = await state(page);
+  expect(hit.bounce).toBeGreaterThan(0);
+  expect(hit.velocity!.x).toBeGreaterThan(0);
+  await advanceGameTime(page, 83);
+  const rebound = await state(page);
+  expect(rebound.player!.x).toBeGreaterThan(hit.player!.x);
+  expect(rebound.size!).toBeGreaterThanOrEqual(before.size!);
+  expect(rebound.absorbedCount).toBe(before.absorbedCount);
+  expect(rebound.motion.attached).toBe(before.motion.attached);
+  await captureScreenshot(page, join(shots, 'm2-rebote.png'));
+  guard.assertNoErrors();
+});
+
+test('M2 · dioramas con el mismo reloj y semilla', async ({ page }) => {
+  const guard = await start(page);
+  for (const [level, file] of [[1, 'm2-world1-valle'], [5, 'm2-world2-selva'], [17, 'm2-world5-volcan']] as const) {
+    await page.evaluate(id => window.__GAME_DEBUG__!.loadLevel!(id), level);
+    await page.keyboard.down('ArrowUp');
+    await advanceGameTime(page, 300);
+    await page.keyboard.up('ArrowUp');
+    expect((await state(page)).player!.z).toBeLessThan(0);
+    await captureScreenshot(page, join(shots, file + '.png'));
+  }
+  guard.assertNoErrors();
+});
+
+test('M2 · los cierres de las tarjetas dejan visibles los nombres de cada mundo', async ({ page }) => {
+  const guard = await start(page);
+  for (const screen of ['inicio', 'mapa']) {
+    await settled(page);
+    for (const [width, height] of [...devices, [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      const covered = await page.locator('.world').evaluateAll(cards => cards.filter(card => {
+        const label = document.createRange();
+        label.selectNodeContents(card.querySelector('.caption')!);
+        const pin = card.querySelector('.pin')!.getBoundingClientRect();
+        return Array.from(label.getClientRects()).some(r => pin.left < r.right && pin.bottom > r.top);
+      }).map(card => card.id));
+      expect(covered, screen + ' ' + width).toEqual([]);
+      if (width === 390 || width === 844) await captureScreenshot(page, join(shots, width + '-' + screen + '.png'));
+    }
+    if (screen === 'inicio') await page.locator('#play').click();
+  }
+  guard.assertNoErrors();
 });

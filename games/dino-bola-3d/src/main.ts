@@ -1,17 +1,18 @@
 /// <reference types="vite/client" />
 import '@arturo/ui-kit/styles.css';
 import './style.css';
-import { FixedTimestepLoop, InputController, readGameBootParams, registerGameDebug } from '@arturo/game-core';
+import { FixedTimestepLoop, InputController, loadAssetManifest, readGameBootParams, registerGameDebug } from '@arturo/game-core';
 import { createOverlayRoot } from '@arturo/ui-kit';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game, stickRadius, type Item, type Signal } from './game';
 import { View } from './view';
 import { Sound } from './sound';
 import { Book } from './save';
-import { icon, landscape } from './art';
+import { icon } from './art';
+import { landscape } from './backdrop';
 import { courses, missions } from './content';
 import { markup, type Scene } from './ui';
-import type { AssetId } from './assets.generated';
+import { preparePaper } from './paper';
 
 const boot = readGameBootParams();
 const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
@@ -26,8 +27,6 @@ let scene: Scene = 'MENU', previous: Scene = 'MENU', page = 0, world = 0;
 let game: Game | null = null, clock = 0, pointer: number | null = null, ox = 0, oy = 0;
 let batching = false;
 let joy = { x: 0, z: 0 }, lastTask = '', flashEnd = 0, held = 0;
-const worldVoice = (id: number) => ('vo_mundo' + (id + 1)) as AssetId;
-
 function release() {
   pointer = null;
   joy = { x: 0, z: 0 };
@@ -44,11 +43,13 @@ function show(next: Scene) {
     if (scene !== next) previous = scene;
   }
   scene = next;
-  sound.music(scene === 'PLAYING' ? world : -1);
+  sound.music(scene === 'PLAYING' ? world : scene === 'LEVEL_CLEAR' ? 5 : -1);
   if (next === 'LEVEL_CLEAR') view.celebrate(clock);
   root.className = 'arturo-overlay-root ' + scene;
   el('land').dataset.world = scene === 'LEVEL_CLEAR' ? String(world + 1) : '';
   root.innerHTML = markup(scene, book, scene === 'ALBUM' ? page : world, game);
+  canvas.style.opacity = scene === 'MENU' ? '0' : '1';
+  el('land').classList.toggle('playing', scene === 'PLAYING' || scene === 'PAUSED');
   canvas.style.visibility = ['MENU', 'LEVEL_CLEAR', 'PLAYING', 'PAUSED'].includes(scene) ? 'visible' : 'hidden';
   view.dress(book.skin);
   el('sound')?.setAttribute('aria-pressed', String(!book.muted));
@@ -63,9 +64,6 @@ function start(level: number, free = false, restart = false) {
   world = game.worldId;
   view.reset(game);
   show('PLAYING');
-  if (free) { sound.replace(worldVoice(world), 'vo_como'); return; }
-  sound.replace(...(game.finale ? ['vo_jefe' as const] : level === 1 ? ['vo_como' as const] : [worldVoice(world)]));
-  sound.instruct(game.mission);
 }
 
 function flash(message: string) {
@@ -83,59 +81,45 @@ function handle(type: Signal, item?: Item) {
   switch (type) {
     case 'pop':
       view.hit(g, item!);
-      if (!batching) sound.pop(g.combo);
+      if (!batching) sound.pop(item!.size, g.combo);
       if (g.combo === 7 && clock > flashEnd) flash(icon('star') + ' ×8');
       break;
     case 'bump':
       view.hit(g, item!);
-      if (!batching) sound.fx.playBoing();
+      if (!batching) sound.bounce();
       break;
     case 'jump':
-      if (!batching) sound.fx.playTone(824, 0.22, 'sine', 0.085);
+      if (!batching) sound.jump();
       break;
-    case 'boost': if (!batching) sound.fx.playTone(660, 0.19, 'sine'); break;
+    case 'boost': if (!batching) sound.turbo(); break;
     case 'rainbow':
       flash('🌈 ×' + g.rainbows);
-      if (!batching) sound.fx.playTone(988, 0.24, 'sine', 0.095);
+      if (!batching) sound.flourish();
       break;
     case 'goal':
       view.hit(g, item!, true);
-      if (!batching) sound.pop(6 + g.remaining % 5);
+      if (!batching) sound.pop(item!.size, g.remaining);
       if (g.mission === 'chest') {
         flash(['', '🧲', '🌈', icon('bolt')][g.prize]);
-        sound.say('vo_premio');
-      } else if (g.remaining === 0 && g.phase < 2) sound.say(g.phase ? 'vo_genial' : 'vo_muy_bien');
+      }
       break;
     case 'surprise':
       if (clock > flashEnd) flash('🧲');
-      if (item && g.phase === 0 && !g.zone) sound.say('vo_guau');
       break;
     case 'bridge':
       flash(starFlash(g.stars));
-      sound.say(g.zone === 1 ? 'vo_increible_arturo' : 'vo_que_gigante');
+      if (!batching) sound.flourish();
       break;
     case 'task':
       if (g.mission === 'gate') {
         book.stars[g.level - 1] = Math.max(book.stars[g.level - 1], g.stars);
         book.save();
-        sound.say('vo_ya_cabe');
       }
-      sound.instruct(g.mission);
       break;
     case 'win': {
-      const first = !book.cleared[g.level - 1];
       book.cleared[g.level - 1] = true;
       book.stars[g.level - 1] = 3;
       book.save();
-      sound.fx.playFanfare();
-      sound.replace(g.finale ? 'vo_jefe_amigo' : 'vo_nivel_superado');
-      if (g.level === 20) sound.say('vo_ganaste_arturo');
-      if (first) {
-        if (g.finale) {
-          sound.say('vo_dino_nuevo');
-          if (g.level < 20) sound.say('vo_mundo_nuevo');
-        } else sound.say('vo_pegatina');
-      } else sound.say('vo_otra_vez');
       show('LEVEL_CLEAR');
       break;
     }
@@ -144,17 +128,12 @@ function handle(type: Signal, item?: Item) {
 
 function starFlash(count: number) { return icon('star').repeat(count); }
 function pause() {
-  if (document.hidden) sound.replace();
-  else sound.replace('vo_descanso');
   show('PAUSED');
 }
 function resume() {
-  sound.replace();
-  if (game && !game.free) sound.instruct(game.mission);
   show('PLAYING');
 }
 function back() {
-  sound.replace();
   if (scene === 'PAUSED') resume();
   else if (scene === 'PLAYING') pause();
   else if (scene === 'ALBUM' || scene === 'SKINS') show(previous);
@@ -167,6 +146,7 @@ root.addEventListener('click', e => {
   if (!button || button.disabled) return;
   sound.unlock();
   const id = button.id;
+  if (id !== 'sound' && id !== 'turbo') sound.pop(0.52, 0);
   const n = Number(id.match(/\d+$/)?.[0]);
   switch (id) {
     case 'sound':
@@ -175,39 +155,36 @@ root.addEventListener('click', e => {
       sound.mute(book.muted);
       button.innerHTML = icon(book.muted ? 'mute' : 'sound');
       button.setAttribute('aria-pressed', String(!book.muted));
-      sound.pop(3);
+      sound.pop(0.55, 3);
       break;
     case 'back': back(); break;
-    case 'home': sound.replace('vo_elige_mundo'); show('MAP'); break;
-    case 'play': sound.replace('vo_hola_arturo', 'vo_elige_mundo'); show('MAP'); break;
+    case 'home': show('MAP'); break;
+    case 'play': show('MAP'); break;
     case 'free': start(world * 4 + 1, true); break;
-    case 'album': page = world; sound.replace('vo_album'); show('ALBUM'); break;
-    case 'skins': sound.replace(); show('SKINS'); break;
+    case 'album': page = world; show('ALBUM'); break;
+    case 'skins': show('SKINS'); break;
     case 'prev': case 'nextPage':
       page = (page + (id === 'prev' ? 4 : 1)) % 5;
-      sound.replace(worldVoice(page));
       show('ALBUM');
       break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
-    case 'restart': start(game!.level, game!.free, true); sound.say('vo_otra_vez'); break;
-    case 'continue': game!.continueFree(); sound.replace(); show('PLAYING'); break;
+    case 'restart': start(game!.level, game!.free, true); break;
+    case 'continue': game!.continueFree(); show('PLAYING'); break;
     case 'next':
-      if (game!.level === 20) { sound.replace('vo_elige_mundo'); show('MAP'); }
+      if (game!.level === 20) { show('MAP'); }
       else start(game!.level + 1);
       break;
     case 'turbo': game!.boost(); render(); break;
     default:
-      if (id.startsWith('world')) { world = n - 1; sound.replace(worldVoice(world)); show('ROUTE'); }
+      if (id.startsWith('world')) { world = n - 1; show('ROUTE'); }
       if (id.startsWith('level')) start(n);
       if (id.startsWith('skin') && book.owns(n)) {
         book.skin = n;
         book.save();
-        sound.replace('vo_genial');
         show(previous);
       }
       if (id.startsWith('sticker')) {
-        sound.replace('vo_pegatina');
         button.animate([{ rotate: '0deg' }, { rotate: '-10deg', scale: 1.28 }, { rotate: '7deg' }, { rotate: '0deg' }], { duration: 640 });
       }
   }
@@ -223,7 +200,6 @@ root.addEventListener('pointerdown', e => {
     game = null;
     book.clearProgress();
     book.save();
-    sound.replace();
     world = page = 0;
     show('MENU');
   }, 4000);
@@ -260,15 +236,16 @@ canvas.addEventListener('pointermove', e => {
   el('knob').style.transform = 'translate(' + dx / d * 40 + 'px,' + dz / d * 40 + 'px)';
 });
 window.addEventListener('keydown', e => {
+  sound.unlock();
   if (e.code === 'Escape') back();
   if (e.code === 'Space' && scene === 'PLAYING') e.preventDefault();
 });
 window.addEventListener('blur', () => { release(); cancelHold(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return;
+  if (!document.hidden) { if (scene === 'LEVEL_CLEAR') sound.music(5); return; }
   cancelHold();
   if (scene === 'PLAYING') pause();
-  else sound.replace();
+  else sound.music(-1);
 });
 
 function render() {
@@ -306,18 +283,17 @@ function render() {
   }
   view.render(game, scene, clock);
   if (scene === 'PLAYING' && game) el('pointer').hidden = !game.next || view.closeTarget;
-  sound.update();
+  sound.update(scene === 'PLAYING' && game && !game.flight ? Math.hypot(game.vx, game.vz) : 0);
 }
 
 function update(dt: number) {
   if (scene !== 'PAUSED') clock += dt;
   if (scene === 'PLAYING' && game) {
     if (input.wasJustPressed('Space')) game.boost();
-    const x = game.x, z = game.z, idle = game.idle;
+    const x = game.x, z = game.z, radius = game.size / 2;
     game.step(joy.x + +input.isDown('ArrowRight', 'KeyD') - +input.isDown('ArrowLeft', 'KeyA'),
       joy.z + +input.isDown('ArrowDown', 'KeyS') - +input.isDown('ArrowUp', 'KeyW'));
-    if (idle < 8 && game.idle >= 8 && !game.done) sound.say('vo_como');
-    view.roll(game, game.x - x, game.z - z);
+    view.roll(game, game.x - x, game.z - z, radius);
   }
   input.endFrame();
 }
@@ -330,7 +306,8 @@ function state() {
     mission: g?.mission, next: g?.next, remaining: g?.remaining, absorbedCount: g?.count, boss: g?.boss,
     befriended: g?.befriended, chests: g?.chests, followers: g?.followers.length, assist: g?.assist, idle: g?.idle,
     turbo: g?.boostTime, recharge: g?.recharge, rainbows: g?.rainbows, bounce: g?.bounce,
-    muted: book.muted, voices: sound.loaded, activeVoices: sound.playing, cleared: book.cleared, savedStars: book.stars,
+    muted: book.muted, music: sound.source, velocity: g && { x: g.vx, z: g.vz },
+    motion: view.motion, cleared: book.cleared, savedStars: book.stars,
     bossScreen: g?.boss ? view.bossScreen : null,
     stickers: book.stickers, skin: book.skin, jumps: g?.jumps, snow: g?.snow, waves: g?.waveCount
   };
@@ -342,7 +319,9 @@ const loop = new FixedTimestepLoop({
   onRender: () => { if (scene !== 'PAUSED') render(); },
 });
 async function bootGame() {
-  await Promise.all([RAPIER.init(), sound.load().catch(() => console.warn('Voces no disponibles'))]);
+  const [manifest] = await Promise.all([loadAssetManifest(), RAPIER.init()]);
+  await preparePaper(manifest);
+  sound.load(manifest);
   sound.mute(book.muted);
   input.attach();
   window.addEventListener('resize', render);
@@ -353,7 +332,7 @@ async function bootGame() {
     getState: state,
     advanceTime: ms => loop.advanceTime(ms),
     loadLevel: id => start(Number(id), false, true),
-    teleport: (x, y, z) => { if (game) { game.x = x; game.z = z ?? y; game.vx = game.vz = 0; render(); } },
+    teleport: (x, y, z) => { if (game) { game.x = x; game.z = z ?? y; game.vx = game.vz = 0; view.center(game); render(); } },
     triggerAction: (action, payload) => {
       if (action === 'batch') batching = payload === true && boot.testMode;
       if (action === 'start') start(1);

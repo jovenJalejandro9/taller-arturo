@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { SeededRng } from '@arturo/game-core';
 import type { Game } from './game';
+import { paper } from './paper';
+import { Scenery } from './scenery';
 import { worlds } from './content';
 
 const pi = Math.PI;
@@ -22,7 +24,14 @@ function floorMap(id: number, stop: number) {
   for (let i = 0; i < 282; i++) {
     const x = rng.range(0, 768), y = rng.range(0, 768), r = rng.range(5, i < 40 ? 64 : 14);
     for (const dx of [-768, 0, 768]) for (const dy of [-768, 0, 768]) {
-      ellipse(x + dx, y + dy, r, r * 0.68, colors[1 + i % 2]);
+      if (r > 30) {
+        ellipse(x + dx, y + dy + 3, r, r * 0.68, '#45271940');
+        ellipse(x + dx, y + dy, r, r * 0.68, colors[1 + i % 2]);
+        c.strokeStyle = '#ffefb899';
+        c.setLineDash([6, 5]);
+        c.lineWidth = 1.6;
+        c.stroke();
+      } else ellipse(x + dx, y + dy, r, r * 0.68, colors[1 + i % 2]);
     }
   }
   // Bake landmarks into the ground once, keeping the playfield clear of extra meshes.
@@ -76,78 +85,87 @@ function floorMap(id: number, stop: number) {
   return map;
 }
 
-// One UV convention for the playable banks and their matching physics strips.
-const vertexShader = `
-varying vec2 p;
-void main(){
-  p = vec2(position.x, -position.y);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-}`;
-const fragmentShader = `
-varying vec2 p;
-uniform sampler2D pattern;
-uniform vec3 blue;
-uniform float time;
-uniform float repeats;
-uniform int biome;
-uniform bool sea;
-void main(){
+// Keep Three's lighting, shadow and fog chunks. Only the printed ink changes
+// along the same normalised river banks as the fixed-step simulation.
+const print = `
+  vec2 p = vec2(uvSheet.x,-uvSheet.y);
   vec2 q = p * repeats;
   vec3 sand = texture2D(pattern, q).rgb;
   float d = 10.;
-  float t = time;
   if (biome==1 || biome==4) d = abs(p.x-.26*sin(6.8*p.y))-.109;
-  if (biome==2) d = .56+.19*sin(1.24*t+4.2*p.y)-abs(p.x);
+  if (biome==2) d = .56+.19*sin(1.24*time+4.2*p.y)-abs(p.x);
   if(sea) d=-1.;
-  float edge = sin(q.x*32.+sin(q.y*13.+t*2.))*sin(q.y*18.-t)*.008;
-  d += edge;
-  vec3 froth = biome==4?vec3(1.,.89,.12):vec3(.85,1.,.96);
-  vec3 strip = sand;
-  if (d < .004) {
-    float ripple = sin(q.y*30.-t*3.+sin(13.*q.x+t)+cos(7.*q.y+q.x*5.-t*2.));
-    float shine = sin(q.x*16.+sin(q.y*15.+t)+t)*ripple;
-    vec3 water = mix(blue, froth, .10+.078*ripple + .42*smoothstep(.78,.97,shine));
-    water = mix(water, froth, .72*smoothstep(-.02,.0,d));
-    strip = mix(water,sand,smoothstep(.0,.004,d));
+  float fold = q.y*12. + .38*sin(7.*q.x+time) + .21*cos(q.x*12.-time) - time*.68;
+  float pleat = abs(fract(fold)-.5)*2.;
+  float crease = smoothstep(.93,1.,pleat);
+  vec3 foam = biome==4 ? vec3(1.,.72,.046) : vec3(.79,.98,.85);
+  d += .005*sin(31.*q.x+time)*cos(16.*q.y-time);
+  vec3 water = blue * (.72 + .26*pleat + .19*step(.5,fract(fold)));
+  water = mix(water,foam,crease*(.24+.19*sin(q.x*31.))+.55*smoothstep(-.012,0.,d));
+  sand *= .78+.22*smoothstep(.002,.012,d);
+  vec3 ink = mix(water, sand, smoothstep(.001,.003,d));
+  if(!sea) {
+    float edge = length(p);
+    float stitch = step(.42,fract(atan(p.y,p.x)*63.662));
+    ink = mix(ink,vec3(1.,.79,.46),step(.99,edge)+.68*stitch*(1.-smoothstep(.001,.002,abs(edge-.981))));
   }
-  vec3 color = sea ? strip : mix(strip, mix(sand,froth,.36),smoothstep(.977,.996,length(p)));
-  gl_FragColor = vec4(color,1.);
-  #include <colorspace_fragment>
-}`;
+  diffuseColor.rgb *= ink;
+  if(biome==4 && d<0.) totalEmissiveRadiance += vec3(.7,.075,.009)+foam*crease*.38;
+`;
 
 const circle = new T.CircleGeometry(1, 128);
+const edge = new T.CylinderGeometry(1, 1, 1, 128);
 const box = new T.BoxGeometry();
 const bridgeColors = [0xffba57, 0xffd883, 0xd66e31, 0xff6742].map(color => new T.Color(color));
-const wood = new T.MeshPhongMaterial();
+const wood = paper('kraft', false);
 
 export class Terrain extends T.Group {
   private floor?: T.Texture;
   private level = 0;
-  private water: T.ShaderMaterial[] = [];
+  private water: T.MeshStandardMaterial[] = [];
+  private scenery = new Scenery();
+  private time = { value: 0 };
   private bridges: T.InstancedMesh[] = [];
-  private rim = new T.MeshLambertMaterial({ color: 0xe49954 });
+  private rim = paper('kraft', false);
 
   build(game: Game) {
     this.clear();
     this.bridges.forEach(bridge => bridge.dispose());
     this.bridges = [];
-    this.water.forEach(m => m.dispose());
+    this.water.forEach(m => { m.map?.dispose(); m.dispose(); });
     this.water = [];
     const id = game.worldId;
+    this.rim.color.set(0xd0995c);
+    this.rim.map!.repeat.set(128, 1);
+    this.scenery.build(game);
+    this.add(this.scenery);
     if (this.level !== game.level) {
       this.floor?.dispose();
       this.floor = floorMap(id, (game.level - 1) % 4);
       this.level = game.level;
     }
     const surface = (z: number, r: number, repeats: number, sea = false) => {
-      const material = new T.ShaderMaterial({
-        vertexShader, fragmentShader, uniforms: {
-          time: { value: 0 }, pattern: { value: this.floor }, blue: { value: new T.Color(game.biome.sea) },
+      const material = paper('card', false);
+      material.map!.repeat.setScalar(repeats * 12);
+      material.map!.anisotropy = 4;
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, {
+          time: this.time, pattern: { value: this.floor }, blue: { value: new T.Color(game.biome.sea) },
           repeats: { value: repeats }, biome: { value: id }, sea: { value: sea },
-        }
-      });
+        });
+        shader.vertexShader = 'varying vec2 uvSheet;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\n uvSheet = position.xy;');
+        shader.fragmentShader = `varying vec2 uvSheet;
+          uniform sampler2D pattern;
+          uniform vec3 blue;
+          uniform float time, repeats;
+          uniform int biome;
+          uniform bool sea;
+          ` + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + print);
+      };
       this.water.push(material);
       const top = new T.Mesh(circle, material);
+      top.receiveShadow = true;
       if (sea) top.renderOrder = 1;
       top.rotation.x = -pi / 2;
       top.position.set(0, sea ? -0.46 : 0, z);
@@ -158,10 +176,9 @@ export class Terrain extends T.Group {
     for (const [index, zone] of game.zones.entries()) {
       const { center, radius, scale } = zone;
       surface(center, radius, radius / (15 * scale));
-      const rim = new T.Mesh(circle, this.rim);
-      rim.rotation.x = -pi / 2;
-      rim.position.set(0, -0.24, center);
-      rim.scale.setScalar(radius + 0.3);
+      const rim = new T.Mesh(edge, this.rim);
+      rim.position.set(0, -0.31, center);
+      rim.scale.set(radius + 0.09, 0.56, radius + 0.09);
       this.add(rim);
       if (index === 2) break;
       // Planks and bollards share the same box and lighting.
@@ -187,13 +204,15 @@ export class Terrain extends T.Group {
         }
       }
       bridge.position.set(0, 0, center - radius + 1.2 * scale);
+      bridge.receiveShadow = bridge.castShadow = true;
       this.add(bridge);
       this.bridges.push(bridge);
     }
   }
 
   update(game: Game) {
-    this.water.forEach(m => m.uniforms.time.value = game.time);
+    this.time.value = game.time;
+    this.scenery.update(game);
     this.bridges.forEach((b, i) => b.visible = game.free || i < game.stars);
   }
 }

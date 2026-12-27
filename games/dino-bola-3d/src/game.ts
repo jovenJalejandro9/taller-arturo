@@ -115,6 +115,8 @@ export class Game implements Point {
   private rng: SeededRng;
   private lastPad = -2;
   private knocked = new Set<Item>();
+  impact = { x: 0, z: 0 };
+  thrust = 0;
   x = 0;
   z = 0;
   vx = 0;
@@ -172,6 +174,7 @@ export class Game implements Point {
   get island() { return this.zones[this.zone]; }
   get goal() { return zoneSizes[this.zone + 1]; }
   get height() { return Math.sin(Math.PI * this.flight) * this.size * 1.24; }
+  get reachRadius() { return this.size * (0.76 + this.assist * 0.36 + (this.magnet > 0 ? 1.65 : 0)); }
   get progress() { return this.free ? (this.size - 1) / 8 : Math.min(1, (this.zone + (this.size - this.island.scale) / (this.goal - this.island.scale)) / 3); }
   get remaining() { return this.targets.reduce((n, t) => n + +!t.collected, 0); }
   get next() {
@@ -450,7 +453,11 @@ export class Game implements Point {
   }
 
   private contacts() {
-    const reach = this.size * (0.76 + this.assist * 0.36 + (this.magnet > 0 ? 1.65 : 0));
+    const reach = this.reachRadius;
+    // Let a small child push past an obstacle. A fresh approach can bounce again.
+    for (const t of this.knocked) {
+      if (t.collected || distance(this, t) > 1.65 * (this.size + t.size)) this.knocked.delete(t);
+    }
     this.reach.radius = reach;
     this.hits.length = 0;
     // All Rapier sensors are fixed. The query tree is built just once per level.
@@ -465,8 +472,15 @@ export class Game implements Point {
       } else if (!this.bounce && !this.flight && !this.knocked.has(item) && distance(this, item) < this.size * 0.44 + item.size * 0.37) {
         this.knocked.add(item);
         this.bounce = 0.36;
-        this.vx = (this.x - item.x) * 3;
-        this.vz = (this.z - item.z) * 3;
+        const d = distance(this, item), speed = Math.hypot(this.vx, this.vz);
+        const nx = d ? (this.x - item.x) / d : speed ? -this.vx / speed : 1;
+        const nz = d ? (this.z - item.z) / d : speed ? -this.vz / speed : 0;
+        this.impact = { x: nx, z: nz };
+        // Reflect the incident normal component, preserving tangential momentum.
+        const normal = this.vx * nx + this.vz * nz;
+        const impulse = Math.max(0, Math.max(1.7 + this.size, -normal * 0.77) - normal);
+        this.vx += impulse * nx;
+        this.vz += impulse * nz;
         this.signal('bump', item);
       }
     }
@@ -531,7 +545,8 @@ export class Game implements Point {
     const v = (this.z - center) / radius, u = this.x / radius;
     const wet = Math.abs(v) <= 1 && Math.abs(u - river(v)) < 0.109;
     this.flow = false;
-    let speed = (3.45 + this.size * 0.95) * (this.boostTime ? 1.7 : 1);
+    this.thrust += ((this.boostTime ? 1 : 0) - this.thrust) * (1 - Math.exp(-dt * (this.boostTime ? 8 : 5)));
+    let speed = (3.45 + this.size * 0.95) * (1 + 0.7 * this.thrust);
     if (this.worldId === 1 && wet) {
       this.flow = true;
       if (ux || uz) {
@@ -551,7 +566,10 @@ export class Game implements Point {
     }
     if (this.worldId === 4 && wet && this.time - this.lastPad > 2.4 && (ux || uz)) this.launch();
     if (this.bounce < 0.257) {
-      const grip = this.worldId === 3 ? 0.12 : 0.23;
+      const driving = Math.hypot(ux, uz) > 0.02;
+      const traction = this.worldId === 3 ? 0.57 : 1;
+      const response = (driving ? 11 : 4.3) * traction / (1 + 0.1 * Math.log(this.size));
+      const grip = 1 - Math.exp(-response * dt);
       this.vx += (ux * speed - this.vx) * grip;
       this.vz += (uz * speed - this.vz) * grip;
     }
@@ -579,13 +597,13 @@ export class Game implements Point {
     const part = Math.min(1, this.searchProgress * 0.79 + Math.min(0.21, this.loot));
     const target = this.island.scale + (this.goal - this.island.scale) * part;
     if (this.free) {
-      this.size += (Math.min(9, 1 + this.loot * 0.96) - this.size) * 0.13;
+      this.size += (Math.min(9, 1 + this.loot * 0.96) - this.size) * 0.095;
       let restored = 0;
       while (restored < this.regrow.length && this.regrow[restored].at < this.time) {
         this.regrow[restored++].item.collected = false;
       }
       if (restored) this.regrow.splice(0, restored);
     }
-    else this.size += Math.max(0, target - this.size) * 0.14;
+    else this.size += Math.max(0, target - this.size) * 0.095;
   }
 }

@@ -1,4 +1,4 @@
-import { worlds, skins } from './content';
+import { skins } from './content';
 const paths = {
   album: 'M12 7Q8 3 2 5V19Q8 17 12 21Q16 17 22 19V5Q16 3 12 7V21M5 10H8M5 14H8M16 10H19M16 14H19',
   pause: 'M8 5V19M16 5V19',
@@ -29,33 +29,6 @@ export const stars = (count: number) => [1, 2, 3].map(i =>
   `<i class="star ${i <= count ? 'lit' : ''}">${icon('star')}</i>`).join('');
 
 const gleam = '<path fill="#fffddd" d="M0 -17Q1 -2 14 0Q1 2 0 17Q-1 2 -14 0Q-1 -2 0 -17"/>';
-function logoText(word: string, x: number, y: number, width: number, size: number, color: string, angle: number) {
-  const text = `<text x="${x}" y="${y}" textLength="${width}" lengthAdjust="spacingAndGlyphs"
-    font-size="${size}" stroke-linejoin="round">${word}</text>`;
-  return `<g transform="rotate(${angle} ${x} ${y})">
-    <g stroke="#fffde7" stroke-width="23" transform="translate(0 5)">${text}</g>
-    <g stroke="#133b63" stroke-width="17" transform="translate(0 7)">${text}</g>
-    <g stroke="#133b63" stroke-width="17">${text}</g>
-    <g fill="#e36115" stroke="#dc4f13" stroke-width="5" transform="translate(0 4)">${text}</g>
-    <g fill="${color}" stroke="${color}" stroke-width="4">${text}</g>
-  </g>`;
-}
-
-export function logo(won: boolean) {
-  return `<svg class="logo" role="img" aria-label="${won ? '¡Nivel superado!' : 'Dino Bola Tragona 3D'}" viewBox="0 0 640 224">
-    <defs><linearGradient id="sun" x2="0" y2="1">
-      <stop stop-color="#fff994"/><stop offset=".43" stop-color="#ffe63b"/><stop offset="1" stop-color="#ffac0b"/>
-    </linearGradient></defs>
-    <g transform="rotate(-4 320 112)">
-      ${won ? logoText('¡GENIAL!', 65, 169, 510, 112, 'url(#sun)', 0) :
-      logoText('DINO', 32, 117, 278, 113, 'url(#sun)', -1) + logoText('BOLA', 339, 112, 275, 113, 'url(#sun)', 2) +
-      logoText('TRAGONA', 108, 191, 341, 76, '#fffef3', 0) + logoText('3D', 468, 191, 90, 75, '#ff6035', -5)}
-    </g>
-    <g transform="translate(57 179)">${gleam}</g><g transform="translate(608 18)">${gleam}</g>
-    <g transform="translate(89 38) scale(.6)">${gleam}</g>
-  </svg>`;
-}
-
 const egg = (x: number, y: number, angle: number, c: string, s: string) => `
   <g transform="translate(${x} ${y}) rotate(${angle})">
     <path d="M0 -29C-13 -29 -22 -7 -22 5A22 21 0 0 0 22 5C22 -7 13 -29 0 -29" fill="${c}"/>
@@ -73,56 +46,6 @@ const volcano = `<path fill="#5a316e" d="M-5 90Q22 61 32 35H61Q71 62 100 90"/>
   <path fill="#ff5724" d="M20 59L32 32Q46 27 61 32L76 60Q59 45 60 59T48 56T40 49T32 48Z"/>
   <ellipse cx="46" cy="33" rx="16" ry="5" fill="#ffec34"/>
   <path fill="#fff1d2" d="M39 24C22 23 25 4 40 9C45 -6 67 0 63 8C79 -1 84 19 70 17Q57 16 53 24Z"/>`;
-function frond(x: number, y: number, s: number, angle: number, c: string) {
-  return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${s})">
-    <path d="M0 0Q-65 -110 -2 -213Q33 -188 41 -118L18 -99L43 -106Q45 -41 0 0" fill="${c}"/>
-    <path d="M0 -8Q-15 -108 -4 -179Q-5 -104 0 -8" fill="#004e51" opacity=".55"/></g>`;
-}
-
-export function landscape() {
-  const hills = Array.from({ length: 14 }, (_, i) => {
-    const y = 390 + Math.sin(i * 9) * 67;
-    return `<g transform="translate(${i * 113 - 50} ${y})">
-      <rect x="-60" y="-104" width="130" height="300" rx="64" fill="#58c5b8"/>
-      <rect x="-34" y="-100" width="112" height="280" rx="56" fill="#85dfb2"/>
-      <ellipse cx="23" cy="-40" rx="60" ry="69" fill="#a0e778"/></g>`;
-  }).join('');
-  const plants = Array.from({ length: 16 }, (_, i) => `<circle cx="${i * 104 - 50}" cy="${463 + Math.sin(i * 3.4) * 43}"
-    r="${74 + i % 4 * 11}" fill="${['#0cb98a', '#25cd80', '#4bdb62'][i % 3]}"/>`).join('');
-  const leaves = Array.from({ length: 9 }, (_, i) => frond(0, 0, 0.7 + i % 3 * 0.26, i * 21 - 68,
-    ['#04785a', '#10b564', '#86dc26', '#009c66'][i % 4])).join('');
-  return `<svg id="land" aria-hidden="true" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice">
-    <defs>
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--zenith,#1cbaff)"/><stop offset=".55" stop-color="var(--horizon,#a1f4ff)"/></linearGradient>
-      <linearGradient id="grass" x2="0" y2="1"><stop stop-color="var(--summit,#f0fa49)"/><stop offset=".3" stop-color="var(--bank,#b0ed28)"/><stop offset="1" stop-color="var(--shore,#36c447)"/></linearGradient>
-      <g id="cloud" fill="white"><rect width="250" height="38" rx="20"/><circle cx="78" cy="-6" r="38"/>
-        <circle cx="133" cy="-20" r="54"/><circle cx="186" cy="-6" r="35"/></g>
-    </defs>
-    <path fill="url(#sky)" d="M0 0H1440V800H0Z"/>
-    <g opacity=".87" class="clouds"><use href="#cloud" x="-54" y="185"/><use href="#cloud" x="547" y="281"/>
-      <use href="#cloud" x="1075" y="116"/><use href="#cloud" x="1273" y="252"/></g>
-    <g fill="none" stroke-width="15" opacity=".8">${['#ff637f', '#ffb22e', '#fff789', '#47deba', '#6da3ff'].map((c, j) =>
-    `<path d="M${330 + j * 14} 450 A${390 - j * 14} ${327 - j * 14} 0 0 1 ${1110 - j * 14} 450" stroke="${c}"/>`).join('')}</g>
-    <g opacity=".78">${hills}</g>
-    ${plants}
-    <path d="M393 365Q435 342 490 370L518 497Q453 515 358 501Z" fill="#61faff"/>
-    <path d="M392 366L368 486M415 369L411 465M455 380L464 491M486 374L506 479" stroke="white" opacity=".85" stroke-linecap="round" stroke-width="9"/>
-    <path fill="#19c9d7" d="M0 456Q385 436 773 453T1440 451V650H0"/>
-    <path stroke="#bafcff" stroke-width="8" stroke-linecap="round" d="M50 489h154m84 -22h42m214 14h119m73 -10h98m372 13h76"/>
-    <rect y="754" width="1440" height="1200" fill="var(--shore,#36c447)"/>
-    <ellipse cx="710" cy="762" rx="1060" ry="258" fill="url(#grass)"/>
-    ${Array.from({ length: 65 }, (_, i) => `<ellipse cx="${i * 417 % 1492}" cy="${605 + i * 131 % 204}" rx="${7 + i % 14}" ry="${3 + i % 5}" fill="${i % 2 ? '#edff59' : '#30ba3f'}" opacity=".46"/>`).join('')}
-    <g class="birds" fill="none" stroke="#1b7bb6" stroke-width="6" stroke-linecap="round">
-      <path d="M255 123Q272 118 282 135Q295 116 315 120M332 90Q346 89 355 101Q363 86 378 88M1010 229Q1024 223 1030 239Q1044 222 1056 225"/></g>
-    <g transform="translate(-65 205) scale(4.3)">${palm}</g>
-    <g transform="translate(1498 175) scale(-4.3 4.3)">${palm}</g>
-    <g transform="translate(18 823) scale(1.34)">${leaves}</g>
-    <g transform="translate(234 865) scale(.71)">${leaves}</g>
-    <g transform="translate(1422 830) scale(-1.39 1.39)">${leaves}</g>
-    <g transform="translate(1152 879) scale(-.74 .74)">${leaves}</g>
-  </svg>`;
-}
-
 const repeat = (n: number, draw: (i: number) => string) => Array.from({ length: n }, (_, i) => draw(i)).join('');
 const transform = (art: string, x: number, y: number, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">${art}</g>`;
 const summit = `<path fill="#5866c8" d="M0 94L36 16Q46 -4 57 16L98 94"/>
@@ -215,18 +138,4 @@ export function dino(n: number, skin = false) {
     <ellipse cx="37" cy="66" rx="11" ry="6" transform="rotate(${f * 13 - 45} 37 66)"/>
     <ellipse cx="72" cy="66" rx="9" ry="6" transform="rotate(${-18 - w * 8} 72 66)"/>
   </g></svg>`;
-}
-
-export function ocean(id: number) {
-  const sea = ['#09bfdd', '#07abb5', '#00b9ec', '#647de5', '#a54cbd'][id];
-  return `<div class="ocean" style="--sea:${sea};--light:${worlds[id].mist}">
-  <svg width="100%" height="100%" aria-hidden="true">
-    <defs><pattern id="ripples" width="240" height="160" patternUnits="userSpaceOnUse">
-      <path d="M20 60Q30 69 40 60T60 60M178 140Q188 146 198 140T218 140" fill="none" stroke="#fff" stroke-width="4" opacity=".42" stroke-linecap="round"/>
-      <path d="M120 45q17 -6 45 0q-20 7 -45 0M50 120q17 -6 45 0q-20 7 -45 0" fill="#fff" opacity=".13"/>
-      ${transform(gleam, 106, 82, 0.34)}</pattern></defs>
-    <rect x="-20%" y="-20%" width="150%" height="150%" class="foam" fill="url(#ripples)"/>
-  </svg>
-  ${repeat(14, i => `<b style="left:${(i * 41) % 100}%;top:${i * 29 % 100}%;animation-delay:-${i * 1.7}s"></b>`)}
-  </div>`;
 }

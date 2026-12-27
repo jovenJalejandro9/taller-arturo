@@ -29,3 +29,21 @@
 - Pasaron typecheck, build y la simulación de 20 niveles con seis controles y semillas 12345, 1, 77, 420, 87654321 y 20261226. **720 recorridos**. Con 12345, turbo 49 min 5,97 s, normal 56 min 7,15 s. En las seis semillas el peor caso asistido duró 264,33 s. La simulación rechaza saltos, detenciones largas del bot avaricioso, niveles incompletos y tiempos fuera del contrato.
 - Un recorrido de integración en Node con DOM, audio y salida gráfica simulados completó las 20 paradas, 40 pegatinas, cinco desbloqueos y cinco modos libres. Vite avisa del tamaño del módulo principal de Three.js y Rapier.
 - Ampliadas las pruebas de Playwright en 4271 con reanudación, ayuda, campaña completa, retos, límites del HUD, voces, encuadre y móvil horizontal. Quedan para el orquestador la ejecución E2E y las capturas nuevas. Pendientes escucha y rendimiento en tablet física. El hito sigue en revisión.
+
+## 27 de diciembre de 2026 · M2 · Libro desplegable
+
+- Portada y mapa con los cinco anfitriones cosidos. El libro, los rótulos, los botones, el álbum y la celebración comparten la textura de cartulina. La victoria muestra al protagonista en 3D sobre un abanico, las tres estrellas, las pegatinas obtenidas y las dos opciones para continuar.
+- Las tres islas de cada nivel usan texturas procedurales, mapas de relieve, iluminación cálida con sombras PCF suaves y niebla exponencial. Hay follaje plegado con viento, nubes, luces en la orilla, agua y lava con pliegues animados.
+- Giro de la esfera por cuaterniones, inercia, retroceso elástico sin pérdida, tirón magnético con salto de las piezas y cámara con muelle. El turbo aumenta el empuje y el campo de visión gradualmente y deja cintas y confeti. Siguen disponibles el arrastre a un dedo, teclado, ayudas, puntos de control, cinco modos libres, 40 pegatinas y seis aspectos. Se mantiene la clave arturo_dino_bola_v2.
+- Eliminadas las locuciones y su cola del juego. La recogida combina madera, cartón y arpa según el tamaño. El rodamiento se modula por velocidad. Se añadieron el rebote, el soplido de papel y las fanfarrias con Web Audio.
+- El manifiesto de esta versión contiene siete sprites y ninguna pista. Una comprobación adicional con Playwright sustituyó la respuesta del manifiesto en memoria e inyectó dos MP3 estéreo de silencio. Chromium inició bgm_world0 en bucle y bgm_win una vez, y utilizó síntesis al cargar la selva sin MP3. Los ficheros del juego no incluyen esas muestras de prueba.
+- `node games/dino-bola-3d/scripts/sim-duration.mjs` pasó con 12345, 1, 77, 420, 87654321 y 20261226. Fueron 720 recorridos con seis patrones de entrada. Con 12345 la campaña sumó 49 min 13,53 s con turbo y 55 min 58,65 s con control normal. Los 20 niveles terminaron con ambos controles y con los cuatro patrones asistidos para cada semilla.
+- Pasaron `npm -w games/dino-bola-3d run typecheck` y `npm -w games/dino-bola-3d run build`. Vite avisa del tamaño del módulo principal de Three.js y Rapier (2,70 MB minificado).
+- Playwright en 4271 con `?testMode=true&seed=12345`. La prueba de choque ahora espera a que se peguen las piezas en vuelo antes de comparar el inventario. En otra pasada se interrumpió la conexión con Vite. Los cuatro casos afectados pasaron al repetirlos con `--last-failed`. La ejecución final completa pasó las 16 pruebas en 6,1 minutos sin errores de consola, red ni WebGL.
+
+```bash
+SHOT_DIR="/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-bola-3d-M2/screenshots" caffeinate -i npx playwright test games/dino-bola-3d/tests/e2e --trace off
+```
+
+- Revisadas en esa carpeta `m2-menu.png`, `m2-world1-valle.png`, `m2-world2-selva.png`, `m2-world5-volcan.png`, `m2-win.png` y `m2-tablet.png`. Las capturas muestran el diorama iluminado y el objetivo despejado, con el medidor y los controles dentro del marco. También se revisaron `m2-turbo.png` y `m2-rebote.png`. Se corrigió la posición de los cierres sobre las tarjetas y la alineación de los botones de pausa. Playwright comprueba que los nombres de los cinco mundos quedan libres en portada y mapa a 1280×720, 1024×768, 768×1024, 390×844 y 844×390.
+- M2 queda en `ready_for_review`. Gemini y Alex revisarán el diff, el informe y las capturas antes de integrar. Quedan por medir los FPS y escuchar la mezcla en una tablet física.
