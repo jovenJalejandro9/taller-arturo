@@ -48,6 +48,36 @@
         "Typecheck, build y E2E con toques, progreso, álbum, jefes y capturas en los cuatro tamaños sin errores de ejecución ni de recursos."
       ],
       "verification_command": "node games/dino-heroe/scripts/sim-duration.mjs && npm -w games/dino-heroe run typecheck && npm -w games/dino-heroe run build && npx playwright test games/dino-heroe/tests/e2e"
+    },
+    {
+      "id": "M2",
+      "title": "Transformación AAA Papercraft Pop-Up multicapa, físicas de combate Brawl Stars x Vampire Survivors y audio táctil",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-heroe/src/**",
+        "games/dino-heroe/tests/**",
+        "games/dino-heroe/scripts/**",
+        "games/dino-heroe/index.html",
+        "games/dino-heroe/docs/PLAN.md",
+        "games/dino-heroe/docs/PROGRESS.md",
+        "games/dino-heroe/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "5 islas con fondos Pop-Up bg_paper_world0..4, capa de paralaje en primer plano y sombras dinámicas que reaccionan a la altura",
+        "Héroes de cartulina cosida (spr_paper_host0..4) con ciclo de paso rebotón, inclinación física y capa plegada con movimiento secundario",
+        "Combate con hit-stop local, flash blanco 2 frames, knockback direccional con squash-and-stretch, trauma screen-shake e imán de gemas con curva de succión",
+        "UI entera Libro Pop-Up y audio táctil armónico sin voces creepy listo para pistas Lyria 4",
+        "Conserva las 5 islas, 15 fases y 90 misiones de v2; typecheck, build y Playwright en puerto 4273 pasan en verde con todas las capturas M2"
+      ],
+      "verification_command": "npm -w games/dino-heroe run typecheck && npm -w games/dino-heroe run build && npx playwright test games/dino-heroe/tests/e2e",
+      "screenshots_required": [
+        "m2-menu.png",
+        "m2-world1-pradera.png",
+        "m2-upgrade.png",
+        "m2-boss.png",
+        "m2-tablet.png"
+      ]
     }
   ]
 }

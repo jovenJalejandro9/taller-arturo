@@ -62,6 +62,37 @@
         "jefe-4.png",
         "jefe-5.png"
       ]
+    },
+    {
+      "id": "M2",
+      "title": "Transformación AAA Papercraft 3D Diorama, físicas Katamari con profundidad real y audio táctil",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-bola-3d/src/**",
+        "games/dino-bola-3d/tests/**",
+        "games/dino-bola-3d/scripts/**",
+        "games/dino-bola-3d/index.html",
+        "games/dino-bola-3d/docs/PLAN.md",
+        "games/dino-bola-3d/docs/PROGRESS.md",
+        "games/dino-bola-3d/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "Texturas procedurales de cartón kraft, cartulina mate y pan de oro con sombras suaves PCF, rim light y niebla atmosférica en Three.js",
+        "Físicas Katamari reales: inercia/drag, rodamiento por cuaterniones, salto magnético de absorción, rebote elástico con peso y cámara spring-damper con zoom logarítmico y look-ahead",
+        "UI entera Libro Pop-Up con los dinos cosidos spr_paper_host0..4, cero restos de estilo móvil genérico",
+        "Audio táctil mapeado al tamaño sin voces creepy y listo para pistas Lyria 4",
+        "Conserva los 5 mundos, 20 niveles y Modo Libre de v2; typecheck, build y Playwright en puerto 4271 pasan en verde con todas las capturas M2"
+      ],
+      "verification_command": "npm -w games/dino-bola-3d run typecheck && npm -w games/dino-bola-3d run build && npx playwright test games/dino-bola-3d/tests/e2e",
+      "screenshots_required": [
+        "m2-menu.png",
+        "m2-world1-valle.png",
+        "m2-world2-selva.png",
+        "m2-world5-volcan.png",
+        "m2-win.png",
+        "m2-tablet.png"
+      ]
     }
   ]
 }

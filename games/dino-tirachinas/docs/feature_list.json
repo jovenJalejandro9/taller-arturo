@@ -1,0 +1,41 @@
+{
+  "game": "dino-tirachinas",
+  "title": "Dino Tirachinas",
+  "engine": "2d",
+  "reference": "Angry Birds Pop-Up Papercraft con Matter.js (3-5 años)",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Juego completo AAA Pop-Up: 9 castillos destructibles Matter.js, 3 dinos con poderes en vuelo, paralaje 3 planos, cámara cinematográfica y QA visual",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-tirachinas/src/**",
+        "games/dino-tirachinas/tests/**",
+        "games/dino-tirachinas/index.html",
+        "games/dino-tirachinas/package.json",
+        "games/dino-tirachinas/docs/PLAN.md",
+        "games/dino-tirachinas/docs/PROGRESS.md",
+        "games/dino-tirachinas/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "9 castillos jugables en 3 mundos Pop-Up (Bosque de Cartón, Cueva de Papel Vegetal, Fortaleza del Volcán) con físicas Matter.js estables al inicio y derrumbes en cadena",
+        "4 materiales físicos distintos (cartón madera, hielo papel vegetal, piedra plegada, TNT-confeti) + tirachinas kraft con cinta elástica doble y parábola cinemática",
+        "3 dinos héroes cosidos (spr_paper_host0/2/4) con poderes al tocar en el aire (Boomer, Trío Raptor, Estego Meteorito)",
+        "Paralaje multicapa en 3 planos, paneo cinematográfico de cámara + follow-cam + bullet-time 0.35x en impactos fuertes + rescate amistoso +3 Dinos Extra",
+        "UI entera Libro Pop-Up, estrellas en localStorage y audio táctil armónico sin voces creepy listo para Lyria 4",
+        "typecheck, build y Playwright en puerto 4275 pasan en verde con todas las capturas M1 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-tirachinas run typecheck && npm -w games/dino-tirachinas run build && npx playwright test games/dino-tirachinas/tests/e2e",
+      "screenshots_required": [
+        "m1-menu.png",
+        "m1-world1-aim.png",
+        "m1-world1-impact.png",
+        "m1-world2-cueva.png",
+        "m1-world3-volcan.png",
+        "m1-victory.png",
+        "m1-tablet.png"
+      ]
+    }
+  ]
+}

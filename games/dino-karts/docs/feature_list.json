@@ -1,0 +1,40 @@
+{
+  "game": "dino-karts",
+  "title": "Dino Mini-Karts",
+  "engine": "2d",
+  "reference": "Micro Machines x Mario Kart Pop-Up Papercraft (3-5 años)",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Juego completo AAA Pop-Up: 3 circuitos de maqueta 2.5D, 4 pilotos dino, físicas Hop-and-Slide drift/turbo, audio táctil y QA visual",
+      "status": "pending",
+      "effort": "xhigh",
+      "scope_files": [
+        "games/dino-karts/src/**",
+        "games/dino-karts/tests/**",
+        "games/dino-karts/index.html",
+        "games/dino-karts/package.json",
+        "games/dino-karts/docs/PLAN.md",
+        "games/dino-karts/docs/PROGRESS.md",
+        "games/dino-karts/docs/feature_list.json"
+      ],
+      "acceptance_criteria": [
+        "3 circuitos Pop-Up de mesa 2.5D (Selva de Cartón, Playa de Papel Plegado, Volcán de Pan de Oro) con bordes extruidos, sombras y paralaje real",
+        "4 pilotos dino cosidos (spr_paper_host0..3) en karts plegados con ruedas giratorias, inclinación en curvas, saltos con sombra separada y humo recortado",
+        "Físicas arcade Micro Machines x Mario Kart a 60 Hz: vector dirección vs velocidad, derrape Hop-and-Slide con chispas Cian/Dorado/Arcoíris, mini-turbo catapulta, bandas turbo y cajas ? de origami",
+        "UI entera Libro Pop-Up, auto-aceleración tablet-first, podio con estrellas en localStorage y audio táctil armónico sin voces creepy listo para Lyria 4",
+        "typecheck, build y Playwright en puerto 4274 pasan en verde con todas las capturas M1 revisadas"
+      ],
+      "verification_command": "npm -w games/dino-karts run typecheck && npm -w games/dino-karts run build && npx playwright test games/dino-karts/tests/e2e",
+      "screenshots_required": [
+        "m1-menu.png",
+        "m1-track1-selva.png",
+        "m1-track2-playa.png",
+        "m1-track3-volcan.png",
+        "m1-drift-turbo.png",
+        "m1-podium.png",
+        "m1-tablet.png"
+      ]
+    }
+  ]
+}
