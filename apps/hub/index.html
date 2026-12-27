@@ -3,21 +3,42 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#149ae9" />
-    <link rel="icon" type="image/svg+xml" href="./scene/flyer.svg" />
-    <title>Arcade Jurásico de Arturo</title>
+    <meta name="theme-color" content="#3a2518" />
+    <link rel="icon" type="image/png" href="./art/spr_paper_host0.png" />
+    <title>Arcade Pop-Up de Arturo</title>
   </head>
   <body>
     <main class="hub">
-      <div class="aurora" aria-hidden="true"></div>
-      <div class="canopy" aria-hidden="true"></div>
-      <header class="sky">
-        <div class="islands" aria-hidden="true"></div>
-        <div class="bubbles" aria-hidden="true"></div>
-        <div class="flyer" aria-hidden="true"></div>
-        <h1><img src="./logo.svg" alt="Arcade Jurásico de Arturo" /></h1>
-      </header>
-      <nav class="games" aria-label="Elige un juego"></nav>
+      <div class="backdrop" aria-hidden="true">
+        <img class="backdrop-img" src="./art/paper-bg.jpg" alt="" draggable="false" />
+      </div>
+      <div class="fireflies" aria-hidden="true"></div>
+
+      <section class="book-stage">
+        <header class="book-header">
+          <img class="mascot mascot-left" src="./art/spr_paper_host0.png" alt="" draggable="false" aria-hidden="true" />
+          <div class="title-plaque">
+            <span class="rivet tl" aria-hidden="true"></span>
+            <span class="rivet tr" aria-hidden="true"></span>
+            <span class="rivet bl" aria-hidden="true"></span>
+            <span class="rivet br" aria-hidden="true"></span>
+            <p class="eyebrow">TALLER JURÁSICO EN PAPEL RECORTADO</p>
+            <h1>Arcade de Arturo</h1>
+            <div class="header-meta">
+              <span class="pill">5 aventuras · 1 dedo · sin prisas</span>
+              <span class="pill pill-stars" data-testid="hub-total-progress">
+                <svg class="star-mini" viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M16 2.5 20.2 11 29.6 12.2 22.8 18.8 24.4 28.2 16 23.7 7.6 28.2 9.2 18.8 2.4 12.2 11.8 11Z" fill="#ffd447" stroke="#9e5a08" stroke-width="2.4" stroke-linejoin="round" />
+                </svg>
+                <b id="total-done">0/87</b>
+              </span>
+            </div>
+          </div>
+          <img class="mascot mascot-right" src="./art/spr_paper_host3.png" alt="" draggable="false" aria-hidden="true" />
+        </header>
+
+        <nav class="games" aria-label="Elige un juego"></nav>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

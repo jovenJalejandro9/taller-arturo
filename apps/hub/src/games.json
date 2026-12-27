@@ -1,43 +1,72 @@
 [
   {
-    "slug": "dino-bola-3d",
-    "title": "Bola",
-    "engine": "3d",
-    "art": "bola",
-    "worlds": 5,
-    "levels": 20,
-    "saveKey": "arturo_dino_bola_v2"
-  },
-  {
     "slug": "dino-rebotes",
-    "title": "Rebotes",
+    "title": "Dino Rebotes",
+    "subtitle": "5 mundos · 40 niveles",
+    "badge": "Peggle",
     "engine": "2d",
-    "art": "rebotes",
+    "art": "paper-rebotes.jpg",
+    "dino": "spr_paper_host0.png",
+    "theme": "rebotes",
     "worlds": 5,
     "levels": 40,
+    "unit": "niveles",
     "saveKey": "arturo_dino_rebotes_v2"
+  },
+  {
+    "slug": "dino-bola-3d",
+    "title": "Dino Bola 3D",
+    "subtitle": "5 mundos · 20 niveles",
+    "badge": "3D",
+    "engine": "3d",
+    "art": "paper-bola.jpg",
+    "dino": "spr_paper_host1.png",
+    "theme": "bola",
+    "worlds": 5,
+    "levels": 20,
+    "unit": "niveles",
+    "saveKey": "arturo_dino_bola_v2"
   },
   {
     "slug": "dino-heroe",
     "title": "Súper Dino",
+    "subtitle": "5 islas · 15 fases",
+    "badge": "Acción",
     "engine": "2d",
-    "art": "heroe",
+    "art": "paper-heroe.jpg",
+    "dino": "spr_paper_host2.png",
+    "theme": "heroe",
     "worlds": 5,
     "levels": 15,
+    "unit": "fases",
     "saveKey": "arturo_dino_heroe_v2"
   },
   {
     "slug": "dino-karts",
     "title": "Dino Mini-Karts",
+    "subtitle": "3 circuitos · 4 pilotos",
+    "badge": "Carreras",
     "engine": "2d",
-    "description": "En desarrollo — diseñado en el Taller de Arturo.",
-    "status": "En preparación"
+    "art": "paper-karts.jpg",
+    "dino": "spr_paper_host3.png",
+    "theme": "karts",
+    "worlds": 3,
+    "levels": 3,
+    "unit": "circuitos",
+    "saveKey": "arturo_dino_karts_v1"
   },
   {
     "slug": "dino-tirachinas",
     "title": "Dino Tirachinas",
+    "subtitle": "3 mundos · 9 castillos",
+    "badge": "Física",
     "engine": "2d",
-    "description": "En desarrollo — diseñado en el Taller de Arturo.",
-    "status": "En preparación"
+    "art": "paper-tirachinas.jpg",
+    "dino": "spr_paper_host4.png",
+    "theme": "tirachinas",
+    "worlds": 3,
+    "levels": 9,
+    "unit": "castillos",
+    "saveKey": "arturo_dino_tirachinas_v1"
   }
 ]

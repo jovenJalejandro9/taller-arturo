@@ -7,7 +7,7 @@
     {
       "id": "M1",
       "title": "Juego completo AAA Pop-Up: 3 circuitos de maqueta 2.5D, 4 pilotos dino, físicas Hop-and-Slide drift/turbo, audio táctil y QA visual",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts/src/**",

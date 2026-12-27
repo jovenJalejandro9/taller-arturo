@@ -1,49 +1,64 @@
-import games from './games.json';
-import { completedLevels } from './progress';
+import rawGames from './games.json';
+import { completedLevels, type HubGame } from './progress';
 import './styles.css';
 
+const games: HubGame[] = rawGames;
 const grid = document.querySelector<HTMLElement>('.games')!;
-const updateCards = games.map(game => {
+const totalDoneEl = document.querySelector<HTMLElement>('#total-done')!;
+const totalLevels = games.reduce((sum, g) => sum + g.levels, 0);
+
+const updateCards = games.map((game, index) => {
   const card = document.createElement('a');
-  card.className = `game-card ${game.art}`;
+  card.className = `game-card theme-${game.theme}`;
   card.href = `./games/${game.slug}/index.html`;
+  card.dataset.testid = `hub-card-${game.slug}`;
+  card.style.setProperty('--delay', `${index * 0.06}s`);
   card.innerHTML = `
-    <div class="picture" aria-hidden="true">
-      <div class="character">
-        <img src="./art/${game.art}.jpg" width="720" height="540" alt="" draggable="false" />
-      </div>
+    <span class="card-rivet tl" aria-hidden="true"></span>
+    <span class="card-rivet tr" aria-hidden="true"></span>
+    <div class="diorama" aria-hidden="true">
+      <img class="scene-shot" src="./art/${game.art}" width="880" height="495" alt="" draggable="false" />
+      <span class="badge">${game.badge}</span>
+      <img class="dino-cutout" src="./art/${game.dino}" width="320" height="320" alt="" draggable="false" />
     </div>
     <div class="panel">
       <div class="details">
         <h2>${game.title}</h2>
-        <p>${game.worlds} mundos · ${game.levels} niveles</p>
+        <p class="subtitle">${game.subtitle}</p>
         <div class="progress" aria-hidden="true">
           <svg class="star" viewBox="0 0 32 32">
-            <path d="M16 3 20 11 30 12 23 19 24 29 16 24 7 29 9 19 2 12 12 11Z" fill="#ffda26" stroke="#f69310" stroke-width="2.8" stroke-linejoin="round"/>
-            <path d="M15 8 15 15 8 14 13 13Z" fill="white"/>
+            <path d="M16 2.5 20.2 11 29.6 12.2 22.8 18.8 24.4 28.2 16 23.7 7.6 28.2 9.2 18.8 2.4 12.2 11.8 11Z" fill="#ffd447" stroke="#a65f09" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M15 8 15 15 8.5 14 13.2 13Z" fill="#fff8d6"/>
           </svg>
           <div class="track"><div class="fill"></div></div>
           <span class="score"></span>
         </div>
       </div>
       <span class="play" aria-hidden="true">
-        <svg viewBox="0 0 48 48"><path d="M10 10Q10 1 18 5L41 19Q49 24 41 29L18 43Q10 47 10 38Z" fill="white"/></svg>
+        <svg viewBox="0 0 48 48"><path d="M12 10Q12 2 20 6L41 19Q48 24 41 29L20 42Q12 46 12 38Z" fill="#fffaf0"/></svg>
       </span>
     </div>`;
   grid.append(card);
 
   const fill = card.querySelector<HTMLElement>('.fill')!;
   const score = card.querySelector<HTMLElement>('.score')!;
+
   return () => {
     const done = completedLevels(game);
-    fill.style.width = `${100 * done / game.levels}%`;
+    const pct = game.levels > 0 ? Math.min(100, Math.round((100 * done) / game.levels)) : 0;
+    fill.style.width = `${pct}%`;
     score.textContent = `${done}/${game.levels}`;
-    card.setAttribute('aria-label', `Jugar a ${game.title}. ${game.worlds} mundos. ${done} de ${game.levels} niveles superados.`);
+    card.setAttribute(
+      'aria-label',
+      `Jugar a ${game.title}. ${game.subtitle}. ${done} de ${game.levels} ${game.unit} completados.`,
+    );
+    return done;
   };
 });
 
 function refreshProgress() {
-  updateCards.forEach(update => update());
+  const sum = updateCards.reduce((acc, update) => acc + update(), 0);
+  totalDoneEl.textContent = `${sum}/${totalLevels}`;
 }
 
 refreshProgress();
@@ -52,34 +67,36 @@ window.addEventListener('pageshow', event => {
 });
 window.addEventListener('storage', refreshProgress);
 
-const hub = document.querySelector<HTMLElement>('.hub')!;
-const bubbles = hub.querySelector('.bubbles')!;
-for (const [x, y, size] of [
-  [5, 65, 36], [7, 85, 16], [15, 21, 21], [24, 74, 49], [27, 62, 16],
-  [33, 7, 12], [72, 81, 26], [77, 42, 18], [88, 14, 33], [94, 60, 53], [91, 73, 16],
+// Warm theatre fairy-lights floating softly behind the papercraft book.
+const fireflies = document.querySelector<HTMLElement>('.fireflies')!;
+for (const [x, y, size, delay] of [
+  [6, 18, 12, 0], [14, 72, 18, -2], [22, 34, 9, -4], [38, 12, 14, -1],
+  [54, 86, 16, -5], [68, 16, 11, -3], [79, 64, 20, -6], [89, 26, 13, -2],
+  [93, 78, 15, -4], [46, 22, 10, -7],
 ]) {
-  const bubble = document.createElement('span');
-  bubble.style.cssText = `left:${x}%;top:${y}%;width:${size / 10}em;animation-delay:-${x % 9}s`;
-  bubbles.append(bubble);
+  const dot = document.createElement('span');
+  dot.style.cssText = `left:${x}%;top:${y}%;width:${size}px;animation-delay:${delay}s`;
+  fireflies.append(dot);
 }
 
+const hub = document.querySelector<HTMLElement>('.hub')!;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-function resetSky() {
+function resetParallax() {
   hub.style.removeProperty('--x');
   hub.style.removeProperty('--y');
 }
 
-function moveSky(event: PointerEvent) {
+function updateParallax(event: PointerEvent) {
   if (reducedMotion.matches) return;
-  hub.style.setProperty('--x', String(2 * event.clientX / innerWidth - 1));
-  hub.style.setProperty('--y', String(2 * event.clientY / innerHeight - 1));
+  hub.style.setProperty('--x', String((2 * event.clientX) / innerWidth - 1));
+  hub.style.setProperty('--y', String((2 * event.clientY) / innerHeight - 1));
 }
 
-window.addEventListener('pointerdown', moveSky, { passive: true });
-window.addEventListener('pointermove', moveSky, { passive: true });
-window.addEventListener('pointercancel', resetSky);
-document.addEventListener('pointerleave', resetSky);
+window.addEventListener('pointerdown', updateParallax, { passive: true });
+window.addEventListener('pointermove', updateParallax, { passive: true });
+window.addEventListener('pointercancel', resetParallax);
+document.addEventListener('pointerleave', resetParallax);
 window.addEventListener('pointerup', event => {
-  if (event.pointerType === 'touch') resetSky();
+  if (event.pointerType === 'touch') resetParallax();
 });
-reducedMotion.addEventListener('change', resetSky);
+reducedMotion.addEventListener('change', resetParallax);
