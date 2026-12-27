@@ -9,7 +9,7 @@ import type { Battle } from '../../src/battle';
 
 const PORT = 4273;
 const URL = `http://127.0.0.1:${PORT}/?testMode=true&seed=12345`;
-const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-heroe-v2', 'screenshots');
+const SHOT_DIR = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-heroe-M2', 'screenshots');
 let server: ViteDevServer;
 test.beforeAll(async () => {
   const { createServer } = await import('vite');
@@ -23,7 +23,7 @@ test.afterAll(async () => { await server?.close(); });
 test.use({ hasTouch: true });
 
 type State = ReturnType<Battle['state']> & {
-  voices: number; audioFailed: number; completed: number[]; stickers: number[]; muted: boolean; selected: number;
+  backing: string; audioFailed: number; completed: number[]; stickers: number[]; muted: boolean; selected: number;
   screenTargets: { x: number; y: number }[]; screenBalloons: { x: number; y: number }[];
 };
 const state = async (page: Page) => await getGameState(page) as State;
@@ -57,15 +57,18 @@ async function openGame(page: Page) {
     if (msg.type() === 'warning' && /WebGL.*(error|invalid|fail)/i.test(msg.text())) guard.errors.push(msg.text());
   });
   page.on('response', r => { if (r.ok()) loaded.add(r.url()); });
-  page.on('requestfailed', r => { if (r.url().includes('/assets/')) guard.errors.push(r.url()); });
+  page.on('requestfailed', r => guard.errors.push(r.url() + ' ' + r.failure()?.errorText));
   await page.goto(URL);
   await waitForGameReady(page);
   const manifest = await page.evaluate(async () => (await fetch('./assets/asset-manifest.json')).json());
-  const voices = manifest.assets.filter((entry: { kind: string }) => entry.kind === 'audio');
-  expect(voices.length).toBe(28);
-  await expect.poll(async () => (await state(page)).voices).toBe(voices.length);
+  const assets = ['spr_paper_crystal', 'spr_paper_egg'];
+  for (let i = 0; i < 5; i++) assets.push('bg_paper_world' + i, 'spr_paper_host' + i);
+  for (const id of assets) {
+    const entry = manifest.assets.find((entry: { id: string }) => entry.id === id);
+    expect(entry, id).toBeDefined();
+    expect(loaded.has(new globalThis.URL(entry.path, URL).href), id).toBe(true);
+  }
   expect((await state(page)).audioFailed).toBe(0);
-  for (const entry of manifest.assets) expect(loaded.has(new globalThis.URL(entry.path, URL).href), entry.id).toBe(true);
   return guard;
 }
 
@@ -95,7 +98,8 @@ for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]
     await page.setViewportSize({ width, height });
     const guard = await openGame(page);
     expect((await state(page)).scene).toBe('MENU');
-    await shot(page, size + '-inicio');
+    await expect(page.locator('.cast .host')).toHaveCount(4);
+    await shot(page, width === 1280 ? 'm2-menu' : size + '-inicio');
     await tap(page, 'Jugar');
     await expect(page.locator('.isle')).toHaveCount(5);
     await expect(page.getByTestId('stage-2')).toBeDisabled();
@@ -114,11 +118,12 @@ for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]
     await advanceGameTime(page, 920);
     expect((await state(page)).player.x).toBeGreaterThan(start.player.x + 150);
     expect((await state(page)).rescues).toBe(1);
-    await shot(page, size + '-joystick');
+    await shot(page, width === 1024 ? 'm2-tablet' : size + '-joystick');
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await tap(page, 'Pausa');
     const paused = await state(page);
     expect(paused.scene).toBe('PAUSED');
+    if (width === 390) await shot(page, 'm2-mobile-pausa');
     await advanceGameTime(page, 3200);
     expect(await state(page)).toEqual(paused);
     await tap(page, 'Seguir');
@@ -127,7 +132,8 @@ for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]
     expect((await state(page)).player.x).toBeGreaterThan(paused.player.x + 90);
     const up = await play(page, 'card');
     expect(up.choices).toHaveLength(3);
-    await shot(page, size + '-poderes');
+    await expect(page.locator('.card .medal')).toHaveCount(3);
+    await shot(page, width === 1280 ? 'm2-upgrade' : size + '-poderes');
     await page.locator('.card').first().tap();
     expect((await state(page)).powers[up.choices[0]]).toBe(up.powers[up.choices[0]] + 1);
     const won = await play(page, 'win');
@@ -148,6 +154,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]
     await page.locator('[data-act="hero-1"]').tap();
     await shot(page, size + '-nido');
     await tap(page, 'Silenciar');
+    await page.getByRole('button', { name: 'Activar sonido' }).locator('img').evaluate(img => (img as HTMLImageElement).decode());
     await page.reload();
     await waitForGameReady(page);
     expect(await state(page)).toMatchObject({ completed: [1], selected: 1, muted: true, stickers: [0, 1, 2] });
@@ -167,7 +174,33 @@ for (const [width, height] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]
         expect(gift.y).toBeLessThan(height - 16);
       }
       bosses.add(boss.boss);
+      await expect(page.locator('.bossbar')).toBeVisible();
       await shot(page, size + '-jefe-' + n / 3);
+      if (width === 1280 && n === 15) {
+        const firstHug = await page.evaluate(() => {
+          const debug = window.__GAME_DEBUG__!;
+          for (let i = 0; i < 1500; i++) {
+            const s = debug.getState() as State;
+            if (s.hugs === 1) return s;
+            if (s.scene === 'UPGRADE') debug.triggerAction!('chooseUpgrade', s.choices[0]);
+            debug.triggerAction!('move', { x: s.target.x - s.player.x, y: s.target.y - s.player.y });
+            debug.advanceTime(1000 / 60);
+          }
+          throw new Error('No llegó al primer abrazo');
+        });
+        expect(firstHug.impacts.find(i => i.boss)).toMatchObject({ frozen: true, flash: true, stop: 7 });
+        await advanceGameTime(page, 100);
+        expect((await state(page)).impacts.find(i => i.boss)).toMatchObject({ frame: 6, frozen: true, flash: false });
+        await advanceGameTime(page, 1000 / 60);
+        expect((await state(page)).impacts.find(i => i.boss)).toMatchObject({ frame: 7, frozen: false });
+        const next = await state(page);
+        await triggerGameAction(page, 'move', { x: next.target.x - next.player.x, y: next.target.y - next.player.y });
+        await advanceGameTime(page, 1130);
+        await triggerGameAction(page, 'stopMove');
+        for (let i = 0; i < 45 && (await state(page)).warnings === firstHug.warnings; i++) await advanceGameTime(page, 100);
+        expect((await state(page)).warnings).toBeGreaterThan(firstHug.warnings);
+        await shot(page, 'm2-boss');
+      }
       expect(await play(page, 'win')).toMatchObject({ scene: 'LEVEL_CLEAR', hugs: 3, bossActive: false });
     }
     expect(bosses.size).toBe(5);
@@ -208,6 +241,7 @@ test('la reanudación conserva las mejoras y el borrado exige pulsación larga y
   await page.getByTestId('stage-1').tap();
   const before = await play(page, 'chapter');
   expect(before.chapter).toBe(1);
+  await page.locator('.quest > img').evaluate(img => (img as HTMLImageElement).decode());
   await page.reload();
   await waitForGameReady(page);
   await tap(page, 'Jugar');
@@ -254,6 +288,7 @@ test('la carta pendiente y el progreso de la siguiente fase sobreviven al recarg
   await tap(page, 'Jugar');
   await page.getByTestId('stage-1').tap();
   const card = await play(page, 'card');
+  await page.locator('.choices img').evaluateAll(imgs => Promise.all(imgs.map(img => (img as HTMLImageElement).decode())));
   await page.reload();
   await waitForGameReady(page);
   await tap(page, 'Jugar');
@@ -280,10 +315,11 @@ test('móvil apaisado, globos musicales y regreso al mapa', async ({ page }) => 
   await load(page, 2);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 125, y: 295 }] });
-  for (let i = 0; i < 40 && !(await state(page)).screenBalloons.length; i++) await advanceGameTime(page, 100);
+  const reachable = (p: { x: number; y: number }) => p.x > 40 && p.x < 804 && p.y > 136 && p.y < 365;
+  for (let i = 0; i < 40 && !(await state(page)).screenBalloons.some(reachable); i++) await advanceGameTime(page, 100);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const before = await state(page);
-  const point = before.screenBalloons.find(p => p.x > 40 && p.x < 804 && p.y > 105 && p.y < 365);
+  const point = before.screenBalloons.find(reachable);
   expect(point).toBeDefined();
   await shot(page, '844x390-globos');
   await page.touchscreen.tap(Math.round(point!.x), Math.round(point!.y));
@@ -292,5 +328,57 @@ test('móvil apaisado, globos musicales y regreso al mapa', async ({ page }) => 
   await tap(page, 'Mapa');
   await tap(page, 'Nido');
   await shot(page, '844x390-nido');
+  guard.assertNoErrors();
+});
+
+test('inercia, resorte, impacto local de dos fotogramas blancos y succión de cristales', async ({ page }) => {
+  const guard = await openGame(page);
+  await tap(page, 'Jugar');
+  await page.getByTestId('stage-1').tap();
+  const frames = async (n: number) => {
+    await advanceGameTime(page, n * 1000 / 60);
+    return state(page);
+  };
+  await page.keyboard.down('ArrowRight');
+  const first = await frames(1), running = await frames(24);
+  expect(first.velocity.x).toBeGreaterThan(0);
+  expect(running.velocity.x).toBeGreaterThan(3 * first.velocity.x);
+  expect(running.lookAhead.x).toBeGreaterThan(30);
+  expect(running.cape).not.toEqual(first.cape);
+  expect(running.lift).toBeGreaterThan(0);
+  await page.keyboard.up('ArrowRight');
+  const braking = await frames(1);
+  expect(braking.player.x).toBeGreaterThan(running.player.x);
+  expect(braking.velocity.x).toBeLessThan(running.velocity.x);
+  expect(braking.dust).toBe(true);
+  expect(Math.abs((await frames(24)).velocity.x)).toBeLessThan(1);
+
+  await load(page, 1);
+  await triggerGameAction(page, 'moveRight');
+  const before = await frames(93);
+  expect(before.impacts).toHaveLength(0);
+  const hit = await frames(1);
+  expect(hit.effects).toContain('bolt');
+  expect(hit.trauma).toBeGreaterThan(0);
+  expect(hit.impacts[0]).toMatchObject({ frame: 0, flash: true, frozen: true, scale: 1.12, stop: 3 });
+  const held = await frames(1);
+  expect(held.player.x).toBeGreaterThan(hit.player.x);
+  expect(held.impacts[0]).toMatchObject({ flash: true, frozen: true });
+  expect(Math.hypot(held.impacts[0].offset.x, held.impacts[0].offset.y)).toBe(0);
+  expect((await frames(1)).impacts[0]).toMatchObject({ flash: false, frozen: true });
+  const bounce = await frames(1);
+  const { offset, angle, frozen, stretch } = bounce.impacts[0];
+  expect(frozen).toBe(false);
+  expect(offset.x * Math.cos(angle) + offset.y * Math.sin(angle)).toBeGreaterThan(0);
+  expect(stretch).toBeGreaterThan(0);
+  expect(bounce.drops[0].x).toBeLessThan(hit.drops[0].x);
+  await triggerGameAction(page, 'stopMove');
+  const action = await frames(10);
+  expect(action.effects).toContain('bolt');
+  await shot(page, 'm2-world1-pradera');
+  const suction = await frames(16);
+  expect(suction.drops[0].x).toBeGreaterThan(action.drops[0].x);
+  expect((await frames(26)).xp).toBeGreaterThan(hit.xp);
+  expect((await state(page)).audioFailed).toBe(0);
   guard.assertNoErrors();
 });

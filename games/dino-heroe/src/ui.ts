@@ -1,22 +1,19 @@
 import { createOverlayRoot } from '@arturo/ui-kit';
 import { heroes, worlds, stages, goals, stickerNames, powerNames, type Power } from './adventure';
-import { source } from './icons';
-import { logo, sky } from './scenery';
-import { island, vista } from './islands';
+import { illustration as source } from './paper';
+import { logo } from './scenery';
 import { uri } from './art';
 import type { Battle } from './battle';
 import { type Save, unlocked } from './save';
 
 const img = (key: string, cls = '') => `<img draggable="false" alt="" class="${cls}" src="${source(key)}">`;
 const bg = (src: string) => `style="background-image:url('${src.replaceAll("'", "%27")}')"`;
-const isles = worlds.map((_, i) => uri(island(i)));
-const skies = worlds.map((_, i) => uri(vista(i)));
 const pic = (src: string, cls = '') => `<img alt="" class="${cls}" src="${src}" draggable="false">`;
 const button = (key: string, label: string, action: string, cls = '', hint = false) =>
   `<button class="toy ${cls}" aria-label="${label}" data-act="${action}">${img(key)}${hint ? hand : ''}</button>`;
 const nav = (what: string) => button('back', 'Volver', what, 'left');
 const glitter = Array.from({ length: 15 }, (_, i) => `<i style="left:${(i * 137) % 97}%;top:${(i * 67) % 92}%;animation-delay:-${i * .47}s"></i>`).join('');
-const clouds = `<div class="sky">${img('cloud')}${img('cloud')}${glitter}</div>`;
+const glints = `<div class="sky">${glitter}</div>`;
 const hand = img('hand', 'hint');
 const seedDots = (n: number, selected: number) => Array.from({ length: n }, (_, i) => `<i class="${i === selected ? 'on' : i < selected ? 'done' : ''}"></i>`).join('');
 
@@ -35,7 +32,8 @@ export class UI {
   opened = false;
   rewardHero = -1;
   adult = false;
-  constructor(private save: Save, private meadow: string, act: (action: string) => void) {
+  constructor(private save: Save, private backgrounds: string[], act: (action: string) => void) {
+    this.root.style.setProperty('--logo', 'url("' + uri(logo) + '")');
     this.screen.id = 'screen';
     this.stick.id = 'stick';
     this.stick.hidden = true;
@@ -64,42 +62,42 @@ export class UI {
     this.sound.innerHTML = img(this.save.muted ? 'mute' : 'sound');
   }
   private home() {
-    return `<section class="menu" data-testid="game-menu-overlay" ${bg(uri(sky))}>
-      ${clouds}
+    const line = [1, 0, 3, 2].filter(i => i !== this.save.hero);
+    line.splice(1, 0, this.save.hero);
+    return `<section class="menu" data-testid="game-menu-overlay" ${bg(this.backgrounds[0])}>
+      ${glints}
       <a class="toy left" href="../../index.html" aria-label="Arcade">${img('back')}</a>
       <div class="cover">
-        <h1 aria-label="Súper Dino ¡Aventura!">${pic(uri(logo))}</h1>
-        <div class="hero">${img('hero' + this.save.hero)}${img('star', 's1')}${img('star', 's2')}${img('star', 's3')}</div>
+        <h1 aria-label="Súper Dino · Los cinco mundos">${pic(uri(logo))}</h1>
+        <div class="cast">${line.map(i => img('hero' + i, 'host h' + i)).join('')}</div>
       </div>
       <div class="row start">
-        ${button('album', 'Álbum', 'album', 'violet')}
+        ${button('album', 'Álbum', 'album', 'kraft')}
         <button data-testid="game-menu-action" aria-label="Jugar" class="toy play green pulse" data-act="map">${img('play')}<span>Jugar</span>${hand}</button>
         ${button('nest', 'Nido', 'camp', 'gold')}
       </div>
-      <div class="pals">${img('baby8')}${img('baby17')}${img('baby35')}</div>
     </section>`;
   }
   private map() {
     const w = this.world;
     const open = stages.findIndex((_, i) => !this.save.completed.includes(i + 1));
     const islands = worlds.map((theme, i) => `<button aria-label="${theme.name}" data-act="world-${i}" aria-pressed="${w === i}" class="isle">
-      ${pic(isles[i])}<b>${i + 1}</b>${!unlocked(this.save, i * 3 + 1) ? img('locked') : ''}
+      ${img('island' + i)}<b>${i + 1}</b>${!unlocked(this.save, i * 3 + 1) ? img('locked') : ''}
       ${open >= 0 && Math.floor(open / 3) === i && w !== i ? hand : ''}</button>`).join('');
     const levels = [0, 1, 2].map(i => {
       const n = w * 3 + i + 1, done = this.save.completed.includes(n), locked = !unlocked(this.save, n);
       return `<div class="stop spot${i}">
-        ${i === 2 ? img('baby' + (w * 9 + 8), 'boss') : ''}
+        ${i === 2 ? img('hero' + w, 'boss') : ''}
         <button class="toy node ${done ? 'gold' : locked ? 'gray' : 'green pulse'}" data-act="level-${n}"
           aria-label="${n} · ${stages[n - 1].name}" data-testid="stage-${n}" ${locked ? 'disabled' : ''}>
           ${locked ? img('locked') : this.save.checkpoints[n] ? img('play') + hand : done ? img('star') : '<strong>' + n + '</strong>' + hand}
         </button>
       </div>`;
     }).join('');
-    return `<section class="map" ${bg(skies[w])}>${clouds}${nav('home')}
+    return `<section class="map" ${bg(this.backgrounds[w])}>${glints}${nav('home')}
       <h2>${worlds[w].name}</h2>
-      <div class="ocean"></div>
-      <div class="island">${pic(isles[w], 'land')}${levels}</div>
-      <div class="ports">${button('album', 'Álbum', 'album', 'violet')}${button('nest', 'Nido', 'camp', 'gold')}</div>
+      <div class="island">${img('island' + w, 'land')}${levels}</div>
+      <div class="ports">${button('album', 'Álbum', 'album', 'kraft')}${button('nest', 'Nido', 'camp', 'gold')}</div>
       <nav aria-label="Mundos">${islands}</nav>
     </section>`;
   }
@@ -109,9 +107,9 @@ export class UI {
       const id = page * 9 + i, missing = !this.save.stickers.includes(id);
       return `<button data-act="sticker-${id}" ${missing ? 'disabled' : ''}>${img('baby' + id)}<strong>${missing ? '?' : name}</strong></button>`;
     }).join('');
-    return `<section class="album" ${bg(skies[page])}>${nav('map')}<h2>${img('album')}${this.save.stickers.length} / 45</h2>
+    return `<section class="album" ${bg(this.backgrounds[page])}>${nav('map')}<h2>${img('album')}${this.save.stickers.length} / 45</h2>
       <div class="book">${stickers}</div>
-      <div class="row">${button('back', 'Anterior', 'prev', 'violet')}<div class="dots">${seedDots(5, page)}</div>${button('next', 'Siguiente', 'next', 'violet', true)}</div>
+      <div class="row">${button('back', 'Anterior', 'prev', 'kraft')}<div class="dots">${seedDots(5, page)}</div>${button('next', 'Siguiente', 'next', 'kraft', true)}</div>
       ${this.sticker >= 0 ? `<button class="closeup veil" data-act="close" aria-label="Cerrar">${img('baby' + this.sticker)}<h2>${stickerNames[this.sticker]}</h2></button>` : ''}
     </section>`;
   }
@@ -121,7 +119,7 @@ export class UI {
       const lock = h.unlock > this.save.completed.length;
       return `<button class="dino" data-act="hero-${i}" ${lock ? 'disabled' : ''} aria-pressed="${this.save.hero === i}">
         ${img('hero' + i)}<div>${img(lock ? 'locked' : h.power)}${h.name}</div>
-        <small>${lock ? h.unlock + ' fases' : h.ability}</small></button>`;
+        <small>${lock ? h.unlock === 1 ? '1 fase' : h.unlock + ' fases' : h.ability}</small></button>`;
     }).join('');
     const rescued = this.save.rescued.flatMap((count, n) => Array.from({ length: Math.min(count, 3) }, (_, i) => n * 3 + i));
     const friends = rescued.slice(-12).map((id, i, all) => {
@@ -129,7 +127,7 @@ export class UI {
       return `<span style="left:${(i % 6 + .5) * 100 / count - 6}%;bottom:${row * 47 + 4}%;animation-delay:-${i * .34}s">${img('baby' + id)}</span>`;
     }).join('');
     const garden = worlds.map((_, i) => this.save.completed.includes(3 * i + 3) ? img('prop' + i + 1) : '').join('');
-    return `<section class="camp" ${bg(this.meadow)}>${nav('map')}<h2>El nido · ${total}</h2>
+    return `<section class="camp" ${bg(this.backgrounds[1])}>${nav('map')}<h2>El nido · ${total}</h2>
       <div class="nest"><div class="garden">${garden}</div>${img('nest')}${friends}</div>
       <div class="heroes">${dinos}</div>
       <button id="reset" aria-label="Borrar progreso manteniendo tres segundos">Adultos · 3 s</button>
@@ -141,7 +139,9 @@ export class UI {
     return `<div id="hud" data-testid="game-hud">
       ${button('pause', 'Pausa', 'pause', 'left')}
       <div class="hudbody">
-        <div class="quest"></div><div class="level">${img('star')}<div><b></b><i></i></div></div>
+        <div class="quest"></div>
+        <div class="hearts">${img('heart')}<b></b></div>
+        <div class="level">${img('star')}<div><b></b><i></i></div></div>
       </div>
       <div class="combo"></div>
       <div class="guidance">${img('hand')}</div>
@@ -150,8 +150,8 @@ export class UI {
   }
   private upgrade(g: Battle) {
     return `<section class="veil upgrade">${nav('map')}<h2>¡Elige un poder!</h2>
-    <div class="choices">${g.choices.map((power: Power, i) => `<button data-testid="upgrade-${power}" class="card ${['green', 'violet', 'gold'][i]}" data-act="power-${power}">
-      ${img(power, 'icon')}<span>${powerNames[power]}</span><div class="rank">
+    <div class="choices">${g.choices.map((power: Power, i) => `<button data-testid="upgrade-${power}" class="card ${['green', 'kraft', 'gold'][i]}" data-act="power-${power}">
+      <div class="medal">${img(power, 'icon')}</div><span>${powerNames[power]}</span><div class="rank">
         ${[0, 1, 2].map(j => img('star', g.powers[power] < j ? 'empty' : '')).join('')}</div>${!i ? hand : ''}</button>`).join('')}</div></section>`;
   }
   private victory(g: Battle) {
@@ -159,15 +159,15 @@ export class UI {
     const artId = g.level * 3 - 1;
     const rain = Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 47) % 100}%;animation-delay:-${i * .19}s">${img(i % 2 ? 'star' : 'heart')}</i>`).join('');
     const loot = `<div class="prizes">${[artId - 2, artId - 1, artId].map(id => `<div>${img('baby' + id)}<b>${stickerNames[id]}</b></div>`).join('')}</div>`;
-    const parade = worlds.map((_, i) => img('baby' + (9 * i + 8))).join('');
+    const parade = worlds.map((_, i) => img('hero' + i)).join('');
     const group = g.level === 15 ? `<div class="parade">${parade}</div>` :
-      this.rewardHero >= 0 ? img('hero' + this.rewardHero, 'newhero') : boss ? img('baby' + artId, 'newhero') : '';
+      this.rewardHero >= 0 ? img('hero' + this.rewardHero, 'newhero') : boss ? img('hero' + g.world, 'newhero') : '';
     return `<section class="veil win ${boss ? 'big' : ''} ${g.level === 15 && !this.opened ? 'finale' : ''}"><div class="rain">${rain}</div>
       <h2>${g.level === 15 ? '¡La gran fiesta!' : boss ? '¡Un nuevo amigo!' : '¡Bravo, Arturo!'}</h2>
       ${this.opened ? loot : `<div class="row">${group}<button class="prize" data-act="prize" aria-label="Abrir cofre">${img('chest')}${hand}</button></div>`}
       <strong class="name">${g.level} · ${g.stage.name}</strong>
       <div class="result">${img('map')}${this.save.completed.length} / 15 ${img('star')}${g.stars} ${img('heart')}${g.friends}</div>
-      <div class="row">${button('map', 'Mapa', 'map')}${button('again', 'Repetir', 'again', 'violet')}
+      <div class="row">${button('map', 'Mapa', 'map')}${button('again', 'Repetir', 'again', 'kraft')}
       ${this.rewardHero >= 0 ? button('nest', 'Nido', 'camp', 'gold') : ''}
       ${g.level < 15 ? button('play', 'Siguiente fase', 'continue', 'green', this.opened) : button('album', 'Álbum', 'album', 'gold', this.opened)}</div>
     </section>`;
@@ -186,7 +186,7 @@ export class UI {
       const screens = {
         MENU: () => this.home(), MAP: () => this.map(), CAMP: () => this.camp(), ALBUM: () => this.album(),
         PLAYING: () => this.hud(), LEVEL_CLEAR: () => this.victory(g), UPGRADE: () => this.upgrade(g),
-        PAUSED: () => `<section class="veil pause"><h2>Un descanso</h2><div class="row">${button('map', 'Mapa', 'map')}${button('play', 'Seguir', 'resume', 'green pulse', true)}${button('again', 'Repetir', 'again', 'violet')}</div></section>`,
+        PAUSED: () => `<section class="veil pause"><h2>Un descanso</h2><div class="row">${button('map', 'Mapa', 'map')}${button('play', 'Seguir', 'resume', 'green pulse', true)}${button('again', 'Repetir', 'again', 'kraft')}</div></section>`,
       };
       this.screen.innerHTML = screens[g.scene]();
       if (g.scene !== 'PLAYING' && g.scene !== 'UPGRADE') this.timer = window.setTimeout(() => this.root.classList.add('idle'), 8000);
@@ -195,7 +195,7 @@ export class UI {
     if (g.scene !== 'PLAYING') return;
     const find = (cls: string) => this.screen.querySelector<HTMLElement>('.' + cls)!;
     const handVisible = g.handVisible;
-    const key = [g.chapter, g.chapterDone, g.xpLevel, g.xp, g.combo, handVisible].join('/');
+    const key = [g.chapter, g.chapterDone, g.xpLevel, g.xp, g.combo, g.friends, handVisible].join('/');
     if (this.hudKey === key) return;
     this.hudKey = key;
     const questKey = g.chapter + '/' + g.chapterDone;
@@ -205,9 +205,12 @@ export class UI {
       const dots = g.boss
         ? [0, 1, 2].map(i => img('heart', i < g.boss!.hugs ? '' : 'empty')).join('')
         : seedDots(6, g.chapter);
+      find('quest').classList.toggle('festival', !!g.boss);
       find('quest').innerHTML = img(goal) + `<div><strong>${g.boss ? g.theme.boss : goals[g.goal]}</strong>
-        <div class="dots">${dots}</div></div><b>${g.chapterDone}/${g.chapterGoal}</b>`;
+        <div class="dots">${dots}</div>
+        ${g.boss ? `<div class="bossbar"><i style="width:${100 * g.chapterDone / g.chapterGoal}%"></i></div>` : ''}</div><b>${g.chapterDone}/${g.chapterGoal}</b>`;
     }
+    find('hearts b').textContent = String(g.friends);
     find('level b').textContent = String(g.xpLevel);
     find('level i').style.width = Math.min(100, g.xp / g.xpGoal * 100) + '%';
     const combo = find('combo');

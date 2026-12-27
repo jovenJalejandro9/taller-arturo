@@ -3,12 +3,13 @@ import Phaser from 'phaser';
 import '@arturo/ui-kit/styles.css';
 import './style.css';
 import {
-  FixedTimestepLoop, InputController, getAssetPath, loadAssetManifest,
+  FixedTimestepLoop, InputController, loadAssetManifest,
   readGameBootParams, registerGameDebug,
 } from '@arturo/game-core';
 import { heroes, type Point, type Power } from './adventure';
 import { Battle, dragThreshold, joystick, type Event } from './battle';
-import { makeTextures, Renderer, viewport } from './renderer';
+import { makeTextures } from './paper';
+import { Renderer, viewport } from './renderer';
 import { UI } from './ui';
 import { Sound } from './sound';
 import { grant, newSave, readSave, store, unlocked } from './save';
@@ -16,15 +17,14 @@ import { grant, newSave, readSave, store, unlocked } from './save';
 const boot = readGameBootParams();
 const input = new InputController();
 const save = readSave();
-const worldVoices = ['vo_mundo1', 'vo_mundo2', 'vo_mundo3', 'vo_mundo4', 'vo_mundo5'] as const;
 
-function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: string) {
+function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, backgrounds: string[]) {
   input.attach();
   let game = new Battle(1, save.hero, boot.seed);
   let stick: { id: number; x: number; y: number; dx: number; dy: number; drag: boolean } | undefined;
   let walk: Point | undefined;
   let debugMove: Point | undefined;
-  const ui = new UI(save, meadow, act);
+  const ui = new UI(save, backgrounds, act);
   const firstIncomplete = Array.from({ length: 15 }, (_, i) => i + 1).find(n => !save.completed.includes(n));
   ui.world = Math.floor(((firstIncomplete ?? 15) - 1) / 3);
 
@@ -33,9 +33,18 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     stick = walk = debugMove = undefined;
     ui.release();
   }
+  // Projection is synchronous for taps and debug queries. Batch repeated updates
+  // in the same JS turn into the single frame Phaser can actually present.
+  let pending = false;
   function render() {
-    if (['PLAYING', 'LEVEL_CLEAR', 'PAUSED', 'UPGRADE'].includes(game.scene)) renderer.draw(game);
-    ui.render(game);
+    renderer.follow(game);
+    if (pending) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      if (['PLAYING', 'LEVEL_CLEAR', 'PAUSED', 'UPGRADE'].includes(game.scene)) renderer.draw(game);
+      ui.render(game);
+    });
   }
 
   function remember() {
@@ -51,7 +60,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
       grant(save, id);
       ui.stickerReward(id);
     }
-    sound.event(kind, game);
+    sound.event(kind);
   }
   function start(n: number, resume = false) {
     if (!Number.isInteger(n) || n < 1 || n > 15) return;
@@ -65,10 +74,8 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     ui.opened = false;
     ui.rewardHero = -1;
     ui.invalidate();
-    sound.say(worldVoices[ui.world]);
-    if (n === 1 && !saved?.chapter) sound.say('vo_como');
     game.start(saved);
-    if (game.scene === 'UPGRADE') { sound.clear(); sound.say('vo_poder_elige'); }
+    if (game.scene === 'UPGRADE') sound.celebrate();
     render();
   }
 
@@ -84,20 +91,16 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
     save.records[n - 1] = Math.max(save.records[n - 1], game.score);
     store(save);
     sound.clear();
-    sound.celebrate();
-    if (game.boss) sound.say('vo_jefe_amigo');
-    sound.say(n === 15 ? 'vo_ganaste_arturo' : 'vo_nivel_superado');
-    if (first && n % 3 === 0 && n < 15) sound.say('vo_mundo_nuevo');
-    if (ui.rewardHero >= 0) sound.say('vo_dino_nuevo');
-    sound.say('vo_premio');
+    sound.music(game.world, false, true);
+    if (sound.backing === 'music-box') sound.celebrate();
   }
 
   function transition(before: string) {
     if (game.scene === before) return;
     release();
-    if (game.scene === 'UPGRADE') { sound.clear(); sound.say('vo_poder_elige'); }
+    if (game.scene === 'UPGRADE') sound.celebrate();
     if (before === 'UPGRADE' && game.scene === 'PLAYING') {
-      sound.clear(); sound.say('vo_poder_nuevo');
+      sound.event('boost');
     }
     if (game.scene === 'LEVEL_CLEAR') victory();
   }
@@ -122,28 +125,26 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
         ui.adult = false;
         ui.sticker = -1;
         sound.clear();
-        if (before === 'MENU') sound.say('vo_hola_arturo');
-        sound.say('vo_elige_mundo');
         break;
-      case 'world': ui.world = n; sound.clear(); sound.say(worldVoices[n]); break;
+      case 'world': ui.world = n; sound.clear(); break;
       case 'camp': game.scene = 'CAMP'; sound.clear(); break;
       case 'hero':
-        if (heroes[n].unlock <= save.completed.length) { save.hero = n; store(save); sound.say('vo_guau'); }
+        if (heroes[n].unlock <= save.completed.length) { save.hero = n; store(save); }
         break;
-      case 'album': game.scene = 'ALBUM'; sound.clear(); sound.say('vo_album'); break;
-      case 'sticker': ui.sticker = n; sound.say('vo_genial'); break;
+      case 'album': game.scene = 'ALBUM'; sound.clear(); break;
+      case 'sticker': ui.sticker = n; break;
       case 'close': ui.sticker = -1; break;
       case 'prev': case 'next': ui.world = (ui.world + (cmd === 'next' ? 1 : 4)) % 5; break;
       case 'level': return start(n, true);
-      case 'pause': game.scene = 'PAUSED'; sound.clear(); sound.say('vo_descanso'); break;
+      case 'pause': game.scene = 'PAUSED'; sound.clear(); break;
       case 'resume': game.scene = 'PLAYING'; sound.clear(); break;
-      case 'again': start(game.level); sound.say('vo_otra_vez'); return;
+      case 'again': start(game.level); return;
       case 'continue': return start(game.level + 1, true);
       case 'power':
         game.choose(arg as Power);
         if (game.scene === 'PLAYING') { transition(before); remember(); }
         break;
-      case 'prize': ui.opened = true; sound.celebrate(); sound.say('vo_pegatina'); break;
+      case 'prize': ui.opened = true; sound.celebrate(); break;
       case 'confirm': ui.adult = true; break;
       case 'cancel': ui.adult = false; break;
       case 'reset':
@@ -229,9 +230,9 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
   const loop = new FixedTimestepLoop({
     manualOnly: boot.testMode, onUpdate: tick,
     onRender() {
-      if (game.scene === 'PLAYING') render();
-      else ui.render(game);
-      if (game.scene !== 'PAUSED') sound.music(ui.world, !!game.boss && game.scene === 'PLAYING');
+      if (game.scene === 'PLAYING' || boot.testMode) render();
+      else if (!pending) ui.render(game);
+      if (game.scene !== 'PAUSED') sound.music(ui.world, !!game.boss && game.scene === 'PLAYING', game.scene === 'LEVEL_CLEAR');
     },
   });
   if (import.meta.env.DEV || boot.testMode) registerGameDebug({
@@ -239,7 +240,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
       ...game.state(), muted: save.muted, selected: save.hero, completed: save.completed,
       screenTargets: game.targets.map(t => renderer.screenPoint(t)),
       screenBalloons: game.drops.filter(d => d.kind === 'balloon').map(t => renderer.screenPoint(t)),
-      stickers: save.stickers, voices: sound.loaded, audioFailed: sound.failed, mapWorld: ui.world + 1
+      stickers: save.stickers, backing: sound.backing, audioFailed: sound.failed, mapWorld: ui.world + 1
     }),
     advanceTime: ms => loop.advanceTime(ms), loadLevel: id => start(Number(id)),
     triggerAction(action, payload) {
@@ -248,7 +249,7 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
         case 'moveRight': debugMove = { x: 1, y: 0 }; break;
         case 'move': debugMove = payload as Point; return;
         case 'stopMove': release(); break;
-        case 'levelUp': game.levelUp(); break;
+        case 'levelUp': game.levelUp(); sound.celebrate(); break;
         case 'chooseUpgrade': return act('power-' + (game.choices.find(p => p === payload) ?? game.choices[0]));
         case 'pause': case 'resume': case 'map': return act(action);
       }
@@ -260,17 +261,14 @@ function run(scene: Phaser.Scene, renderer: Renderer, sound: Sound, meadow: stri
 }
 
 async function init() {
-  const [manifest, textures] = await Promise.all([loadAssetManifest(), makeTextures()]);
+  const manifest = await loadAssetManifest();
+  const paper = await makeTextures(manifest);
   const sound = new Sound(manifest, save.muted, boot.seed);
-  const meadow = getAssetPath(manifest, 'bg_heroe_pradera');
-  const cover = new Image();
-  cover.src = meadow;
-  await cover.decode();
   const { w, h } = viewport();
   new Phaser.Game({
     type: Phaser.CANVAS, parent: 'game', width: w, height: h, banner: false,
     input: { keyboard: false, mouse: false, touch: false }, audio: { noAudio: true },
-    scene: { create(this: Phaser.Scene) { run(this, new Renderer(this, textures), sound, meadow); } },
+    scene: { create(this: Phaser.Scene) { run(this, new Renderer(this, paper), sound, paper.backgrounds.map(img => img.src)); } },
   });
 }
 void init();

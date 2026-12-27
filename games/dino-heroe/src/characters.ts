@@ -1,4 +1,4 @@
-import { drawings, gradient, star, svg } from './art';
+import { gradient, star, svg } from './art';
 import { stickerNames } from './adventure';
 
 // Three shades of lacquer, from the rim light to the occlusion under the chin.
@@ -9,7 +9,7 @@ const coats = [
   ['#ffe392', '#ff7969', '#d33e54'], ['#fffca4', '#ffcb2f', '#ee8321'],
   ['#aeedff', '#839dff', '#6053b5'],
 ];
-const ink = '#193353';
+const ink = '#553627';
 export const crown = `<path d="M5 18L27 40L49 10L73 40L95 18L83 79Q50 96 17 79Z" fill="#ffb31c" stroke="#923940" stroke-width="6"/>
  <path d="M12 32L31 52L50 20L70 51L88 32L83 57Q45 73 18 57Z" fill="#ffe852"/>
  <path d="M20 72Q43 82 80 72" fill="none" stroke="#fff276" stroke-width="7"/>
@@ -20,24 +20,6 @@ const frill = `<path d="M0 0Q-48-5-26-26Q-52-54-16-53Q-20-80 17-64Q38-81 51-51L4
  <path d="M-12 -19L-29 -44L-2 -31M6 -40L-5 -59L16 -51" fill="#ffe189" stroke="none"/>`;
 const horn = `<path d="M-9 0Q-11-8 9-27L6 0" fill="#fffae5" stroke="${ink}" stroke-width="3"/>`;
 const fins = `<path d="M0 0L-24-11L-12-24L-28-39L-9-44L-13-61L8-58L18-76L40-56L52-5Z" fill="#ffe143"/>`;
-
-function hero(i: number) {
-  if (i === 0) return drawings.rex;
-  const [hi, mid, lo] = coats[i];
-  const back = [
-    '', `<g transform="translate(207 194) scale(2.38)">${frill}</g>`,
-    `<g transform="translate(214 232) rotate(15) scale(2.9)">${wing}</g>`,
-    `<g transform="translate(208 208)scale(2.5)">${fins.replace('#ffe143', '#81eaff')}</g>`,
-  ];
-  const head = ['', `<g transform="translate(300 61)scale(2)">${horn}</g><g transform="translate(384 115)scale(1.7)">${horn}</g>`,
-    '<path d="M207 74L104 50Q126 15 261 39Z" fill="#8affed" stroke-width="6"/>',
-    '<path d="M220 36L214 11L251 28L277 4L301 32L286 45Z" fill="#8fffff" stroke-width="6"/>'];
-  return drawings.rex.replaceAll('#b5ff45', hi).replaceAll('#3fdf59', mid).replaceAll('#0dab63', lo)
-    .replaceAll('#093f3a', ink).replaceAll('#ff5943', ['', '#6acfff', '#ffef44', '#82faff'][i])
-    .replaceAll('#ed123c', ['', '#6a36ef', '#ff7b32', '#199bfd'][i])
-    .replace('<path fill="#ffb628"', back[i] + '<path fill="#ffb628"')
-    .replace('</g></svg>', head[i] + '</g></svg>');
-}
 
 const eyes = [0, 1].map(i => `<g transform="translate(${i ? 139 : 93} 74) scale(${i ? .84 : 1} 1)" stroke="none">
  <ellipse rx="12" ry="16" fill="white" stroke="${ink}" stroke-width="2.8"/>
@@ -91,7 +73,7 @@ const critters = ['sprout', 'hopper', 'puff', 'moth', 'bud', 'roller', 'dune', '
 function visitor(i: number) {
   const [hi, mid] = coats[[0, 4, 2, 3, 5, 8, 7, 6, 2, 1, 8, 3][i]];
   const detail = [
-    '', '<path d="M23 33Q4 6 24 6L40 25M61 23Q87-6 79 28" fill="#ffc94e"/>',
+    '<path d="M47 29Q15 26 19 6L48 14L54 25L60 11L87 5L76 23Z" fill="#71903e"/>', '<path d="M23 33Q4 6 24 6L40 25M61 23Q87-6 79 28" fill="#ffc94e"/>',
     '<path d="M18 45Q5 29 22 17Q35 6 41 23Q63 0 73 25Q96 23 89 53" fill="#f4ffff"/>',
     '<path d="M43 32Q39 9 23 9M65 31Q65 15 83 8" fill="none"/>',
     '<path d="M18 37Q8 16 21 13L43 24L52 7L65 26L86 16L84 42" fill="#ff8caf"/>', '',
@@ -102,12 +84,21 @@ function visitor(i: number) {
     '<path d="M10 44Q19 14 50 12Q83 10 95 43L63 40L53 49L40 40Z" fill="#ffce3d"/>',
     '<path d="M26 31L18 11L39 18L62 11L78 25L91 12L84 41" fill="#c3a2ff"/>',
   ][i];
-  return (i === 1 ? drawings.compy : i === 0 ? drawings.slime : i === 5 ? drawings.roller : drawings.bubble)
-    .replace('#ffc7ef', hi).replace('#ff57ab', mid).replace('#772457', ink)
-    .replace('</svg>', `<g stroke="${ink}" stroke-width="4">${i === 1 ? '' : detail}</g></svg>`);
+  const wings = [2, 3, 11].includes(i), round = i === 5 || i === 7;
+  return svg(108, 108, `
+    ${wings ? '<path d="M43 69L18 76L3 41L36 51M65 71L90 79L105 37L74 50" fill="#ffeac4"/>' : ''}
+    <path d="M25 86L19 99L42 98L45 80M65 84L70 99L91 97L84 82" fill="#b87741"/>
+    <path d="${round ? 'M8 58L21 23L60 12L91 30L101 68L77 94L30 96Z' : 'M11 70L24 35L47 20L79 28L98 64L87 90L38 96L14 86Z'}" fill="${mid}"/>
+    <path d="M14 75L26 35L48 22L82 31L49 40Z" fill="${hi}"/>
+    <path d="M12 72L40 86L83 81L96 60L87 90L38 96L14 86Z" fill="#8a3c222f"/>
+    <path d="M19 77L31 42L51 31L76 37L91 64L80 85L37 89Z" fill="none" stroke="#fff3cd" stroke-width="2" stroke-dasharray="4 5"/>
+    <g transform="translate(2 1)" stroke="#885535" stroke-width="1.7">${detail}</g>
+    <path d="M48 69Q56 88 68 69Q59 73 48 69" fill="#683d2c"/>
+    ${[39, 78].map(x => `<ellipse cx="${x}" cy="58" rx="7" ry="10" fill="#352623"/><circle cx="${x+2}" cy="54" r="2.7" fill="white"/>
+    <ellipse cx="${x-4}" cy="73" rx="7" ry="4" fill="#f69776"/>`).join('')}`);
 }
+
 export const characters: Record<string, string> = {
-  ...Object.fromEntries([0, 1, 2, 3].map(i => ['hero' + i, hero(i)])),
   ...Object.fromEntries(stickerNames.map((_, i) => ['baby' + i, baby(i)])),
-  ...Object.fromEntries(critters.map((name, i) => [name, visitor(i)])),
+  ...Object.fromEntries(critters.map((name, i) => ['visitor-' + name, visitor(i)])),
 };

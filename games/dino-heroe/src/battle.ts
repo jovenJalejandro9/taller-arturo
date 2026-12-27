@@ -1,3 +1,4 @@
+import { Motion, Strike } from './motion';
 import { SeededRng } from '@arturo/game-core';
 import {
   heroes, worlds, stages, trail, distance, position, powers, clamp,
@@ -15,13 +16,13 @@ export type Checkpoint = {
     pops: number; extras: Drop[];
   };
 };
-export type Event = 'friend' | 'pick' | 'chapter' | 'chest' | 'combo' | 'boss' | 'hug' | 'warn' | 'super' | 'boost' | 'cast' | 'hint' | 'pop';
-export type Visitor = Point & { kind: string; phase: number; speed: number; hidden: boolean; chill: number; joy: number };
-type Drop = Point & { age: number; kind: 'gem' | 'berry' | 'bonus' | 'balloon' };
+export type Event = 'hit' | 'heavy' | 'friend' | 'pick' | 'chapter' | 'chest' | 'combo' | 'boss' | 'hug' | 'warn' | 'super' | 'boost' | 'cast' | 'hint' | 'pop';
+export type Visitor = Point & { kind: string; phase: number; speed: number; hidden: boolean; chill: number; joy: number; strike?: Strike };
+type Drop = Point & { age: number; kind: 'star' | 'gem' | 'berry' | 'bonus' | 'balloon' };
 type Friend = Point & { id: number; next: number };
-type Effect = Point & { kind: Power | 'confetti' | 'heart' | 'boost'; age: number; radius: number; to?: Point; rank: number };
+type Effect = Point & { kind: Power | 'dust' | 'confetti' | 'heart' | 'boost'; age: number; radius: number; to?: Point; rank: number };
 type Hazard = Point & { age: number; radius: number; speed: number; vx: number; vy: number; hit: boolean; duration: number };
-type Boss = Point & { hugs: number; next: number; turn: number; hazards: Hazard[] };
+type Boss = Point & { hugs: number; next: number; turn: number; hazards: Hazard[]; strike?: Strike };
 type Decoration = Point & { kind: string };
 
 export const stickRadius = 48;
@@ -79,7 +80,9 @@ export class Battle {
   moving = false;
   boost = 0;
   shield = 0;
-  shake = 0;
+  trauma = 0;
+  motion = new Motion();
+  private brakeAt = 0;
   player = { x: 0, y: 0 };
   velocity = { x: 0, y: 0 };
   powers: Record<Power, number> = { bolt: 1, eggs: 0, meteor: 0, wind: 0, snow: 0, love: 0, music: 0, sun: 0 };
@@ -304,9 +307,9 @@ export class Battle {
   }
 
   private party(p: Point) {
-    this.shake = .22;
+    this.trauma = Math.max(.6, this.trauma);
     this.fx('confetti', p, 151);
-    for (const v of this.visitors) if (distance(v, p) < 375) this.befriend(v);
+    for (const v of this.visitors) if (distance(v, p) < 375) this.befriend(v, p, true);
   }
 
   private collect(target: Point) {
@@ -324,6 +327,7 @@ export class Battle {
     if (this.boss) {
       if (goal === 'hug') {
         this.party(target);
+        this.boss.strike = this.strike(this.boss, this.player, true, true);
         this.boss.hugs++;
         this.lastHug = this.time;
         this.boss.hazards.length = 0;
@@ -426,7 +430,7 @@ export class Battle {
       if (balloon) this.pop(balloon);
       else {
         this.fx('love', p, 118);
-        for (const v of this.visitors) if (distance(p, v) < 127) this.befriend(v);
+        for (const v of this.visitors) if (distance(p, v) < 127) this.befriend(v, p);
         const hazards = this.boss?.hazards;
         if (hazards) {
           const index = hazards.findIndex(h => this.world === 1
@@ -456,15 +460,22 @@ export class Battle {
     });
   }
 
-  private befriend(v: Visitor) {
+  private strike(target: Point, from: Point, heavy: boolean, anchored = false) {
+    this.trauma = Math.min(1, this.trauma + (heavy ? .74 : .37));
+    this.emit(heavy ? 'heavy' : 'hit');
+    return new Strike(target, from, heavy, anchored);
+  }
+
+  private befriend(v: Visitor, from: Point = this.player, heavy = false) {
     if (v.joy > 0) return;
+    v.strike = this.strike(v, from, heavy);
     v.joy = .78;
     this.friends++;
     this.score += 10;
     this.combo = this.time - this.lastFriend < 2.1 ? this.combo + 1 : 1;
     this.lastFriend = this.time;
     this.fx('confetti', v, 58);
-    this.drops.push({ ...position(v), kind: this.friends % 14 === 0 ? 'berry' : 'gem', age: 0 });
+    this.drops.push({ ...position(v), kind: this.friends % 14 === 0 ? 'berry' : this.friends % 4 === 0 ? 'star' : 'gem', age: 0 });
     if (this.combo % 15 === 0) this.emit('combo');
   }
 
@@ -483,12 +494,12 @@ export class Battle {
       helper.next = this.time + 3;
       v.hidden = false;
       this.fx('love', helper, 86);
-      this.befriend(v);
+      this.befriend(v, helper);
     }
     for (let i = this.visitors.length - 1; i >= 0; i--) {
       const v = this.visitors[i], d = distance(v, this.player);
       if (v.joy > 0 || d > 900) {
-        v.joy -= dt;
+        if (!v.strike?.frozen) v.joy -= dt;
         if (v.joy <= 0 || d > 900) this.visitors.splice(i, 1);
         continue;
       }
@@ -516,8 +527,19 @@ export class Battle {
         else if (drop.age > 8) this.drops.splice(i, 1);
         continue;
       }
-      if (drop.kind !== 'bonus' && drop.age > .18) approach(drop, this.player, dt * 633);
-      if (d < 85) {
+      if (drop.kind !== 'bonus') {
+        // Back away on a short curved arc, then accelerate into the moving hand.
+        if (drop.age < .2) {
+          const a = Math.atan2(drop.y - this.player.y, drop.x - this.player.x) + .43;
+          const kick = 345 * (1 - drop.age / .2) * dt;
+          drop.x += Math.cos(a) * kick;
+          drop.y += Math.sin(a) * kick;
+          continue;
+        }
+        const u = Math.min(1, (drop.age - .2) / .46);
+        approach(drop, this.player, dt * (60 + 1030 * u * u * (3 - 2 * u)));
+      }
+      if (distance(this.player, drop) < (drop.kind === 'bonus' ? 85 : 38)) {
         this.drops.splice(i, 1);
         if (drop.kind === 'bonus') this.surprise();
         else {
@@ -544,22 +566,26 @@ export class Battle {
         for (let i = 0; i < rank && candidates.length; i++) {
           const v = nearest(candidates, from);
           this.fx(power, from, 0, rank, v);
-          this.befriend(v);
+          this.befriend(v, from);
           candidates.splice(candidates.indexOf(v), 1);
           from = v;
         }
       } else {
-        const center = power === 'meteor' ? first : p;
-        this.fx(power, center, radius, rank, power === 'sun' ? first : undefined);
+        if (power === 'meteor') {
+          this.fx(power, first, radius, rank);
+          this.emit('cast');
+          continue;
+        }
+        this.fx(power, p, radius, rank, power === 'sun' ? first : undefined);
         for (let i = candidates.length - 1; i >= 0; i--) {
           const v = candidates[i];
           if (power === 'sun') {
             const dx = first.x - p.x, dy = first.y - p.y;
             if (Math.abs(dx * (v.y - p.y) - dy * (v.x - p.x)) > distance(first, p) * (34 + rank * 20)) continue;
-          } else if (distance(center, v) > radius) continue;
+          } else if (distance(p, v) > radius) continue;
           if (power === 'snow' && !v.chill) v.chill = 3 + rank;
           else if (power === 'wind' && distance(v, p) > 120) approach(v, p, radius * .65);
-          else this.befriend(v);
+          else this.befriend(v, p, power === 'sun');
           candidates.splice(i, 1);
         }
         if (power === 'love') this.shield = 1 + rank * .6;
@@ -619,6 +645,25 @@ export class Battle {
     }
   }
 
+  private feedback(dt: number) {
+    this.trauma = Math.max(0, this.trauma - dt * 2.45);
+    for (const v of this.visitors) v.strike?.step(dt);
+    this.boss?.strike?.step(dt);
+    // Resolve the meteor on contact, after the shadow has warned of the landing.
+    const impacts: Effect[] = [];
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const e = this.effects[i];
+      e.age += dt;
+      if (e.kind === 'meteor' && e.age >= .4) impacts.push(e);
+      if (e.age > .65 || (e.kind === 'meteor' && e.age >= .4)) this.effects.splice(i, 1);
+    }
+    for (const e of impacts) {
+      this.fx('confetti', e, e.radius, e.rank);
+      this.trauma = Math.max(.7, this.trauma);
+      for (const v of this.visitors) if (!v.hidden && distance(v, e) < e.radius) this.befriend(v, e, true);
+    }
+  }
+
   levelUp() {
     if (this.scene !== 'PLAYING' || this.xpLevel >= 10) return;
     this.xp = Math.max(0, this.xp - this.xpGoal);
@@ -661,10 +706,9 @@ export class Battle {
     }
     if (this.scene !== 'PLAYING') return;
     this.time += dt;
-    this.shake = Math.max(0, this.shake - dt);
+    this.feedback(dt);
     this.boost = Math.max(0, this.boost - dt);
     this.shield = Math.max(0, this.shield - dt);
-    for (let i = this.effects.length - 1; i >= 0; i--) if ((this.effects[i].age += dt) > .65) this.effects.splice(i, 1);
     this.animateTargets();
     const p = this.player, target = this.target;
     const d = distance(target, p);
@@ -698,11 +742,17 @@ export class Battle {
     dy = dy * (1 - pull) + ty * pull;
     const speed = (this.hero === 2 ? 264 : 242) * (this.boost ? 1.38 : 1);
     const k = speed / Math.max(1, Math.hypot(dx, dy));
-    const grip = this.ice ? .085 : .31;
     const v = this.velocity;
+    const braking = !dx && !dy || dx * v.x + dy * v.y < 0;
+    if (braking && Math.hypot(v.x, v.y) > 160 && this.time > this.brakeAt) {
+      this.brakeAt = this.time + .23;
+      this.fx('dust', { x: p.x, y: p.y + 48 }, 64, Math.atan2(v.y, v.x));
+    }
+    const grip = this.ice ? .085 : braking ? .28 : .23;
     v.x += (dx * k - v.x) * grip; v.y += (dy * k - v.y) * grip;
     this.moving = Math.hypot(v.x, v.y) > 12;
     if (Math.abs(v.x) > 12) this.facing = Math.sign(v.x);
+    this.motion.step(dt, v, this.facing);
     p.x = clamp(p.x + dt * v.x, this.landmark.x - 2050, this.landmark.x + 1150);
     p.y = clamp(p.y + dt * v.y, -1650, 1650);
     if (this.mom && distance(this.mom, p) > 108) approach(this.mom, p, dt * (distance(this.mom, p) > 159 ? 396 : 256));
@@ -722,6 +772,14 @@ export class Battle {
   state() {
     return {
       game: 'dino-heroe', scene: this.scene, level: this.level, world: this.world + 1, hero: this.hero, score: this.score,
+      velocity: position(this.velocity), lookAhead: position(this.motion.lead), cape: this.motion.cape,
+      lift: this.motion.lift, trauma: this.trauma, dust: this.effects.some(e => e.kind === 'dust'),
+      impacts: [...this.visitors, ...(this.boss ? [this.boss] : [])].flatMap(v => {
+        const s = v.strike;
+        return s ? [{ at: position(v), offset: s.offset(), flash: s.flash, frozen: s.frozen, frame: s.frame,
+          scale: s.scale, stretch: s.stretch, angle: s.angle, stop: s.stop, boss: v === this.boss }] : [];
+      }),
+      drops: this.drops.map(d => ({ ...d })), effects: this.effects.map(e => e.kind),
       player: position(this.player), elapsedSeconds: this.time, mission: this.mission, goal: this.goal, stars: this.stars,
       chapter: this.chapter, chapterDone: this.chapterDone, chapterGoal: this.chapterGoal,
       mark: this.mark, target: position(this.target), targets: this.targets.map(position), rescues: this.rescues,
