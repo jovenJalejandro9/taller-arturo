@@ -66,7 +66,7 @@
     {
       "id": "M2",
       "title": "Transformación AAA Papercraft 3D Diorama, físicas Katamari con profundidad real y audio táctil",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-bola-3d/src/**",

@@ -40,7 +40,9 @@
       "title": "Súper Dino · La ruta de los cinco mundos",
       "status": "ready_for_review",
       "effort": "high",
-      "scope_files": ["games/dino-heroe/**"],
+      "scope_files": [
+        "games/dino-heroe/**"
+      ],
       "acceptance_criteria": [
         "Cumplir docs/milestones/V2-COMUN.md y docs/milestones/V2.md. 5 mundos, tres fases por mundo con jefe en la tercera.",
         "Simular las 15 fases a paso fijo con entradas humanas sin atajos, de 150 a 360 s por fase y al menos 40 min en total, excluyendo menús y celebraciones.",
@@ -52,7 +54,7 @@
     {
       "id": "M2",
       "title": "Transformación AAA Papercraft Pop-Up multicapa, físicas de combate Brawl Stars x Vampire Survivors y audio táctil",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-heroe/src/**",
