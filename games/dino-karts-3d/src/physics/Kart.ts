@@ -10,6 +10,7 @@ export const difficulties = {
 };
 export type Difficulty = keyof typeof difficulties;
 export interface Controls { steer: number; gas: number; brake: number; drift: boolean; pitch: number }
+export interface RaceInput extends Controls { use: boolean; back: boolean }
 const { clamp, damp } = MathUtils;
 const mini = [[0, 0], [0.22, 0.75], [0.32, 1.25], [0.42, 1.85]];
 
@@ -44,6 +45,15 @@ export class Kart {
   ticks = 0;
   completed = 0;
   gate = 1;
+  cpu = false;
+  assistedLane = 0;
+  starTicks = 0;
+  spinTicks = 0;
+  shieldTicks = 0;
+  draftTicks = 0;
+  featherTicks = 0;
+  bumps = 0;
+  hits = 0;
   private hop = false;
   private driftHeld = false;
   private wingRate = 0;
@@ -78,17 +88,31 @@ export class Kart {
   get velocityYaw() { return Math.atan2(this.v.x, -this.v.z); }
   get slip() { return this.speed < 0.1 ? 0 : angle(this.yaw - this.velocityYaw); }
   get tier() { return this.driftTicks >= 135 ? 3 : this.driftTicks >= 81 ? 2 : this.driftTicks >= 33 ? 1 : 0; }
-  get top() { return difficulties[this.difficulty].top * (1 + 0.02 * (this.ratings.speed - 3)) * (1 + this.coinsInRace * 0.012); }
+  get top() {
+    return difficulties[this.difficulty].top * (1 + 0.02 * (this.ratings.speed - 3)) *
+      (1 + this.coinsInRace * 0.012) * (this.starTicks ? 1.24 : 1) * (this.drafting ? 1.09 : 1);
+  }
+  get drafting() { return this.draftTicks >= 34; }
+  private get assistedLaunch() {
+    return this.difficulty === 'peque' && this.s >= this.track.lip - 36 && this.s < this.track.lip + this.track.spec.gap;
+  }
+  get distance() {
+    const length = this.track.length;
+    // Backing across the start line must not grant an extra lap.
+    return this.completed * length + (this.finished ? 0 : this.s - (this.gate === 1 && this.s > length / 2 ? length : 0));
+  }
   get finished() { return this.completed === 3; }
   get lap() { return Math.min(3, this.completed + 1); }
 
   reset() {
+    this.bumps = this.hits = 0;
     this.coinsInRace = this.shortcuts = this.completed = this.ticks = this.rings = this.rescues = this.wheelSpin = 0;
     this.gate = 1;
     this.place(0, 0);
   }
 
   place(s: number, speed: number, offset = 0) {
+    this.starTicks = this.spinTicks = this.shieldTicks = this.draftTicks = this.featherTicks = 0;
     const f = this.track.frame(s);
     this.s = s;
     this.safe = s > this.track.lip - 24 && s < this.track.lip + this.track.spec.gap ? this.track.lip - 25 : s;
@@ -106,6 +130,33 @@ export class Kart {
     this.pitchRate = this.rollRate = this.steering = this.landing = this.rescue = this.ringFlash = 0;
     this.drift = this.driftTicks = this.boost = this.boostTime = this.wingRate = this.wing = 0;
     this.cutting = this.hop = this.airborne = this.gliding = this.thermal = this.driftHeld = this.reverse = false;
+  }
+
+  spin() {
+    if (this.starTicks || this.shieldTicks || this.rescue || this.finished) return;
+    this.spinTicks = 51;
+    this.shieldTicks = 99;
+    this.hits++;
+    this.boost = this.boostTime = this.drift = this.driftTicks = this.draftTicks = 0;
+    this.hop = false;
+    // At 50 cc a late hit can otherwise strand a kart inside the canyon.
+    // Keep its approach momentum but still spin and lock the controls.
+    if (!this.assistedLaunch) {
+      this.v.x *= 0.46;
+      this.v.z *= 0.46;
+    }
+  }
+
+  feather() {
+    this.airborne = this.gliding = true;
+    this.hop = this.reverse = false;
+    this.drift = this.driftTicks = 0;
+    this.featherTicks = 108;
+    this.v.y = Math.max(6.2, this.v.y + 2.4);
+    if (this.speed < 1) {
+      this.v.x = Math.sin(this.yaw);
+      this.v.z = -Math.cos(this.yaw);
+    }
   }
 
   private accelerate(fraction: number, seconds: number) {
@@ -131,7 +182,7 @@ export class Kart {
     }
     const aiming = this.s > cut.start - 44 && this.s < cut.start &&
       (steer * cut.side > 0.6 || this.offset * cut.side > 3.7);
-    const lane = aiming ? cut.side * 6.7 : 0;
+    const lane = aiming ? cut.side * 6.7 : this.assistedLane;
     const target = this.track.frame(this.s + Math.max(9, this.speed * 0.64)).at(lane);
     const error = angle(Math.atan2(target.x - this.p.x, this.p.z - target.z) - this.yaw);
     const correction = clamp(error * 2.45, -1, 1);
@@ -145,7 +196,16 @@ export class Kart {
   }
 
   private drive(dt: number, input: Controls, grounded: boolean) {
-    const auto = this.difficulty === 'peque';
+    const auto = this.difficulty === 'peque' && !this.cpu;
+    if (this.spinTicks) {
+      this.steering = 0;
+      if (this.gliding) this.fly(dt, { ...input, pitch: 0 });
+      else if (grounded && !this.assistedLaunch) {
+        this.v.x *= 0.988;
+        this.v.z *= 0.988;
+      }
+      return;
+    }
     const steer = auto ? this.guide(input.steer) : input.steer;
     this.steering = damp(this.steering, steer, 13, dt);
     if (this.drift && (this.speed < 4 || this.reverse)) this.drift = this.driftTicks = 0;
@@ -168,7 +228,7 @@ export class Kart {
       return;
     }
 
-    const rough = this.surface === 'grass' && !this.boost;
+    const rough = this.surface === 'grass' && !this.boost && !this.starTicks;
     const grip = this.surface === 'ice' ? 0.28 : 1;
     const drag = rough ? 0.16 : 0.02;
     const gas = auto && !input.brake ? 1 : input.gas;
@@ -261,7 +321,7 @@ export class Kart {
         this.chime();
       }
     }
-    if (this.surface === 'boost' && !this.airborne && !this.reverse && this.boost < 0.38) {
+    if (this.surface === 'boost' && !this.spinTicks && !this.airborne && !this.reverse && this.boost < 0.38) {
       this.accelerate(0.38, 1.15);
     }
     const checkpoint = this.gate * track.length / 8;
@@ -272,7 +332,7 @@ export class Kart {
     }
     if (Math.abs(offset) < ROAD - 1 && !this.airborne && !track.gap(s) &&
         (s < track.lip - 24 || s > track.lip + track.spec.gap + 3)) this.safe = Math.round(s);
-    const crossing = this.cutting && track.insideCut(s, Math.sign(offset)) && Math.abs(offset) < 30;
+    const crossing = (this.cutting || this.featherTicks > 0) && track.insideCut(s, Math.sign(offset)) && Math.abs(offset) < 30;
     if ((!crossing && Math.abs(offset) > EDGE) || (track.gap(s) && !this.gliding) || this.p.y < track.frame(s).center.y - 7) {
       this.rescueFrom.copy(this.p);
       this.rescue = 1;
@@ -302,6 +362,7 @@ export class Kart {
     const force = this.suspension.sample(this.p, this.v, this.yaw, this.pitch, this.roll);
     const grounded = this.suspension.contacts > 0 && !this.track.gap(this.s) && (!this.airborne || this.v.y <= 0);
     if (grounded && this.airborne) {
+      this.featherTicks = 0;
       if (this.hop && input.drift && Math.abs(input.steer) > 0.1 && speed > 6) this.drift = Math.sign(input.steer);
       this.landing = 0.4;
       if (this.cutting && this.s > this.track.cut.end - 16) this.shortcuts++;
@@ -322,5 +383,9 @@ export class Kart {
     this.offset = offset;
     this.surface = this.track.surface(s, offset);
     this.progress(before);
+    if (this.starTicks) this.starTicks--;
+    if (this.shieldTicks) this.shieldTicks--;
+    if (this.spinTicks) this.spinTicks--;
+    if (this.featherTicks) this.featherTicks--;
   }
 }

@@ -1,9 +1,8 @@
 import { options, type Loadout } from '../models/catalog';
-import { difficulties, type Kart } from '../physics/Kart';
 import { trackIds } from '../track/tracks';
 
 export const modes = {
-  quick: 'Carrera rápida', cup: 'Copa Grand Prix', mirror: 'Modo espejo', timeTrial: 'Contrarreloj',
+  quick: 'Carrera rápida', cup: 'Copa Grand Prix', mirror: 'Modo espejo', split: '2 Jugadores', timeTrial: 'Contrarreloj',
 };
 export type Mode = keyof typeof modes;
 export type Driver = Loadout['driver'];
@@ -28,16 +27,6 @@ export class Championship {
   reset() {
     this.standing = standings();
     this.round = 1;
-  }
-
-  // Reference laps scale with length and class. In M5 physical drivers
-  // can supply their finish ticks to the same table.
-  targets(k: Kart, player: Driver) {
-    const pace = { peque: 1.045, aventurero: 0.992, maestro: 0.952 }[k.difficulty];
-    const baseline = 3 * k.track.length * 60 / difficulties[k.difficulty].top;
-    return drivers.filter(d => d !== player).map((driver, i) => ({
-      driver, ticks: Math.round(baseline * (pace + 0.053 * ((i + this.round - 1) % 3))),
-    }));
   }
 
   score(times: { driver: Driver; ticks: number }[]) {

@@ -163,7 +163,7 @@ export class Racer {
     const { body, steering, pipes } = this.frame;
     const { head, torso, tail, jaw, scarf, eyes, crest } = this.driver;
     this.root.position.copy(k.p);
-    this.root.rotation.y = -k.yaw;
+    this.root.rotation.y = -k.yaw + k.spinTicks * Math.PI * 2 / 51;
     if (stage) {
       this.root.position.set(0, HEIGHT, 0);
       this.root.rotation.y = stage.angle;

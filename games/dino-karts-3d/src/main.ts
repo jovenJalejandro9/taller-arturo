@@ -7,6 +7,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Garage, finishBonus, lapPrize, type Inventory, type Slot } from './models/catalog';
 import { Kart, type Difficulty } from './physics/Kart';
 import { Championship, modes, type Mode } from './gameplay/championship';
+import { Race } from './gameplay/Race';
+import { items, type Item } from './gameplay/items';
 import { trackIds, type TrackId } from './track/tracks';
 import { Circuit } from './track/Circuit';
 import type { Quality } from './render/postfx';
@@ -53,12 +55,14 @@ async function startGame() {
     ? saved.quality : matchMedia('(pointer: coarse)').matches ? 'media' : 'alta';
   const garage = new Garage(saved, save);
   kart.equip(garage.equipped);
-  const scene = new Scene(document.querySelector('canvas')!, kart, boot.seed, quality, garage.equipped);
+  const field = new Race(kart, boot.seed);
+  const scene = new Scene(document.querySelector('canvas')!, kart, boot.seed, quality, garage.equipped, field);
+  field.reset(garage.equipped, scene.coins);
   const { ghost } = scene;
   loadRecord();
   let screen: Screen = 'MENU';
   let fps = 0, frames = 0, last = performance.now();
-  const controller = new Controller(toggle, (step, row) => {
+  const controller = new Controller(toggle, () => screen === 'PLAYING', (step, row) => {
     if (screen === 'MENU' && !ui.helping) {
       if (row === 'mode') return ui.race.cycleMode(step);
       if (row === 'track') return ui.race.cycleTrack(step);
@@ -66,7 +70,7 @@ async function startGame() {
     }
   });
   const ui = new Interface(manifest, kart, {
-    mode: () => mode, cup, ghost, chooseMode: setMode, chooseTrack: setTrack,
+    mode: () => mode, cup, ghost, field, chooseMode: setMode, chooseTrack: setTrack,
     garage, openGarage, refresh, rotate: delta => {
       scene.garage.drag(delta);
       if (boot.testMode) render();
@@ -145,8 +149,8 @@ async function startGame() {
       scene.garage.displayWing = false;
       scene.racer.equip(garage.equipped);
       scene.racer.reset();
-      kart.reset();
-      scene.coins.reset(kart);
+      field.reset(garage.equipped, scene.coins, next === 'PLAYING' ? mode : undefined, cup.round);
+      scene.syncPack();
       loadRecord();
       if (mode === 'timeTrial' && next === 'PLAYING') {
         ghost.start(kart);
@@ -173,8 +177,7 @@ async function startGame() {
   function finishRace() {
     if (mode === 'timeTrial') ghost.finish(kart, garage.equipped);
     if (mode === 'cup') {
-      const player = garage.equipped.driver;
-      cup.score([{ driver: player, ticks: kart.ticks }, ...cup.targets(kart, player)]);
+      cup.score(field.pack.map(({ loadout, k }) => ({ driver: loadout.driver, ticks: k.ticks })));
       if (cup.final) {
         scene.podium.show(cup.standing.map(row => row.driver), track.frame(7).center);
         return change('PODIUM');
@@ -184,7 +187,7 @@ async function startGame() {
   }
 
   function update(dt: number) {
-    const input = controller.read(screen === 'MENU' || screen === 'FINISHED' || screen === 'PODIUM');
+    const input = controller.read(screen === 'MENU' || screen === 'FINISHED' || screen === 'PODIUM', mode === 'split');
     if (screen === 'PODIUM') scene.podium.time += dt;
     if (screen === 'GARAGE') scene.garage.step(dt);
     if (screen !== 'PLAYING') {
@@ -192,17 +195,22 @@ async function startGame() {
       return;
     }
     const before = kart.completed;
-    kart.step(dt, input);
+    const collected = field.step(dt, input, scene.coins);
+    if (collected) garage.earn(collected);
     if (mode === 'timeTrial') ghost.sample(kart);
-    if (scene.coins.collect(kart, dt)) garage.earn(1);
     if (kart.completed > before) {
       garage.earn(lapPrize + (kart.finished ? finishBonus : 0));
       ui.lapReward();
-      if (!kart.finished) scene.coins.reset(kart);
     }
-    scene.racer.step(dt);
-    scene.camera.update(dt);
-    if (kart.finished) finishRace();
+    scene.step(dt);
+    if (!field.humansFinished) return;
+    if (mode === 'cup') {
+      // Resolve the remaining finish times with the same 60 Hz simulation.
+      // Bound the work per frame so even a long gap cannot block input.
+      for (let i = 0; i < 80 && !field.allFinished; ++i) field.step(dt, input, scene.coins);
+      if (!field.allFinished) return;
+    }
+    finishRace();
   }
 
   function render() {
@@ -227,25 +235,28 @@ async function startGame() {
     const k = kart, camera = scene.camera;
     return {
       game: 'dino-karts-3d', scene: screen, difficulty: k.difficulty, mode, trackIndex: trackIds.indexOf(track.id),
-      trackId: track.id, mirror: track.mirror, coinsInRace: k.coinsInRace, topSpeed: k.top, shortcuts: k.shortcuts, cutting: k.cutting,
+      trackId: track.id, mirror: track.mirror, cutting: k.cutting,
       cupRound: mode === 'cup' ? cup.round : 0, cupStanding: mode === 'cup' ? cup.standing.map(row => ({ ...row })) : [],
       winner: screen === 'PODIUM' ? cup.standing[0].driver : null,
-      lap: k.lap, completed: k.completed, gate: k.gate,
-      position: mode === 'cup' && k.finished ? cup.standing.findIndex(row => row.driver === garage.equipped.driver) + 1 : 1,
-      elapsedSeconds: k.ticks / 60,
-      speed: k.speed, slipAngle: k.slip * 180 / Math.PI, driftTier: k.tier, driftTicks: k.driftTicks,
-      airborne: k.airborne, gliding: k.gliding, pitch: k.pitch, roll: k.roll, wing: k.wing, yaw: k.yaw,
-      suspensionCompression: k.suspension.compression, contacts: k.suspension.contacts,
+      ...field.pack[0].state,
+      elapsedSeconds: k.ticks / 60, gate: k.gate,
+      slipAngle: k.slip * 180 / Math.PI, driftTicks: k.driftTicks,
+      pitch: k.pitch, roll: k.roll, suspensionCompression: k.suspension.compression,
       wheels: k.suspension.wheels.map(w => ({ compression: w.compression, normal: w.normal.toArray() })),
       surface: k.surface, ...garage.equipped, coins: garage.coins, unlocked: [...garage.unlocked],
       garageOpen: screen === 'GARAGE', preview: { ...garage.preview }, garageAngle: scene.garage.angle,
-      stats: { ...k.ratings }, pose: scene.racer.pose, item: null, postFx: scene.postFx.state, splitScreen: false, fps,
+      stats: { ...k.ratings }, pose: scene.racer.pose, postFx: scene.postFx.state, splitScreen: mode === 'split', fps,
       shadowSize: scene.shadowSize, particleCount: scene.particles.count, particles: { ...scene.particles.counts },
-      playerPos: k.p.clone(), velocity: k.v.clone(), rivals: [], ghostActive: ghost.active,
+      rivals: field.pack.filter(e => e.pilot).map(e => e.state), ghostActive: ghost.active,
+      p2: field.p2 ? { ...field.p2.state, camera: scene.secondCamera?.view.position.clone() } : null,
+      activeProjectiles: field.items.shots.map(o => ({ kind: o.kind, p: o.p.clone(), s: o.s, bounces: o.bounces,
+        target: field.pack.find(e => e.k === o.target)?.loadout.driver ?? null, velocity: o.velocity.clone() })),
+      boxes: field.items.boxes.map(b => ({ s: b.s, lane: b.lane, cooldown: b.cooldown / 60 })),
+      waves: field.items.waves.length,
       ghostRecord: ghost.record, ghostPos: ghost.active ? ghost.p.clone() : null, ghostWing: ghost.wing,
       ghostEquipment: ghost.equipment ? { ...ghost.equipment } : null,
-      progress: k.s, offset: k.offset, safe: k.safe, rescue: k.rescue, rescues: k.rescues,
-      boost: k.boost, boostTime: k.boostTime, thermal: k.thermal, rings: k.rings, landing: k.landing,
+      safe: k.safe, rescue: k.rescue,
+      boost: k.boost, boostTime: k.boostTime, thermal: k.thermal, landing: k.landing,
       camera: { roll: camera.roll.value, fov: camera.fov.value, anticipation: camera.lookAhead, yaw: camera.yaw.value },
       track: { length: track.length, lip: track.lip, bank: track.bank, ice: track.ice, boosts: [...track.boosts],
         gap: track.spec.gap, bridge: track.bridge,
@@ -253,11 +264,18 @@ async function startGame() {
     };
   }
   if (import.meta.env.DEV || boot.testMode) {
-    function place(s: number, speed: number, offset = 0) {
+    function place(s: number, speed: number, offset = 0, player = 1, yaw = 0) {
       if (screen !== 'PLAYING') change('PLAYING');
-      scene.racer.reset();
-      kart.place(track.wrap(s), speed, offset);
-      scene.camera.update(0);
+      const k = field.pack[player - 1]?.k;
+      if (!k) return;
+      k.place(track.wrap(s), speed, offset);
+      k.yaw += yaw;
+      k.gate = Math.floor(k.s * 8 / track.length) + 1;
+      field.rank();
+      if (player === 1) {
+        scene.racer.reset();
+        scene.camera.update(0);
+      } else if (player === 2) scene.secondCamera?.update(0);
       render();
     }
     const teleportToRamp = () => place(track.lip - 12, kart.top);
@@ -267,10 +285,27 @@ async function startGame() {
       change('PLAYING');
     };
     const finish = () => {
-      if (screen !== 'PLAYING') return;
-      garage.earn((3 - kart.completed) * lapPrize + finishBonus);
+      if (screen !== 'PLAYING' || field.humansFinished) return;
+      if (!kart.finished) garage.earn((3 - kart.completed) * lapPrize + finishBonus);
       kart.completed = 3;
-      finishRace();
+      if (field.p2) field.p2.k.completed = 3;
+      field.rank();
+      if (mode !== 'cup' || field.allFinished) finishRace();
+    };
+    const setSplitScreen = (enabled: unknown = true) => setMode(enabled ? 'split' : 'quick');
+    const giveItem = (value: unknown, player = 1) => {
+      const data = value as { item?: Item; player?: number };
+      const item = typeof value === 'string' ? value as Item : data?.item;
+      if (screen !== 'PLAYING' || !item || !items.includes(item) || mode === 'timeTrial') return;
+      field.pack[(data?.player ?? player) - 1]?.slot.give(item);
+      render();
+    };
+    const useItem = (value?: unknown) => {
+      const data = value as { player?: number; back?: boolean };
+      const actor = field.pack[(typeof value === 'number' ? value : data?.player ?? 1) - 1];
+      if (!actor || screen !== 'PLAYING') return;
+      field.items.use(actor, field.pack, value === 'back' || data?.back);
+      render();
     };
     const togglePostFx = (enabled?: boolean) => {
       scene.postFx.toggle(enabled);
@@ -290,11 +325,15 @@ async function startGame() {
       ui.garage.update();
     };
     const bridge = {
+      giveItem, useItem, setSplitScreen,
       openGarage, selectDriver, selectChassis, selectGlider, grantCoins,
       getState, advanceTime: (ms: number) => loop.advanceTime(ms), loadLevel, setTrack, setMode, finishRace: finish,
       setDifficulty, teleportToRamp, teleportToBank, setQuality, togglePostFx,
       triggerAction(action: string, payload?: unknown) {
         switch (action) {
+          case 'giveItem': giveItem(payload); break;
+          case 'useItem': useItem(payload); break;
+          case 'setSplitScreen': setSplitScreen(payload); break;
           case 'openGarage': openGarage(); break;
           case 'selectDriver': selectDriver(payload); break;
           case 'selectChassis': selectChassis(payload); break;
@@ -315,8 +354,10 @@ async function startGame() {
             break;
           case 'magma': scene.setMagma(payload === true); render(); break;
           case 'place': {
-            const { s, speed, offset } = payload as { s: number; speed: number; offset?: number };
-            place(s, speed, offset);
+            const { s, speed, offset, player, yaw } = payload as {
+              s: number; speed: number; offset?: number; player?: number; yaw?: number;
+            };
+            place(s, speed, offset, player, yaw);
           }
         }
       },

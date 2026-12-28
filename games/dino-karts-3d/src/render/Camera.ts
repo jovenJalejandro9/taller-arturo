@@ -48,8 +48,8 @@ export class ChaseCamera {
     this.target.set(k.p.x + 8 * Math.sin(yaw), k.p.y + (k.gliding ? 0.5 : -0.68) + grade * 9, k.p.z - 8 * Math.cos(yaw));
   }
 
-  compose(menu: boolean) {
-    const camera = this.view, w = innerWidth, h = innerHeight;
+  compose(menu: boolean, w = innerWidth, h = innerHeight) {
+    const camera = this.view;
     camera.aspect = w / h;
     if (menu) {
       const narrow = w / h < 1;
