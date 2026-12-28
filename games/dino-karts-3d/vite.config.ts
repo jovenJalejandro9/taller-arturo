@@ -2,8 +2,6 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
-  server: {
-    host: true,
-    port: 4173,
-  },
+  cacheDir: './node_modules/.vite',
+  server: { host: true, port: 4276, strictPort: true },
 });
