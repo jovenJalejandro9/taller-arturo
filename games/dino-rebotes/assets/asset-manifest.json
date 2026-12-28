@@ -1,0 +1,144 @@
+{
+  "generatedAt": "2026-12-26T23:33:52.913Z",
+  "game": "dino-rebotes",
+  "assets": [
+    {
+      "id": "bg_paper_world0",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world0.jpg",
+      "sizeBytes": 750506
+    },
+    {
+      "id": "bg_paper_world1",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world1.jpg",
+      "sizeBytes": 806476
+    },
+    {
+      "id": "bg_paper_world2",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world2.jpg",
+      "sizeBytes": 765594
+    },
+    {
+      "id": "bg_paper_world3",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world3.jpg",
+      "sizeBytes": 808673
+    },
+    {
+      "id": "bg_paper_world4",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world4.jpg",
+      "sizeBytes": 723739
+    },
+    {
+      "id": "bg_rebotes_cascada",
+      "kind": "background",
+      "path": "./assets/2d/bg_rebotes_cascada.jpg",
+      "sizeBytes": 600533
+    },
+    {
+      "id": "bg_rebotes_crater",
+      "kind": "background",
+      "path": "./assets/2d/bg_rebotes_crater.jpg",
+      "sizeBytes": 622018
+    },
+    {
+      "id": "bg_rebotes_cueva",
+      "kind": "background",
+      "path": "./assets/2d/bg_rebotes_cueva.jpg",
+      "sizeBytes": 602252
+    },
+    {
+      "id": "bg_vistas",
+      "kind": "background",
+      "path": "./assets/2d/bg_vistas.webp",
+      "sizeBytes": 492658
+    },
+    {
+      "id": "spr_dinos1",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos1.webp",
+      "sizeBytes": 458538
+    },
+    {
+      "id": "spr_dinos2",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos2.webp",
+      "sizeBytes": 687280
+    },
+    {
+      "id": "spr_dinos3",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos3.webp",
+      "sizeBytes": 445888
+    },
+    {
+      "id": "spr_dinos4",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos4.webp",
+      "sizeBytes": 531136
+    },
+    {
+      "id": "spr_dinos5",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_dinos5.webp",
+      "sizeBytes": 455960
+    },
+    {
+      "id": "spr_paper_bucket",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_bucket.png",
+      "sizeBytes": 159743
+    },
+    {
+      "id": "spr_paper_cannon",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_cannon.png",
+      "sizeBytes": 148827
+    },
+    {
+      "id": "spr_paper_crystal",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_crystal.png",
+      "sizeBytes": 43718
+    },
+    {
+      "id": "spr_paper_egg",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_egg.png",
+      "sizeBytes": 73684
+    },
+    {
+      "id": "spr_paper_host0",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host0.png",
+      "sizeBytes": 216252
+    },
+    {
+      "id": "spr_paper_host1",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host1.png",
+      "sizeBytes": 195562
+    },
+    {
+      "id": "spr_paper_host2",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host2.png",
+      "sizeBytes": 178879
+    },
+    {
+      "id": "spr_paper_host3",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host3.png",
+      "sizeBytes": 249264
+    },
+    {
+      "id": "spr_paper_host4",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host4.png",
+      "sizeBytes": 216218
+    }
+  ]
+}

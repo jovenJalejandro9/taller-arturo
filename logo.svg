@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 285">
+  <title>Arcade Jurásico de Arturo</title>
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".56" stop-color="#fff"/><stop offset="1" stop-color="#a1efff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fffca1"/><stop offset=".35" stop-color="#ffe948"/><stop offset="1" stop-color="#ffab0a"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#ff8268"/><stop offset=".3" stop-color="#ff514d"/><stop offset="1" stop-color="#e7194a"/>
+    </linearGradient>
+    <path id="a" d="M2 62 19 10C21 3 26 1 36 1S51 3 53 10L70 63Q74 76 60 77C50 78 48 73 46 65H25Q22 80 10 77-3 75 2 62ZM30 47H42L36 24Z"/>
+    <path id="r" d="M4 13Q4 2 15 2H36Q67 2 67 27 67 43 54 48L66 62C77 76 54 84 47 74L31 52H28V68C28 81 4 81 4 68ZM28 20V35H34C47 35 47 20 34 20Z"/>
+    <path id="c" d="M62 7C70 13 61 32 51 26 39 19 26 24 26 40S39 61 51 54C64 46 72 69 60 74 35 86 1 76 1 40 1 7 34-10 62 7Z"/>
+    <path id="d" d="M4 14Q4 2 16 2H33C55 2 70 14 70 40S55 78 31 78H16Q4 78 4 67ZM28 23V57H32C51 57 51 23 32 23Z"/>
+    <path id="e" d="M4 13Q4 2 15 2H54C65 2 65 22 54 22H28V30H49C60 30 60 48 49 48H28V57H54C67 57 67 78 54 78H15Q4 78 4 67Z"/>
+    <path id="j" d="M36 11C36-2 61-2 61 11V48C61 69 51 79 30 79 13 79 1 70 1 57 0 46 17 42 21 51 26 62 36 59 36 49Z"/>
+    <path id="u" d="M2 12C2-3 27-3 27 12V46Q27 57 36 57T45 46V12C45-3 70-3 70 12V46C70 68 57 79 36 79S2 68 2 46Z"/>
+    <path id="s" d="M56 5C68 11 59 29 48 24 26 15 19 26 34 30 57 35 65 41 65 56 65 80 31 86 6 73-5 67 5 49 15 54 36 64 48 55 35 51 12 45 3 41 3 25 3 3 29-6 56 5Z"/>
+    <path id="i" d="M3 11C3-3 30-3 30 11V68C30 82 3 82 3 68Z"/>
+    <path id="o" d="M1 40C1 14 16 0 38 0S76 14 76 40 61 80 38 80 1 66 1 40ZM26 40C26 64 51 64 51 40S26 16 26 40Z"/>
+    <g id="arcade" transform="translate(0 -5) scale(1 .94)">
+      <use xlink:href="#a" transform="translate(82 46) rotate(-8)"/>
+      <use xlink:href="#r" transform="translate(159 33) rotate(-5)"/>
+      <use xlink:href="#c" transform="translate(234 25) rotate(-3)"/>
+      <use xlink:href="#a" transform="translate(311 20) rotate(2)"/>
+      <use xlink:href="#d" transform="translate(392 23) rotate(5)"/>
+      <use xlink:href="#e" transform="translate(471 33) rotate(9)"/>
+    </g>
+    <g id="jurassic">
+      <use xlink:href="#j" transform="translate(12 131) rotate(-8)"/>
+      <use xlink:href="#u" transform="translate(82 121) rotate(-6)"/>
+      <use xlink:href="#r" transform="translate(161 112) rotate(-4)"/>
+      <use xlink:href="#a" transform="translate(243 106) rotate(-2)"/>
+      <path id="acute" d="M270 96 286 84C295 78 305 92 294 95L278 101Q267 103 270 96Z"/>
+      <use xlink:href="#s" transform="translate(326 104) rotate(2)"/>
+      <use xlink:href="#i" transform="translate(403 108) rotate(4)"/>
+      <use xlink:href="#c" transform="translate(451 111) rotate(6)"/>
+      <use xlink:href="#o" transform="translate(531 119) rotate(8)"/>
+    </g>
+    <g id="type"><use xlink:href="#arcade"/><use xlink:href="#jurassic"/></g>
+    <path id="twinkle" d="M0-15Q1-2 12 0 1 2 0 15-2 2-12 0-2-2 0-15Z"/>
+    <path id="star" d="M0-23Q3-23 9-9L23-6Q26-5 15 7L16 21Q14 24 0 16L-14 22Q-18 22-15 7L-24-4Q-26-8-9-9L-3-21Z"/>
+    <path id="ribbon" d="M173 201Q310 181 447 201Q454 202 453 209L448 253Q447 260 440 259Q310 243 180 259Q173 260 172 253L167 209Q166 202 173 201Z"/>
+  </defs>
+  <g stroke-linejoin="round" fill-rule="evenodd">
+    <g fill="#093870" stroke="#fff">
+      <use xlink:href="#type" stroke-width="24" y="9"/>
+      <use xlink:href="#type" stroke-width="23"/>
+      <use xlink:href="#star" transform="translate(54 74) rotate(-16)" stroke-width="15"/>
+      <use xlink:href="#star" transform="translate(567 66) rotate(14)" stroke-width="15"/>
+    </g>
+    <g stroke="#082f68" fill="#082f68" stroke-width="15">
+      <use xlink:href="#type" y="9"/>
+      <use xlink:href="#type"/>
+    </g>
+    <use xlink:href="#arcade" fill="#268fd7" y="5" stroke="#268fd7" stroke-width="1"/>
+    <use xlink:href="#arcade" fill="url(#ice)"/>
+    <use xlink:href="#acute" stroke="#082f68" stroke-width="8"/>
+    <use xlink:href="#jurassic" fill="#f06405" y="6" stroke="#f06405" stroke-width="2"/>
+    <use xlink:href="#jurassic" fill="url(#gold)" stroke="#ffed68" stroke-width="1.5"/>
+    <g fill="url(#gold)" stroke="#103670" stroke-width="6">
+      <use xlink:href="#star" transform="translate(54 74) rotate(-16)"/>
+      <use xlink:href="#star" transform="translate(567 66) rotate(14)"/>
+    </g>
+    <g fill="#fff">
+      <use xlink:href="#twinkle" x="125" y="56"/>
+      <use xlink:href="#twinkle" x="503" y="44"/>
+      <use xlink:href="#twinkle" x="106" y="132"/>
+      <use xlink:href="#twinkle" x="432" y="177"/>
+      <use xlink:href="#twinkle" x="554" y="138"/>
+      <path d="M48 124Q48 128 55 126L62 125Q67 124 64 120L52 121ZM186 122Q188 117 200 118L211 118Q215 115 209 114L185 116Q179 118 181 132Q184 135 185 128ZM340 118Q344 112 357 112Q363 108 353 108Q340 109 336 117Q336 122 340 118Z" opacity=".8"/>
+    </g>
+    <path d="M186 211 115 222 136 242 123 274 198 263 214 227 406 227 422 263 497 274 484 242 505 222 434 211Z" fill="#d41e48" stroke="#092e65" stroke-width="8"/>
+    <path d="m174 249 25 14-9-20m256 6-25 14 9-20" fill="#7e1d49"/>
+    <use xlink:href="#ribbon" stroke="#092e65" stroke-width="9" y="4"/>
+    <use xlink:href="#ribbon" stroke="#092e65" stroke-width="7" fill="url(#red)"/>
+    <path d="M176 207Q310 188 444 207" stroke="#ffa478" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <g fill="#fff389">
+      <use xlink:href="#star" transform="translate(200 228) scale(.5)"/>
+      <use xlink:href="#star" transform="translate(420 228) scale(.5)"/>
+    </g>
+    <text x="310" y="236" text-anchor="middle" fill="#fff" font-family="Arial Rounded MT Bold,Arial,sans-serif" font-weight="900" font-size="37" stroke="#fff" stroke-width="1.4">de Arturo</text>
+  </g>
+</svg>

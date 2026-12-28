@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 280">
+  <defs>
+    <radialGradient id="glow" cx=".49" cy=".64" r=".72">
+      <stop stop-color="#ffc0f9"/><stop offset=".45" stop-color="#a063fe"/><stop offset="1" stop-color="#4122ae"/>
+    </radialGradient>
+    <linearGradient id="crystal" x2=".8" y2="1">
+      <stop stop-color="#fff"/><stop offset=".25" stop-color="#7fefff"/><stop offset="1" stop-color="#6951ff"/>
+    </linearGradient>
+    <radialGradient id="ball" cx=".32" cy=".25" r=".8">
+      <stop stop-color="#fff"/><stop offset=".45" stop-color="#7dfaff"/><stop offset=".86" stop-color="#0989ff"/><stop offset="1" stop-color="#7468fb"/>
+    </radialGradient>
+    <g id="peg">
+      <circle r="16" fill="url(#ball)" stroke="#aaeaff" stroke-width="2"/>
+      <ellipse cx="-5" cy="-7" rx="6" ry="3" transform="rotate(-32 -5 -7)" fill="white"/>
+    </g>
+    <g id="gem">
+      <path d="M-19 0-19-74 0-96 19-74 19 0Z" fill="url(#crystal)"/>
+      <path d="M0-96-8-64 19-74Z" fill="white" opacity=".6"/>
+      <path d="M-8-64-4 0H19V-74Z" fill="#4739f6" opacity=".53"/>
+    </g>
+    <path id="flash" d="M0-15Q2-2 12 0Q2 1 0 15Q-2 1-12 0Q-2-2 0-15Z" fill="#fff"/>
+  </defs>
+  <rect width="400" height="280" fill="url(#glow)"/>
+  <path d="M15 7Q41 120 98 99Q144 100 177 279M307 110Q355 7 367 38T423 49" stroke="#f5c5ff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 12" fill="none"/>
+  <g fill="#dcc5ff">
+    <circle cx="116" cy="30" r="3"/><circle cx="51" cy="139" r="3"/><circle cx="158" cy="58" r="2"/><circle cx="275" cy="99" r="3"/><circle cx="369" cy="117" r="2"/><circle cx="285" cy="28" r="2"/><circle cx="53" cy="20" r="2"/>
+  </g>
+  <use xlink:href="#peg" x="85" y="99"/><use xlink:href="#peg" x="326" y="72"/>
+  <use xlink:href="#peg" transform="translate(309 170) scale(.8)"/>
+  <use xlink:href="#flash" x="99" y="47"/><use xlink:href="#flash" x="301" y="122"/><use xlink:href="#flash" x="126" y="152"/>
+  <use xlink:href="#flash" transform="translate(62 68) scale(.5)"/><use xlink:href="#flash" transform="translate(249 46) scale(.7)"/>
+  <path d="M0 230Q197 195 400 226V280H0Z" fill="#6939cb"/>
+  <ellipse cx="199" cy="234" rx="114" ry="13" fill="#3c208e" opacity=".7"/>
+  <use xlink:href="#gem" transform="translate(46 251) rotate(-13) scale(1.42)"/>
+  <use xlink:href="#gem" transform="translate(45 253) rotate(26) scale(.96)"/>
+  <use xlink:href="#gem" transform="translate(347 251) rotate(16) scale(1.37)"/>
+  <use xlink:href="#gem" transform="translate(342 252) rotate(-22) scale(.73)"/>
+  <use xlink:href="#gem" transform="translate(382 267) rotate(31) scale(1.26)"/>
+  <use xlink:href="#flash" x="65" y="201"/><use xlink:href="#flash" x="348" y="140"/>
+  <path d="M0 254 44 227 91 251 121 245 184 271 276 269 310 233 339 245 410 219 400 280H0Z" fill="#5030b0"/>
+</svg>
