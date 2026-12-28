@@ -96,7 +96,7 @@
     {
       "id": "M4",
       "title": "4 Circuitos 3D Épicos (Valle, Cueva, Playa, Cráter) + Copa Grand Prix + Modo Espejo + Contrarreloj Fantasma 3D",
-      "status": "ready_for_review",
+      "status": "verified",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts-3d/src/**",
