@@ -10,7 +10,7 @@ export const difficulties = {
 };
 export type Difficulty = keyof typeof difficulties;
 export interface Controls { steer: number; gas: number; brake: number; drift: boolean; pitch: number }
-export interface RaceInput extends Controls { use: boolean; back: boolean }
+export interface RaceInput extends Controls { use: boolean; back: boolean; tapGas?: boolean; rear?: boolean }
 const { clamp, damp } = MathUtils;
 const mini = [[0, 0], [0.22, 0.75], [0.32, 1.25], [0.42, 1.85]];
 
@@ -54,6 +54,10 @@ export class Kart {
   featherTicks = 0;
   bumps = 0;
   hits = 0;
+  rocketStart = false;
+  sputter = false;
+  rearView = false;
+  private backwards = 0;
   private hop = false;
   private driftHeld = false;
   private wingRate = 0;
@@ -61,7 +65,7 @@ export class Kart {
   private rollRate = 0;
   private reverse = false;
 
-  constructor(public track: Circuit, private readonly chime: () => void) {
+  constructor(public track: Circuit) {
     this.suspension = new Suspension(track);
     this.reset();
   }
@@ -93,6 +97,7 @@ export class Kart {
       (1 + this.coinsInRace * 0.012) * (this.starTicks ? 1.24 : 1) * (this.drafting ? 1.09 : 1);
   }
   get drafting() { return this.draftTicks >= 34; }
+  get wrongWay() { return this.backwards > 72; }
   private get assistedLaunch() {
     return this.difficulty === 'peque' && this.s >= this.track.lip - 36 && this.s < this.track.lip + this.track.spec.gap;
   }
@@ -112,6 +117,8 @@ export class Kart {
   }
 
   place(s: number, speed: number, offset = 0) {
+    this.rocketStart = this.sputter = this.rearView = false;
+    this.backwards = 0;
     this.starTicks = this.spinTicks = this.shieldTicks = this.draftTicks = this.featherTicks = 0;
     const f = this.track.frame(s);
     this.s = s;
@@ -157,6 +164,12 @@ export class Kart {
       this.v.x = Math.sin(this.yaw);
       this.v.z = -Math.cos(this.yaw);
     }
+  }
+
+  launch(armed: boolean, early: boolean) {
+    this.rocketStart = armed;
+    this.sputter = !armed && early && this.difficulty === 'maestro';
+    if (armed) this.accelerate(0.32, 1.15);
   }
 
   private accelerate(fraction: number, seconds: number) {
@@ -318,7 +331,6 @@ export class Kart {
         this.accelerate(0.35, ring.shortcut ? 2.45 : 0.92);
         this.rings++;
         this.ringFlash = 0.55;
-        this.chime();
       }
     }
     if (this.surface === 'boost' && !this.spinTicks && !this.airborne && !this.reverse && this.boost < 0.38) {
@@ -383,6 +395,13 @@ export class Kart {
     this.offset = offset;
     this.surface = this.track.surface(s, offset);
     this.progress(before);
+    // Measure travel, not the nose of a drifting or spinning kart.
+    const yaw = this.track.frame(s).yaw;
+    const forwardSpeed = this.v.x * Math.sin(yaw) - this.v.z * Math.cos(yaw);
+    this.backwards = !this.rescue && !this.spinTicks && !this.finished && forwardSpeed < -0.5
+      ? this.backwards + 1 : 0;
+    if (this.ticks >= 42) this.sputter = false;
+    if (!this.boost || this.ticks >= 68) this.rocketStart = false;
     if (this.starTicks) this.starTicks--;
     if (this.shieldTicks) this.shieldTicks--;
     if (this.spinTicks) this.spinTicks--;

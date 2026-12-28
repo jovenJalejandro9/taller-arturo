@@ -8,10 +8,11 @@ import {
 import type { State } from '../../src/main';
 import { testM4 } from './m4';
 import { testM5 } from './m5';
+import { testM6 } from './m6';
 import { Circuit } from '../../src/track/Circuit';
 
 const url = 'http://127.0.0.1:4276/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M5', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M6', 'screenshots');
 if (process.platform === 'darwin' && !process.env.CI) {
   test.use({ launchOptions: { args: ['--enable-gpu', '--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] } });
 }
@@ -27,7 +28,9 @@ test.afterAll(async () => { await server?.close(); });
 
 const state = async (page: Page) => await getGameState(page) as State;
 const shot = async (page: Page, name: string) => {
-  const invalid = await page.locator('button:visible, .arturo-pill:visible, .badge:visible, .status:visible, .race-coins:visible, .timing:visible, .standings:visible, .score-strip:visible, .rank:visible, .pane-status:visible').evaluateAll(nodes =>
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)));
+  const invalid = await page.locator('button:visible, .arturo-pill:visible, .badge:visible, .status:visible, .race-coins:visible, .timing:visible, .standings:visible, .score-strip:visible, .rank:visible, .pane-status:visible, .arcade:visible, .minimap:visible, .signal:visible, .lamps:visible').evaluateAll(nodes =>
     nodes.filter((n, i) => {
       const r = n.getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
@@ -86,6 +89,7 @@ test('Menú, cilindradas, memoria, conducción y pausa', async ({ page }) => {
   await waitForGameReady(page);
   expect((await state(page)).difficulty).toBe('aventurero');
   await page.getByTestId('game-menu-action').click();
+  await action(page, 'skipCountdown');
   await advance(page, 600);
   expect((await state(page)).speed).toBe(0);
   await page.keyboard.down('w');
@@ -105,6 +109,7 @@ test('Menú, cilindradas, memoria, conducción y pausa', async ({ page }) => {
   await page.getByText('Volver al menú').click();
   await page.getByTestId('difficulty-maestro').click();
   await page.getByTestId('game-menu-action').click();
+  await action(page, 'skipCountdown');
   await page.keyboard.down('ArrowUp');
   await advance(page, 2500);
   expect((await state(page)).speed).toBeCloseTo(38);
@@ -235,6 +240,7 @@ test.describe('Tablet', () => {
   test('Botones táctiles y acelerador manual', async ({ page }) => {
     await page.getByTestId('difficulty-aventurero').tap();
     await page.getByTestId('game-menu-action').tap();
+    await action(page, 'skipCountdown');
     const pedal = page.getByTestId('touch-ArrowUp');
     await pedal.dispatchEvent('pointerdown', { pointerType: 'touch' });
     await advance(page, 1600);
@@ -324,6 +330,7 @@ test.describe('Tablet vertical', () => {
   test('Selector y conducción asistida sin pedal', async ({ page }) => {
     await shot(page, 'm1-tablet-portrait-menu');
     await page.getByTestId('game-menu-action').tap();
+    await action(page, 'skipCountdown');
     await expect(page.getByTestId('touch-ArrowUp')).toBeHidden();
     await advance(page, 2850);
     await shot(page, 'm1-tablet-portrait');
@@ -336,6 +343,7 @@ for (const mode of ['aventurero', 'maestro']) {
   test('Vuelta libre con mando a ' + mode, async ({ page }) => {
     await page.getByTestId('difficulty-' + mode).click();
     await page.getByTestId('game-menu-action').click();
+    await action(page, 'skipCountdown');
     const path = new Circuit().frames.map(({ center: { x, z } }) => ({ x, z }));
     const race = await page.evaluate(points => {
       const debug = window.__GAME_DEBUG__!;
@@ -531,6 +539,7 @@ test.describe('M2 · Maqueta WebGL2', () => {
     test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
     test('Tablet en Media con controles en carrera', async ({ page }) => {
       await page.getByTestId('game-menu-action').tap();
+      await action(page, 'skipCountdown');
       await page.getByRole('button', { name: 'Pausa' }).tap();
       await page.getByRole('button', { name: 'Media' }).tap();
       await page.getByRole('button', { name: 'Continuar' }).tap();
@@ -612,6 +621,7 @@ test.describe('M3 · Garaje y articulación', () => {
     await action(page, 'selectChassis', 'inventado');
     await page.keyboard.press('Escape');
     await page.getByTestId('game-menu-action').click();
+    await action(page, 'skipCountdown');
     await advance(page, 46000);
     expect(await state(page)).toMatchObject({ completed: 1, coins: 10, chassis: 'clasico' });
     await advance(page, 44000);
@@ -823,6 +833,7 @@ test.describe('M3 · Garaje y articulación', () => {
       await button(page, '¡Listo!').tap();
       await shot(page, 'm3-tablet-portrait-menu');
       await page.getByTestId('game-menu-action').tap();
+      await action(page, 'skipCountdown');
       await advance(page, 2400);
       expect((await state(page)).speed).toBeCloseTo(24.96);
       await advance(page, 138000);
@@ -834,3 +845,4 @@ test.describe('M3 · Garaje y articulación', () => {
 
 test.describe('M4 · Circuitos y campeonato', () => testM4(state, shot));
 test.describe('M5 · Objetos, rivales y 2P', () => testM5(state, shot));
+test.describe('M6 · Audio, salida y Libro Pop-Up', () => testM6(state, shot));

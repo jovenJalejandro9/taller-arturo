@@ -333,6 +333,7 @@ export function testM5(state: (p: Page) => Promise<State>, shot: (p: Page, name:
     await expect(page.locator('.selector.mode')).toContainText('2 Jugadores');
     await page.getByTestId('difficulty-aventurero').click();
     await page.getByTestId('game-menu-action').click();
+    await action(page, 'skipCountdown');
     await page.keyboard.down('w');
     await advance(page, 850);
     const first = await state(page);

@@ -8,6 +8,7 @@ import { Garage, finishBonus, lapPrize, type Inventory, type Slot } from './mode
 import { Kart, type Difficulty } from './physics/Kart';
 import { Championship, modes, type Mode } from './gameplay/championship';
 import { Race } from './gameplay/Race';
+import { SoundEngine } from './audio/SoundEngine';
 import { items, type Item } from './gameplay/items';
 import { trackIds, type TrackId } from './track/tracks';
 import { Circuit } from './track/Circuit';
@@ -23,44 +24,32 @@ function readSave() {
   catch { return {}; }
 }
 
-function save(patch: Partial<Inventory & { quality: Quality; difficulty: Difficulty; mode: Mode; track: TrackId }>) {
+function save(patch: Partial<Inventory & { quality: Quality; difficulty: Difficulty; mode: Mode; track: TrackId; muted: boolean }>) {
   try { localStorage.setItem(key, JSON.stringify({ ...readSave(), ...patch })); }
   catch { /* Private browsing can disable storage. Keep the session playable. */ }
 }
 
 async function startGame() {
   const [manifest] = await Promise.all([loadAssetManifest(), RAPIER.init()]);
-  let audio: AudioContext | undefined;
-  function ringSound() {
-    if (!audio || audio.state !== 'running') return;
-    const oscillator = audio.createOscillator(), gain = audio.createGain();
-    const t = audio.currentTime;
-    oscillator.frequency.setValueAtTime(590, t);
-    oscillator.frequency.exponentialRampToValueAtTime(1640, t + 0.16);
-    gain.gain.setValueAtTime(0.09, t);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.33);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start();
-    oscillator.stop(t + 0.34);
-  }
-
   const saved = readSave();
+  const sound = new SoundEngine(manifest, saved.muted === true);
   let mode: Mode = Object.hasOwn(modes, saved.mode) ? saved.mode : 'quick';
   const cup = new Championship();
   let selected: TrackId = trackIds.includes(saved.track) ? saved.track : 'valle';
   let track = new Circuit(mode === 'cup' ? 'valle' : selected, mode === 'mirror');
-  const kart = new Kart(track, ringSound);
+  const kart = new Kart(track);
   if (levels.includes(saved.difficulty)) kart.difficulty = saved.difficulty;
   const quality = saved.quality === 'media' || saved.quality === 'alta'
     ? saved.quality : matchMedia('(pointer: coarse)').matches ? 'media' : 'alta';
   const garage = new Garage(saved, save);
   kart.equip(garage.equipped);
-  const field = new Race(kart, boot.seed);
+  const field: Race = new Race(kart, boot.seed, (id, source) => sound.cue(id, field, source));
   const scene = new Scene(document.querySelector('canvas')!, kart, boot.seed, quality, garage.equipped, field);
   field.reset(garage.equipped, scene.coins);
   const { ghost } = scene;
   loadRecord();
   let screen: Screen = 'MENU';
+  let rearOverride: boolean | undefined;
   let fps = 0, frames = 0, last = performance.now();
   const controller = new Controller(toggle, () => screen === 'PLAYING', (step, row) => {
     if (screen === 'MENU' && !ui.helping) {
@@ -75,8 +64,29 @@ async function startGame() {
       scene.garage.drag(delta);
       if (boot.testMode) render();
     },
-    toggle, quality, setQuality, choose: setDifficulty, home: () => change('MENU'),
+    toggle, toggleMute, muted: () => sound.muted, quality, setQuality, choose: setDifficulty, home: () => change('MENU'),
     press: (key, active) => controller.keys.setVirtualKey(key, active),
+  });
+
+  function toggleMute() {
+    sound.muted = !sound.muted;
+    if (!sound.muted && navigator.userActivation?.isActive !== false) sound.unlock(field);
+    sound.sync(screen, field);
+    save({ muted: sound.muted });
+    ui.updateMute();
+  }
+
+  for (const event of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
+    window.addEventListener(event, e => {
+      if (e instanceof PointerEvent && e.type === 'pointerdown' && e.pointerType !== 'mouse') return;
+      if (e.isTrusted) sound.unlock(field);
+    }, { capture: true, passive: true });
+  }
+  window.addEventListener('pointerdown', e => {
+    if (screen !== 'PLAYING' || kart.difficulty !== 'peque' || field.countdown !== 2 ||
+        e.target instanceof Element && e.target.closest('.pause')) return;
+    const second = field.p2 && (innerWidth > innerHeight ? e.clientX > innerWidth / 2 : e.clientY > innerHeight / 2);
+    field.pack[second ? 1 : 0].armed = true;
   });
 
   function loadRecord() {
@@ -137,8 +147,9 @@ async function startGame() {
     if (boot.testMode) render();
   }
 
-  function change(next: Screen) {
-    if (next === 'MENU' || next === 'GARAGE' || (next === 'PLAYING' && screen !== 'PAUSED')) {
+  function change(next: Screen, countdown = false) {
+    const newRace = next === 'PLAYING' && screen !== 'PAUSED';
+    if (next === 'MENU' || next === 'GARAGE' || newRace) {
       if (mode === 'cup') {
         if (next === 'PLAYING' && screen === 'FINISHED') cup.round++;
         else if (next !== 'PLAYING' || screen === 'PODIUM') cup.reset();
@@ -150,6 +161,8 @@ async function startGame() {
       scene.racer.equip(garage.equipped);
       scene.racer.reset();
       field.reset(garage.equipped, scene.coins, next === 'PLAYING' ? mode : undefined, cup.round);
+      field.grid(newRace && countdown);
+      rearOverride = undefined;
       scene.syncPack();
       loadRecord();
       if (mode === 'timeTrial' && next === 'PLAYING') {
@@ -160,6 +173,9 @@ async function startGame() {
       scene.camera.update(0);
     }
     screen = next;
+    sound.sync(screen, field);
+    if (newRace && field.countdown) sound.cue('light', field);
+    if (screen === 'PODIUM' || screen === 'FINISHED') sound.cue('finish', field);
     ui.show(screen);
     if (boot.testMode) render();
   }
@@ -167,11 +183,7 @@ async function startGame() {
   function toggle() {
     if (ui.helping) return;
     if (screen === 'GARAGE') return change('MENU');
-    if (screen !== 'PLAYING' && window.AudioContext && navigator.userActivation?.hasBeenActive) {
-      audio ??= new AudioContext();
-      if (audio.state === 'suspended') void audio.resume();
-    }
-    change(screen === 'PLAYING' ? 'PAUSED' : 'PLAYING');
+    change(screen === 'PLAYING' ? 'PAUSED' : 'PLAYING', true);
   }
 
   function finishRace() {
@@ -194,6 +206,14 @@ async function startGame() {
       if (screen !== 'PAUSED') scene.racer.step(dt);
       return;
     }
+    const light = field.countdown;
+    if (light) {
+      field.count(input);
+      if (field.countdown !== light) sound.cue('light', field);
+      return;
+    }
+    kart.rearView = !kart.finished && (rearOverride ?? !!input[0].rear);
+    if (field.p2) field.p2.k.rearView = !field.p2.k.finished && !!input[1].rear;
     const before = kart.completed;
     const collected = field.step(dt, input, scene.coins);
     if (collected) garage.earn(collected);
@@ -221,7 +241,10 @@ async function startGame() {
       frames = 0;
       last = now;
     }
-    if (screen === 'PLAYING') ui.update(scene.coins.flash > 0);
+    if (screen === 'PLAYING') {
+      sound.sync(screen, field);
+      ui.update(scene.coins.flash > 0);
+    }
     scene.draw(screen === 'MENU', screen === 'GARAGE' ? ui.garage.viewport.getBoundingClientRect() : undefined,
       screen === 'PODIUM' ? ui.race.podium.getBoundingClientRect() : undefined);
   }
@@ -229,6 +252,7 @@ async function startGame() {
   window.addEventListener('resize', () => { scene.resize(); render(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && screen === 'PLAYING' && !boot.testMode) change('PAUSED');
+    sound.sync(screen, field);
   });
   const loop = new FixedTimestepLoop({ onUpdate: update, onRender: render, manualOnly: boot.testMode, stepSeconds: 1 / 60 });
   function getState() {
@@ -239,6 +263,8 @@ async function startGame() {
       cupRound: mode === 'cup' ? cup.round : 0, cupStanding: mode === 'cup' ? cup.standing.map(row => ({ ...row })) : [],
       winner: screen === 'PODIUM' ? cup.standing[0].driver : null,
       ...field.pack[0].state,
+      countdown: field.countdown, go: field.go, muted: sound.muted, audioActive: sound.active, audio: sound.state,
+      minimapVisible: ui.minimapVisible,
       elapsedSeconds: k.ticks / 60, gate: k.gate,
       slipAngle: k.slip * 180 / Math.PI, driftTicks: k.driftTicks,
       pitch: k.pitch, roll: k.roll, suspensionCompression: k.suspension.compression,
@@ -264,8 +290,19 @@ async function startGame() {
     };
   }
   if (import.meta.env.DEV || boot.testMode) {
+    function skipCountdown() {
+      field.grid(false);
+      render();
+    }
+    function setRearView(value: unknown) {
+      if (screen !== 'PLAYING') return;
+      kart.rearView = value === true;
+      rearOverride = kart.rearView || undefined;
+      render();
+    }
     function place(s: number, speed: number, offset = 0, player = 1, yaw = 0) {
       if (screen !== 'PLAYING') change('PLAYING');
+      field.grid(false);
       const k = field.pack[player - 1]?.k;
       if (!k) return;
       k.place(track.wrap(s), speed, offset);
@@ -325,12 +362,16 @@ async function startGame() {
       ui.garage.update();
     };
     const bridge = {
+      skipCountdown, setRearView, toggleMute,
       giveItem, useItem, setSplitScreen,
       openGarage, selectDriver, selectChassis, selectGlider, grantCoins,
       getState, advanceTime: (ms: number) => loop.advanceTime(ms), loadLevel, setTrack, setMode, finishRace: finish,
       setDifficulty, teleportToRamp, teleportToBank, setQuality, togglePostFx,
       triggerAction(action: string, payload?: unknown) {
         switch (action) {
+          case 'skipCountdown': skipCountdown(); break;
+          case 'setRearView': setRearView(payload); break;
+          case 'toggleMute': toggleMute(); break;
           case 'giveItem': giveItem(payload); break;
           case 'useItem': useItem(payload); break;
           case 'setSplitScreen': setSplitScreen(payload); break;

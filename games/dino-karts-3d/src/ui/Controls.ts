@@ -22,7 +22,7 @@ export class Controller {
       if (!this.playing() && e.code === 'Enter') {
         this.starting = true;
         this.keys.endFrame();
-        if (!(e.target instanceof HTMLButtonElement)) this.toggle();
+        if (!(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) this.toggle();
       }
       if (e.code === 'KeyQ' || e.code === 'KeyE') this.choose(e.code === 'KeyQ' ? -1 : 1, 'mode');
       if (e.code === 'KeyZ' || e.code === 'KeyX') this.choose(e.code === 'KeyZ' ? -1 : 1, 'track');
@@ -64,6 +64,8 @@ export class Controller {
     this.lastUse[i] = pressed;
     return {
       gas: Math.max(gas, button(7), button(0)),
+      tapGas: this.keys.wasJustPressed(...(split ? [i ? 'ArrowUp' : 'KeyW'] : ['ArrowUp', 'KeyW'])),
+      rear: !!(down(i ? 'KeyL' : 'KeyR') || button(3)),
       brake: Math.max(brake, button(1)),
       steer: steer || axis(0) || button(15) - button(14),
       pitch: gas - brake || -axis(1),

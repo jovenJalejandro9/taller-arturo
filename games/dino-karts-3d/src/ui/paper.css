@@ -1,0 +1,161 @@
+:root {
+  --paper: #faf3e0;
+  --kraft: #bd8751;
+  --crease: #9c663a;
+  --pin: radial-gradient(circle closest-side, #fff4ad 8%, #ffdc61 42%, #d0850e 74%, #924a17 92%, transparent 100%);
+  --grain: repeating-linear-gradient(24deg,#ad663009 0 1px,transparent 1px 4px);
+}
+.arturo-card-box {
+  background: var(--grain), var(--paper);
+  border: .2em solid var(--ink);
+  box-shadow: 0 .28em #deb174, 0 .55em var(--crease), 0 .73em var(--ink), 0 1.24em 2em #18293565;
+}
+.arturo-card-box::before, .arturo-card-box::after { content: ''; pointer-events: none; position: absolute; }
+.arturo-card-box::before {
+  inset: .48em; border: 2px dashed #bb824c9e; border-radius: 1.35em;
+}
+.arturo-card-box::after {
+  inset: .82em;
+  background: var(--pin) left top, var(--pin) right top, var(--pin) left bottom, var(--pin) right bottom;
+  background-size: .84em .84em; background-repeat: no-repeat;
+}
+.start .arturo-card-box {
+  width: 30.5em; padding: 1.75em 1.85em 1.44em;
+  background: var(--grain), linear-gradient(110deg, #fffcf0, #faf3e0 62%, #f5e1bb);
+  border: .21em solid var(--ink); border-radius: 1.8em;
+  box-shadow: 0 .28em #deb174, 0 .55em var(--crease), 0 .73em var(--ink), 0 1.24em 2em #18293565;
+}
+.start { padding-left: 5vw; font-size: min(1.34vw, 2.12dvh); }
+.start h1 { margin-bottom: .48em; }
+.start .arturo-card-box .advice { color: #355062; text-shadow: none; font-size: .94em; }
+.start .race-settings { margin-bottom: 1.25em; }
+.start .selector.track { background: white; }
+.start .how:not(.open-garage) { background: var(--ink); }
+.start .menu-links { margin-top: 1.15em; }
+.start .difficulty:not([aria-pressed=true]) { background: #fffdf6; }
+[data-testid=race-panel] .arturo-card-box, .start .arturo-card-box { position: relative; }
+[data-testid=race-panel] .arturo-card-box { padding: 2.2em; }
+[data-testid=race-panel] h1 {
+  font-weight: 1000; font-style: italic; text-transform: uppercase; letter-spacing: -.045em;
+  text-shadow: 0 .066em #efbb56;
+}
+[data-testid=race-panel].cup .arturo-card-box { padding: 1.85em; }
+.standings table { border-radius: .7em; overflow: hidden; }
+.corner {
+  position: absolute; display: flex; right: max(2.4vw,env(safe-area-inset-right)); top: max(3.2dvh,env(safe-area-inset-top));
+  align-items: center; gap: .6em; font-size: clamp(14px, 1.36vw, 21px);
+}
+.arcade, .mute {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 2.8em; min-height: 42px; border-radius: 1.4em; border: .18em solid;
+  background: var(--grain), var(--paper); text-decoration: none; color: var(--ink); font-weight: 900;
+  box-shadow: inset 0 -.16em #eed0a6, 0 .2em var(--ink), 0 .3em .6em #14273652;
+}
+.arcade { padding: 0 1.05em; }
+.mute { width: 2.8em; min-width: 42px; padding: .5em; }
+.mute[hidden], .status[hidden] { display: none; }
+.mute[aria-pressed=true] { background: #ffda7c; }
+.mute svg { height: 100%; }
+[data-testid=race-panel] .mute { position: absolute; right: 1.6em; top: 1.6em; }
+.arcade:hover, .mute:hover { background: #ffe68f; }
+.minimap {
+  position: absolute; width: clamp(150px, 16vw, 260px); left: 2.3vw; bottom: 4dvh;
+  background: #102f43ce; border: .15em solid var(--paper); border-radius: 1.5em;
+}
+.signal:not(:empty), .launch-tip {
+  position: absolute; top: max(4.2rem, 9.5vh); left: 50%; transform: translateX(-50%) rotate(-3deg);
+  padding: .34em 1.18em; color: var(--ink); background: var(--gold); border: .16em solid var(--ink);
+  border-radius: .6em; font-size: 1.33em; line-height: 1.1; font-weight: 1000; white-space: nowrap;
+  box-shadow: inset 0 .1em #fff7, 0 .16em var(--ink); font-style: italic;
+}
+.signal.warning:not(:empty) { color: #fff; background: #cf3925; }
+.lights {
+  position: absolute; top: max(13dvh, 5em); left: 50%; transform: translateX(-50%) rotate(-2deg);
+  font-size: clamp(12px, min(1.6vw, 2.4dvh), 24px);
+}
+.lights.duo { top: 21dvh; z-index: 1; }
+.split :is(.score-strip, .pane-status, .item-slot, .pause) { z-index: 2; }
+.lamps {
+  display: flex; position: relative; gap: .45em; background: var(--grain), #21435a;
+  padding: .79em 1.42em; border: .26em solid var(--ink); border-radius: 1.82em;
+  box-shadow: 0 .32em var(--kraft), 0 .55em var(--ink), 0 .77em .8em #14273652;
+  outline: 2px dashed #f8ebca92; outline-offset: -.58em;
+}
+.lamps::before, .lamps::after {
+  content: ''; width: .89em; height: 42dvh; position: absolute; bottom: calc(100% - 1.2em);
+  left: 2.65em; background: var(--pin) center bottom / .89em .89em no-repeat,
+    repeating-linear-gradient(33deg,#90623a 0 3px,#cca275 3px 6px) center top / .35em 99% no-repeat;
+}
+.lamps::after { left: auto; right: 2.65em; }
+.lamps i {
+  display: grid; place-items: center; width: 1.52em; height: 1.52em; background: #132d40;
+  color: #70909c; font-size: 2.7em; font-weight: 1000; line-height: 1;
+  border-radius: 50%; box-shadow: inset 0 .09em #041b2c, 0 .04em #577183;
+}
+[data-light="3"] i:first-child, [data-light="2"] i:nth-child(2), [data-light="1"] i:last-child, [data-light="0"] i {
+  color: white; text-shadow: 0 .05em .03em #52282869; background: #f04e32;
+  box-shadow: inset 0 .1em #fffc, 0 0 0 .057em #fff9d9, 0 0 .48em #ff734a;
+}
+[data-light="2"] i:nth-child(2), [data-light="1"] i:last-child {
+  background: var(--gold); color: var(--ink); box-shadow: inset 0 .1em #fff8, 0 0 .4em #ffb82c;
+}
+[data-light="0"] i { background: #12b979; box-shadow: inset 0 .1em #cffb, 0 0 .4em #38feac; }
+.launch-tip { top: 99%; transform: translateX(-50%) rotate(2deg); }
+[data-light="0"] .launch-tip { font-size: 1.87em; }
+@media (prefers-reduced-motion: no-preference) {
+  .lights { animation: lower .32s ease-out; }
+  .signal:not(:empty), .launch-tip { animation: unfold .21s ease-out; }
+  @keyframes lower { from { translate: 0 -45dvh; } 76% { translate: 0 1.5dvh; } }
+  @keyframes unfold { from { scale: .8; } 74% { scale: 1.07; } }
+}
+@media (pointer: coarse), (max-width: 1099px) {
+  .minimap { bottom: calc(7dvh + clamp(64px, 9.5vw, 106px)); }
+}
+@media (max-aspect-ratio: 1/1) {
+  .start { padding: 0 0 3.6dvh; font-size: min(3vw, 1.48dvh); }
+  .start .arturo-card-box {
+    position: static; outline: 2px dashed #bb824c9e; outline-offset: -.78em;
+    background: var(--pin) left .8em top .8em / .9em .9em no-repeat,
+      var(--pin) right .8em top .8em / .9em .9em no-repeat,
+      var(--pin) left .8em bottom .8em / .9em .9em no-repeat,
+      var(--pin) right .8em bottom .8em / .9em .9em no-repeat, var(--grain), var(--paper);
+  }
+  .start .arturo-card-box::before, .start .arturo-card-box::after { display: none; }
+  .start h1 { font-size: min(13.5vw, 7.3dvh); top: 4dvh; }
+  .start h1 b { right: calc(50% - 5.32em); }
+  .corner { left: max(3vw,env(safe-area-inset-left)); right: 3vw; justify-content: space-between; }
+  .minimap { width: 19vw; }
+  .signal:not(:empty) { top: 11vh; }
+}
+@media (max-width: 620px) {
+  .start h1 { top: max(8.7dvh, 65px); font-size: min(13.5vw, 5.85dvh); }
+  .corner { top: max(1.6dvh,env(safe-area-inset-top)); }
+  .start .selector { height: 3.65em; }
+  .signal:not(:empty) { top: 8.5rem; font-size: 1.12em; }
+  .lights { top: 25dvh; font-size: 12px; }
+  .lights.duo { top: 12dvh; }
+  [data-testid=race-panel] .arturo-card-box { padding: 2em 1.35em; }
+  [data-testid=race-panel] .mute { right: 1.35em; }
+}
+@media (max-width: 620px), (max-height: 540px) {
+  .minimap { display: none; }
+}
+@media (max-height: 480px) {
+  .start { font-size: min(1.48vw, 2.85dvh); padding-left: 3vw; }
+  .start .arturo-card-box { padding: 1.2em 1.7em; }
+  .start h1 { font-size: 3.62em; margin-bottom: .46em; }
+  .start h1 b { right: 4.12em; }
+  .start .selector { height: 3.41em; }
+  .start .difficulty { padding: .5em .1em; }
+  .start .difficulty i { height: .86em; }
+  .start .difficulty span { margin-bottom: .18em; }
+  .start .arturo-btn { padding: .52em 1.2em; }
+  .start .menu-links { margin-top: .87em; }
+  .start .advice { display: none; }
+  [data-testid=race-panel] .arturo-card-box { padding: 1.4em 2em; }
+  [data-testid=race-panel].cup .arturo-card-box { font-size: 2.65dvh; }
+  .lights { top: 13dvh; font-size: 2.62dvh; }
+}
+@media (orientation: portrait) {
+  .lights.duo { top: 9dvh; font-size: 1.14dvh; }
+}

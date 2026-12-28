@@ -4,7 +4,10 @@ import type { Loadout } from '../models/catalog';
 import type { Mode } from './championship';
 import type { Coins } from './coins';
 import { Pilot } from './ai';
-import { Items, Slot } from './items';
+import { Items, Slot, type Item } from './items';
+
+export type RaceSound = (cue: Item | 'shellHit' | 'crack' | 'bump' | 'land' | 'ring' | 'coin' | 'box' |
+  'puff' | 'rocket' | 'finalLap', source: Kart) => void;
 
 const grid: Loadout[] = [
   { driver: 'chispa', chassis: 'libelula', glider: 'hoja' },
@@ -17,6 +20,11 @@ export class Entrant {
   readonly slot = new Slot();
   readonly lapTicks: number[] = [];
   position = 1;
+  armed = false;
+  holding = false;
+  early = false;
+
+  get finalLapNotice() { return this.k.completed === 2 && this.k.ticks - this.lapTicks[1] < 150; }
 
   constructor(readonly k: Kart, readonly loadout: Loadout, readonly pilot?: Pilot) {}
 
@@ -31,6 +39,8 @@ export class Entrant {
       item: slot.item, roulette: slot.roulette / 60, itemsUsed: slot.used, boxesCollected: slot.collected,
       spinout: k.spinTicks / 60, star: k.starTicks / 60, drafting: k.drafting, bumps: k.bumps, hits: k.hits,
       turbos: pilot?.turbos ?? 0, flights: pilot?.flights ?? 0,
+      rocketStart: k.rocketStart, rocketArmed: this.armed, sputter: k.sputter, wrongWay: k.wrongWay,
+      rearView: k.rearView, finalLapNotice: this.finalLapNotice,
     };
   }
 }
@@ -48,7 +58,7 @@ function draft(k: Kart, pack: Entrant[]) {
 
 // Equal and opposite impulses on the contact normal. Correct penetration
 // separately, also weighted by inverse mass, without injecting velocity.
-function contact(a: Kart, b: Kart) {
+function contact(a: Kart, b: Kart, sound: RaceSound) {
   if (a.finished || b.finished || a.rescue || b.rescue || Math.abs(a.p.y - b.p.y) > 1.65) return;
   const dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, distance = Math.hypot(dx, dz);
   if (distance >= 2.68) return;
@@ -66,6 +76,7 @@ function contact(a: Kart, b: Kart) {
     b.v.addScaledVector(n, impulse * mb);
     a.bumps++;
     b.bumps++;
+    if (closing > 1) sound('bump', a);
   }
   if (a.starTicks) b.spin();
   if (b.starTicks) a.spin();
@@ -75,9 +86,40 @@ export class Race {
   pack: Entrant[] = [];
   items: Items;
   private reserves: Kart[] = [];
+  private remaining = 0;
+  private launched = false;
 
-  constructor(private player: Kart, private seed: number) {
-    this.items = new Items(player.track, seed, false);
+  constructor(private player: Kart, private seed: number, private sound: RaceSound) {
+    this.items = new Items(player.track, seed, false, sound);
+  }
+
+  get countdown() { return Math.ceil(this.remaining / 60); }
+  get go() { return this.launched && this.player.ticks < 42; }
+
+  grid(enabled: boolean) {
+    this.remaining = enabled ? 180 : 0;
+    this.launched = false;
+    for (const e of this.pack) e.armed = e.holding = e.early = false;
+  }
+
+  // Only a new press while the second light is lit can arm a launch.
+  // A tap need not last until green, including on an auto-accelerating kart.
+  count(inputs: RaceInput[]) {
+    for (const [i, input] of inputs.entries()) {
+      const e = this.pack[i], down = input.gas > 0.3;
+      if (this.countdown === 2 && (input.tapGas || down && !e.holding)) e.armed = true;
+      e.holding = down;
+      e.early = down && (this.countdown === 3 || e.early);
+    }
+    if (--this.remaining) return;
+    this.launched = true;
+    for (const e of this.pack) {
+      if (e.pilot) continue;
+      e.k.launch(e.armed, e.early);
+      e.armed = false;
+      if (e.k.rocketStart) this.sound('rocket', e.k);
+      if (e.k.sputter) this.sound('puff', e.k);
+    }
   }
 
   get p2() { return this.pack[1]?.pilot ? undefined : this.pack[1]; }
@@ -91,7 +133,7 @@ export class Race {
     coins.reset(k, true);
     this.pack = [new Entrant(k, { ...loadout })];
     const race = !!mode && mode !== 'timeTrial';
-    this.items = new Items(track, this.seed, race);
+    this.items = new Items(track, this.seed, race, this.sound);
     if (!race) return;
     const sign = track.mirror ? -1 : 1;
     const split = mode === 'split';
@@ -99,7 +141,7 @@ export class Race {
     const others = grid.filter(o => o.driver !== loadout.driver);
     others.forEach((equipment, i) => {
       const second = split && i === 0;
-      const rival = this.reserves[i] ??= new Kart(track, () => {});
+      const rival = this.reserves[i] ??= new Kart(track);
       if (rival.track !== track) rival.setTrack(track);
       rival.difficulty = k.difficulty;
       rival.cpu = !second;
@@ -131,17 +173,24 @@ export class Race {
       if (k.finished) continue;
       k.difficulty = this.player.difficulty;
       const input = commands[i], lap = k.completed, flying = k.gliding;
+      const rings = k.rings, airborne = k.airborne;
       if (input.use) this.items.use(e, pack, input.back);
       k.step(dt, input);
       if (e.pilot && !flying && k.gliding) e.pilot.flights++;
-      if (coins.collect(k, dt, i === 0) && !e.pilot) collected++;
+      if (rings !== k.rings) this.sound('ring', k);
+      if (airborne && !k.airborne && k.landing) this.sound('land', k);
+      if (coins.collect(k, dt, i === 0) && !e.pilot) {
+        collected++;
+        this.sound('coin', k);
+      }
       if (k.completed > lap) {
         e.lapTicks.push(k.ticks);
+        if (!e.pilot && k.completed === 2) this.sound('finalLap', k);
         if (!k.finished) coins.reset(k, i === 0);
       }
     }
     for (let i = 0; i < pack.length; i++) {
-      for (let j = i + 1; j < pack.length; j++) contact(pack[i].k, pack[j].k);
+      for (let j = i + 1; j < pack.length; j++) contact(pack[i].k, pack[j].k, this.sound);
     }
     this.rank();
     this.items.step(pack, dt);

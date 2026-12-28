@@ -149,3 +149,38 @@ Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M5
 Se revisaron las 59 imágenes. Las dos mitades muestran la pista y el piloto correspondiente. Los marcadores y controles dejan visible el área de conducción y caben sin solaparse en los tamaños probados.
 
 Siguiente paso para Alex y Gemini. Auditar el diff, el informe y las capturas antes de marcar M5 como `verified` e integrar la rama.
+
+## 2026-12-28 · M6 listo para revisión
+
+Los cinco modos arrancan con el semáforo de cartulina y cuatro tonos ascendentes. Pulsa gas al ver el 2 para salir con impulso, chispas y llamarada arcoíris. En Peque basta con tocar la pantalla o el lado propio en 2P. En Maestro, mantener gas desde el 3 produce un bufido de humo. La vuelta final tiene aviso, jingle y percusión adicional. La meta y el podio tienen fanfarria.
+
+El sonido sigue la velocidad, el salto, los tres niveles de derrape, el turbo, la estrella y el planeador. Los objetos, las monedas, los aros y los golpes tienen efectos propios. El audio se activa tras un gesto y se silencia desde el menú o la pausa. El ajuste sobrevive a la recarga. El tema procedimental original funciona sin descargas ni voces. Se pueden añadir pistas estéreo de menú y circuito desde el manifiesto.
+
+El menú incluye el enlace «← Arcade». Menú, pausa y resultados comparten cartulina crema, costuras, remaches y cantos de kraft. El minimapa sigue a los cuatro pilotos o al fantasma y se oculta en 2P y pantallas pequeñas. Para mirar atrás, mantén R, L con J2 o Y en el mando. El aviso «¡Al revés!» aparece tras más de 1,2 s de marcha en sentido contrario.
+
+El puente expone `countdown`, `go`, `rocketArmed`, `rocketStart`, `sputter`, `finalLapNotice`, `wrongWay`, `rearView`, `muted`, `audioActive`, `audio` y `minimapVisible`. Las acciones `skipCountdown`, `toggleMute` y `setRearView(boolean)` funcionan directamente y a través de `triggerAction`.
+
+### Verificación del juego
+
+- Pasaron `npm -w games/dino-karts-3d run typecheck` y `npm -w games/dino-karts-3d run build`. Vite emitió el aviso de tamaño documentado en el plan.
+- `SHOT_DIR=/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M6/screenshots npx playwright test games/dino-karts-3d/tests/e2e` pasó 61 de 61 pruebas, las 50 de M1–M5 y 11 de M6, en Chromium en el puerto 4276 con `?testMode=true&seed=12345`. Sin errores de consola del juego, página, peticiones ni WebGL.
+- Un analizador de Web Audio comprobó la señal y el silencio en la salida del mezclador. Se probó la carga de las entradas de menú y Playa con audio PCM estéreo generado por la prueba y el regreso al tema procedimental en Cráter. También se comprobaron los umbrales de salida y marcha atrás, la congelación de la parrilla y el fantasma, la pausa, los dos retrovisores, la rotación de pantalla y el podio móvil.
+- La medición adicional con `M6_PROFILE=1` y `--grep "Rendimiento con audio"` pasó en Chromium con ANGLE/Metal en Mac. Tras 30 fotogramas de calentamiento medimos 180 intervalos con audio, cuatro karts, HUD y un paso fijo por fotograma. La última ejecución dio 60,0 FPS y un percentil 95 de 16,7 ms en los cuatro tamaños, Alta a 1280 × 720 y Media a 1024 × 768, 768 × 1024 y 390 × 844. La tablet y el móvil se emularon. Queda por comprobar el sonido y el rendimiento sostenido en iPad físico.
+
+### Capturas revisadas
+
+Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M6/screenshots/`.
+
+| Vista | Archivos |
+|---|---|
+| Menú y pausa | `m6-menu-final.png`, `m6-pause.png`, `m6-tablet-menu.png` |
+| Semáforo y dos salidas | `m6-countdown.png`, `m6-rocket-start.png`, `m6-split.png` |
+| Mapa y conducción | `m6-minimap-race-final.png`, `m6-ghost.png`, `m6-rear.png`, `m6-wrong-way.png` |
+| Tablet | `m6-tablet.png`, `m6-tablet-portrait.png` |
+| Móvil vertical | `m6-mobile-menu.png`, `m6-mobile-launch.png`, `m6-mobile.png`, `m6-mobile-pause.png`, `m6-mobile-split.png`, `m6-mobile-podium.png` |
+| Móvil horizontal | `m6-mobile-landscape-menu.png`, `m6-mobile-landscape.png`, `m6-landscape-podium.png` |
+| Regresión | Las 59 vistas de M1–M5 enumeradas en las secciones anteriores |
+
+Se revisaron las 80 capturas. El canvas tiene contenido, el piloto y las señales son legibles y los controles permanecen dentro del área visible. En pantalla partida se distinguen ambas cámaras y el separador queda detrás del semáforo.
+
+Siguiente paso para Alex y Gemini. Auditar el diff, el informe y las capturas antes de marcar M6 como `verified` e integrar la rama. La tarjeta del Hub queda fuera de este hito.

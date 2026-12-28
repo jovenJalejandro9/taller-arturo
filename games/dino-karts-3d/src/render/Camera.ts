@@ -54,9 +54,19 @@ export class ChaseCamera {
     if (menu) {
       const narrow = w / h < 1;
       camera.position.set(-4.3, 2.45, -5.85).add(this.kart.p);
-      camera.fov = narrow ? Math.max(79, 35 / camera.aspect) : Math.max(36, 51 / camera.aspect);
+      camera.fov = narrow ? Math.max(79, 35 / camera.aspect) : Math.max(36, 57 / camera.aspect);
       camera.lookAt(this.kart.p.x, this.kart.p.y + 0.58, this.kart.p.z);
       camera.setViewOffset(w, h, narrow ? 0 : -0.226 * w, narrow ? 0.122 * h : -0.053 * h, w, h);
+    } else if (this.kart.rearView && !this.kart.finished) {
+      // Compose from the nose, leaving the forward camera springs running.
+      const k = this.kart, dir = new Vector3(Math.sin(k.yaw), 0, -Math.cos(k.yaw));
+      camera.clearViewOffset();
+      camera.fov = 63 + Math.max(0, 1 - camera.aspect) * 18;
+      camera.position.copy(k.p).addScaledVector(dir, 7.8);
+      camera.position.y += k.gliding ? 5.9 : 4.2;
+      const target = k.p.clone().addScaledVector(dir, -9);
+      target.y += k.gliding ? 0 : k.track.frame(k.s - 9).center.y - k.track.frame(k.s).center.y - 0.8;
+      camera.lookAt(target);
     } else {
       camera.clearViewOffset();
       camera.fov = this.fov.value + Math.max(0, 1 - camera.aspect) * 18;

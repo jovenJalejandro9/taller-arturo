@@ -116,6 +116,8 @@ class Pane {
     this.gas.textContent = k.gliding ? 'Subir' : 'Gas';
     this.brake.textContent = k.gliding ? 'Bajar' : 'Freno';
     this.message.textContent = k.finished ? '¡Meta! · ' + e.position + '.º' : k.rescue ? '¡Al rescate!' :
+      k.wrongWay ? '¡Al revés!' : e.finalLapNotice ? '¡Vuelta final!' : k.rocketStart ? '¡Salida turbo!' :
+      e.armed ? '¡Turbo listo!' : k.rearView ? 'Retrovisor' :
       k.spinTicks ? '¡Trompo!' : k.starTicks ? '¡Estrella!' : k.drafting ? '¡Rebufo!' :
       k.tier ? 'Turbo ' + 'I'.repeat(k.tier) : k.boost ? '¡Turbo!' : difficulties[k.difficulty].cc + ' cc';
   }

@@ -4,7 +4,7 @@ import { waterLevel } from './shaders';
 
 // Each population has a fixed budget. The GPU evaluates trajectories from
 // the simulation clock and instance ID, even after a large advanceTime().
-const budgets = { dust: 28, grass: 42, ice: 38, sparks: 100, rainbow: 96, core: 14, confetti: 90, lines: 38, spray: 88 };
+const budgets = { dust: 28, grass: 42, ice: 38, sparks: 100, rainbow: 96, core: 14, confetti: 90, lines: 38, spray: 88, puff: 22 };
 type Effect = keyof typeof budgets;
 const vertex = /* glsl */`
   uniform float t, level, roll, pitch, burst, seed, speed;
@@ -32,6 +32,11 @@ const vertex = /* glsl */`
       gl_Position = vec4(xy, -0.99, 1.);
       color = vec3(1., 0.94, 0.66);
       return;
+    } else if (kind == PUFF) {
+      float life = clamp((t - a * 0.21) / 0.48, 0., 1.);
+      center = vec3(side * (0.57 + b * life), -0.14 + life * (0.35 + c * 1.8), 1.72 + (1.3 + b) * life);
+      p *= (0.135 + c * 0.19) * sin(life * 3.14159);
+      color = vec3(0.63 + b * 0.43, 0.6 + b * 0.43, 0.55 + b * 0.43) * (1. + normal.y * 0.25);
     } else if (kind == SPRAY) {
       float r = 2.6 + c + age * 0.9;
       center = vec3(side * 21., sin(age * 3.1416) * (0.35 + b), 12.5 * (mod(floor(i * 0.5), 2.) * 2. - 1.));
@@ -116,7 +121,9 @@ export class Particles {
         },
         transparent: name === 'lines', depthWrite: name !== 'lines',
       });
-      const mesh = new T.InstancedMesh(name === 'confetti' ? new T.BoxGeometry(2, 2, 2) : diamond, material, budgets[name]);
+      const shape = name === 'confetti' ? new T.BoxGeometry(2, 2, 2) :
+        name === 'puff' ? new T.DodecahedronGeometry(1) : diamond;
+      const mesh = new T.InstancedMesh(shape, material, budgets[name]);
       mesh.frustumCulled = false;
       if (name === 'spray') {
         mesh.position.y = waterLevel;
@@ -149,7 +156,7 @@ export class Particles {
     const active: Record<Effect, boolean> = {
       dust: rolling && (k.surface === 'road' || k.surface === 'ramp'),
       grass: rolling && k.surface === 'grass', ice: rolling && k.surface === 'ice',
-      sparks: rolling && k.tier > 0, core: boost, rainbow: boost,
+      sparks: rolling && k.tier > 0 || k.rocketStart, core: boost, rainbow: boost, puff: k.sputter,
       confetti: !k.rescue && (k.ringFlash > 0 || k.spinTicks > 20), lines: local && (boost || k.speed > 36),
       spray: water && Math.abs(k.p.x) < 70 && Math.abs(k.p.z) < 52,
     };
@@ -163,7 +170,7 @@ export class Particles {
       const u = mesh.material.uniforms;
       u.t.value = k.ticks / 60;
       u.speed.value = k.speed;
-      u.level.value = k.tier;
+      u.level.value = k.rocketStart ? 2 : k.tier;
       u.pitch.value = Math.sin(k.pitch);
       u.roll.value = Math.sin(k.roll);
       u.burst.value = k.spinTicks > 20 ? 1 - (k.spinTicks - 20) / 31 : 1 - k.ringFlash / 0.55;
