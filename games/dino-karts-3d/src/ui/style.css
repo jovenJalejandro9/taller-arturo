@@ -148,3 +148,18 @@ button:active { scale: .96; }
   .arturo-touch-group { gap: 1.5vw; }
   .arturo-touch-btn { width: 16vw; height: 16vw; }
 }
+.quality:not([hidden]) {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: .55em;
+  max-width: 18em; margin: 0 auto 1.55em; font-weight: 850;
+}
+.quality span { grid-column: 1 / -1; }
+.quality button {
+  background: var(--paper); border: 3px solid; border-radius: 1em;
+  padding: .62em; min-height: 46px; box-shadow: 0 3px var(--ink);
+}
+.quality button[aria-pressed=true] { background: var(--gold); box-shadow: inset 0 0 0 3px #ffef98, 0 3px var(--ink); }
+@media (max-height: 480px) {
+  [data-testid=race-panel] .arturo-card-box { padding: .6em; font-size: 13px; }
+  [data-testid=race-panel] h1 { font-size: 2em; }
+  [data-testid=race-panel] :is(.how, p, .quality) { margin: .6em auto; }
+}

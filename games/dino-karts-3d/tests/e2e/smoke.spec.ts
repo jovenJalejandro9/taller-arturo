@@ -9,7 +9,7 @@ import type { State } from '../../src/main';
 import { Circuit } from '../../src/track/Circuit';
 
 const url = 'http://127.0.0.1:4276/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M1', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M2', 'screenshots');
 if (process.platform === 'darwin' && !process.env.CI) {
   test.use({ launchOptions: { args: ['--enable-gpu', '--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] } });
 }
@@ -356,3 +356,183 @@ for (const mode of ['aventurero', 'maestro']) {
     expect(race.result.rescues).toBe(0);
   });
 }
+
+test.describe('M2 · Maqueta WebGL2', () => {
+  test('Calidad de pausa, mapa de sombras y persistencia sin mover el kart', async ({ page }) => {
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'teleportToBank');
+    const before = await state(page);
+    expect(before.postFx).toEqual({ enabled: true, quality: 'alta', bloom: true, tiltShift: true });
+    expect(before.shadowSize).toBe(2048);
+    await page.getByRole('button', { name: 'Pausa' }).click();
+    await page.getByRole('button', { name: 'Media' }).click();
+    await expect(page.getByRole('button', { name: 'Media' })).toHaveAttribute('aria-pressed', 'true');
+    await shot(page, 'm2-pause');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    const medium = await state(page);
+    expect(medium.shadowSize).toBe(1024);
+    expect(medium.playerPos).toEqual(before.playerPos);
+    expect(medium.velocity).toEqual(before.velocity);
+    await page.reload();
+    await waitForGameReady(page);
+    expect((await state(page)).postFx.quality).toBe('media');
+    expect((await state(page)).difficulty).toBe('aventurero');
+    await page.evaluate(() => {
+      const debug = window.__GAME_DEBUG__! as NonNullable<typeof window.__GAME_DEBUG__> & {
+        setQuality(q: string): void; togglePostFx(): void;
+      };
+      debug.setQuality('alta');
+      debug.togglePostFx();
+    });
+    const direct = await state(page);
+    expect(direct.postFx).toEqual({ enabled: false, quality: 'alta', bloom: false, tiltShift: false });
+    expect(direct.shadowSize).toBe(2048);
+    await action(page, 'togglePostFx', true);
+    expect((await state(page)).postFx).toEqual(before.postFx);
+  });
+
+  test('Relieve kraft, costuras y partículas de cada superficie', async ({ page }) => {
+    const { track } = await state(page);
+    const drive = async (s: number, offset = 0) => {
+      await action(page, 'place', { s, speed: 22, offset });
+      await advance(page, 150);
+      const frame = await state(page);
+      expect(frame.particleCount).toBe(Object.values(frame.particles).reduce((a, b) => a + b, 0));
+      return frame;
+    };
+    const road = await drive(track.bank, -7);
+    expect(road.particles.dust).toBeGreaterThan(0);
+    await action(page, 'inspect', 'track');
+    await shot(page, 'm2-pbr-track-closeup');
+    await action(page, 'inspect', null);
+    const grass = await drive(15, 12);
+    expect(grass.particles.grass).toBeGreaterThan(0);
+    expect(grass.particles.dust).toBe(0);
+    const ice = await drive(track.ice);
+    expect(ice.particles.ice).toBeGreaterThan(0);
+    expect(ice.particles.grass).toBe(0);
+    await shot(page, 'm2-ice');
+    const boost = await drive(track.boosts[0]);
+    expect(boost.particles.ice).toBe(0);
+    expect(boost.particles.rainbow).toBeGreaterThan(0);
+    expect(boost.particles.core).toBeGreaterThan(0);
+    expect(boost.particles.lines).toBeGreaterThan(0);
+    await advance(page, 350);
+    await shot(page, 'm2-turbo');
+  });
+
+  test('Derrape luminoso en tres colores y efecto óptico real en pantalla', async ({ page }) => {
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'teleportToBank');
+    await page.keyboard.down('ArrowUp');
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.down('Space');
+    for (const [tier, ms] of [[1, 800], [2, 900], [3, 950]]) {
+      await advance(page, ms);
+      await page.keyboard.up('ArrowRight');
+      const drift = await state(page);
+      expect(drift.driftTier).toBe(tier);
+      expect(drift.particles.sparks).toBeGreaterThan(0);
+    }
+    await shot(page, 'm2-bloom-drift-sparks');
+    // Read the same GPU frame synchronously with/without the passes. The
+    // focused middle band receives bloom, the distant skyline also blurs.
+    const delta = await page.evaluate(() => {
+      const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      function pixels(enabled: boolean) {
+        window.__GAME_DEBUG__!.triggerAction!('togglePostFx', enabled);
+        const data = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        return data;
+      }
+      const raw = pixels(false), fx = pixels(true);
+      let halo = 0, blur = 0;
+      for (let i = 0; i < fx.length; i += 4) {
+        const y = i / fx.length, x = (i / 4 % w) / w;
+        if (y > 0.22 && y < 0.42 && x > 0.25 && x < 0.75 && fx[i + 2] > raw[i + 2] + 8) halo++;
+        if (y > 0.78 && Math.abs(fx[i] - raw[i]) > 18) blur++;
+      }
+      return { halo, blur };
+    });
+    expect(delta.halo).toBeGreaterThan(400);
+    expect(delta.blur).toBeGreaterThan(400);
+    await page.keyboard.up('Space');
+    await advance(page, 180);
+    const release = await state(page);
+    expect(release.particles.sparks).toBe(0);
+    expect(release.particles.rainbow).toBeGreaterThan(0);
+  });
+
+  test('Agua con espuma, pilares y variante de magma animada', async ({ page }) => {
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'place', { s: 44, speed: 0, offset: -6 });
+    await action(page, 'inspect', 'bridge');
+    // Keep the inspection camera fixed. Check that the channel is visible
+    // and that each shader changes pixels as the simulation advances.
+    const sample = (magma: boolean) => page.evaluate(active => {
+      const debug = window.__GAME_DEBUG__!;
+      const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+      const w = 240, h = 200;
+      function read() {
+        const data = new Uint8Array(w * h * 4);
+        gl.readPixels(290, 90, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        return data;
+      }
+      debug.triggerAction!('magma', active);
+      const before = read();
+      debug.advanceTime(700);
+      const after = read();
+      let cyan = 0, hot = 0, motion = 0;
+      for (let i = 0; i < before.length; i += 4) {
+        if (after[i + 2] - after[i] > 45) cyan++;
+        if (after[i] > 230 && after[i] - after[i + 2] > 48) hot++;
+        if (Math.abs(after[i] - before[i]) > 12) motion++;
+      }
+      return { cyan, hot, motion };
+    }, magma);
+    const water = await sample(false);
+    expect(water.cyan).toBeGreaterThan(9000);
+    expect(water.motion).toBeGreaterThan(800);
+    expect((await state(page)).particles.spray).toBeGreaterThan(0);
+    await shot(page, 'm2-water-bridge-shader');
+    const lava = await sample(true);
+    expect(lava.hot).toBeGreaterThan(900);
+    expect(lava.motion).toBeGreaterThan(800);
+    expect((await state(page)).particles.spray).toBe(0);
+    await shot(page, 'm2-magma');
+    await action(page, 'magma', false);
+    expect((await state(page)).particles.spray).toBeGreaterThan(0);
+  });
+
+  test('Planeador en foco y confeti al atravesar el aro', async ({ page }) => {
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'teleportToRamp');
+    await advance(page, 780);
+    const flight = await state(page);
+    expect(flight.gliding).toBe(true);
+    expect(flight.particles.dust + flight.particles.confetti).toBe(0);
+    await shot(page, 'm2-tiltshift-glider-vista');
+    await advance(page, 500);
+    const ring = await state(page);
+    expect(ring.rings).toBe(1);
+    expect(ring.particles.confetti).toBeGreaterThan(0);
+    await shot(page, 'm2-confetti');
+    await advance(page, 2000);
+    expect((await state(page)).particles.confetti).toBe(0);
+  });
+
+  test.describe('Calidad táctil', () => {
+    test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+    test('Tablet en Media con controles en carrera', async ({ page }) => {
+      await page.getByTestId('game-menu-action').tap();
+      await page.getByRole('button', { name: 'Pausa' }).tap();
+      await page.getByRole('button', { name: 'Media' }).tap();
+      await page.getByRole('button', { name: 'Continuar' }).tap();
+      await advance(page, 5800);
+      expect((await state(page)).shadowSize).toBe(1024);
+      await expect(page.getByTestId('touch-Space')).toBeVisible();
+      await shot(page, 'm2-tablet');
+    });
+  });
+});
