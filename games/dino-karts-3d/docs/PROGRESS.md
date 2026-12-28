@@ -57,3 +57,34 @@ Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M2
 En las 18 capturas se comprobó el contenido del canvas y la legibilidad del kart, del HUD y de los controles visibles. Sin recortes ni solapes de interfaz en escritorio, tablet horizontal ni tablet vertical. Las tomas de primer plano y del puente usan cámaras de inspección. El resto usa las vistas de juego.
 
 Siguiente paso para Alex y Gemini. Auditar el diff, el informe y las capturas antes de marcar M2 como `verified` e integrar la rama.
+
+## 2026-12-28 · M3 listo para revisión
+
+El botón **Garaje** del menú abre una peana de kraft que se puede girar con el ratón o el dedo. Permite combinar Rex, Chispa, Ola y Trini con cinco chasis y tres planeadores. Las barras de Velocidad, Giro, Turbo y Peso reflejan el ajuste del piloto y el chasis. Las piezas bloqueadas se pueden probar antes de comprarlas. El saldo, las compras y el equipo se guardan en `arturo_dino_karts_3d_v1`. Cada carrera de tres vueltas da 45 monedas.
+
+En carrera, la mirada y el torso siguen la curva, las manos sujetan el volante, las cuatro ruedas siguen la suspensión y los escapes retroceden al impulsar. La cola, el pañuelo y los adornos reaccionan al salto y al viento. Los pilotos levantan los brazos y abren la mandíbula al recibir un impulso, desplegar el ala y cruzar la meta. Las tres alas pliegan sus paneles y varillas con una bisagra elástica. En meta se ven el piloto y las monedas ganadas.
+
+El puente expone `driver`, `chassis`, `glider`, `coins`, `unlocked`, `garageOpen`, `garageAngle`, `preview`, `stats` y `pose`. Admite `openGarage`, `selectDriver`, `selectChassis`, `selectGlider` y `grantCoins` directamente o mediante `triggerAction`. Los identificadores de las piezas están en `src/models/catalog.ts`. La selección bloqueada se muestra en `preview` y solo se equipa tras comprarla.
+
+### Verificación del juego
+
+- `npm -w games/dino-karts-3d run typecheck` pasó sin errores.
+- `npm -w games/dino-karts-3d run build` pasó con el aviso de Vite por tamaño registrado en el plan.
+- `SHOT_DIR=/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M3/screenshots npx playwright test games/dino-karts-3d/tests/e2e` pasó las 26 pruebas en Chromium, puerto 4276, con `?testMode=true&seed=12345`. Pasaron las 12 de M1, las 6 de M2 y las 8 de M3. Sin errores de consola del juego, página, peticiones ni WebGL. Se comprobó `gl.getError() === 0` al final de cada prueba.
+- Las 20 combinaciones de piloto y chasis completaron una vuelta asistida con dos aros y cero rescates. Se midieron los efectos de las cuatro estadísticas y se comprobó la posición de las manos, las ruedas y los brazos de suspensión. Al avanzar 680 ms de una vez y en dos bloques se obtuvo la misma pose en vuelo.
+- La prueba de compra acumuló 10, 20 y 45 monedas en tres vueltas de Peque sin conceder saldo por depuración. Compró Libélula, conservó las 15 monedas restantes y el equipo tras recargar y terminó otra carrera con Chispa. Se comprobó también la compatibilidad con el guardado de M2.
+
+### Capturas revisadas
+
+Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M3/screenshots/`.
+
+| Vista | Archivos |
+|---|---|
+| Garaje de escritorio | `m3-garage-3d-turntable.png`, `m3-drivers-showcase.png`, `m3-avispa.png`, `m3-hoja.png`, `m3-estrella.png` |
+| Carrera y meta | `m3-articulated-rex-drift.png`, `m3-rex-turbo.png`, `m3-glider-deploy-closeup.png`, `m3-finish.png` |
+| Tablet y móvil | `m3-tablet.png`, `m3-tablet-portrait.png`, `m3-tablet-portrait-menu.png`, `m3-tablet-portrait-finish.png`, `m3-mobile.png` |
+| Regresión | Las ocho capturas de M1 y diez de M2 enumeradas en la sección anterior |
+
+Se revisaron las 32 imágenes. Los controles y el HUD dejan visible al corredor y caben en las vistas probadas. La comparativa reúne cuatro vistas completas de 1280 × 720. Los primeros planos del derrape y del ala usan cámaras de inspección. La tablet táctil (1024 × 768 y 768 × 1024) y la pantalla móvil (390 × 844) se emularon en Chromium. Queda pendiente comprobar el rendimiento en dispositivos físicos.
+
+Siguiente paso para Alex y Gemini. Revisar el diff, el informe y las capturas antes de marcar M3 como `verified` e integrar la rama.

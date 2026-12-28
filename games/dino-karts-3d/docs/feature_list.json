@@ -68,7 +68,7 @@
     {
       "id": "M3",
       "title": "Karts y Dinos 3D Articulados (4 Pilotos, 5 Chasis, 3 Planeadores) + Garaje 3D Giratorio Interactivo",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts-3d/src/**",

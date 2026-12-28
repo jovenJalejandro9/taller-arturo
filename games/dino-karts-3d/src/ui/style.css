@@ -163,3 +163,16 @@ button:active { scale: .96; }
   [data-testid=race-panel] h1 { font-size: 2em; }
   [data-testid=race-panel] :is(.how, p, .quality) { margin: .6em auto; }
 }
+.finish {
+  justify-content: flex-end; padding-right: 5vw; backdrop-filter: none;
+  background: linear-gradient(90deg, transparent 34%, #102b408c);
+}
+.finish .arturo-card-box { width: min(41vw, 440px); }
+@media (max-aspect-ratio: 1/1) {
+  .finish {
+    align-items: flex-end; justify-content: center; padding: 0 0 4dvh;
+    background: linear-gradient(transparent 35%, #102b408c);
+  }
+  .finish .arturo-card-box { width: min(90vw, 440px); padding: 1em; font-size: min(1.7dvh, 17px); }
+  .finish .arturo-card-box img { display: none; }
+}

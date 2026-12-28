@@ -1,6 +1,8 @@
 import * as T from 'three';
 import type { SeededRng } from '@arturo/game-core';
 import type { Kart } from '../physics/Kart';
+import { GarageStage } from '../models/GarageStage';
+import type { Loadout } from '../models/catalog';
 import { ChaseCamera } from './Camera';
 import { buildCourse } from './Course';
 import { Racer } from './Racer';
@@ -16,15 +18,17 @@ export class Scene {
   private scene = new T.Scene();
   private renderer: T.WebGLRenderer;
   private key = new T.DirectionalLight(0xffedcc, 3.18);
-  private racer: Racer;
+  readonly racer: Racer;
+  readonly garage: GarageStage;
+  private track = new T.Scene();
   private course: ReturnType<typeof buildCourse>;
   private magma = false;
   readonly particles: Particles;
   readonly camera: ChaseCamera;
   readonly postFx: PostFx;
-  inspection: 'track' | 'bridge' | null = null;
+  inspection: 'track' | 'bridge' | 'flight' | null = null;
 
-  constructor(canvas: HTMLCanvasElement, private kart: Kart, rng: SeededRng, quality: Quality) {
+  constructor(canvas: HTMLCanvasElement, private kart: Kart, rng: SeededRng, quality: Quality, loadout: Loadout) {
     this.renderer = new T.WebGLRenderer({ canvas, alpha: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -38,9 +42,12 @@ export class Scene {
     rim.position.set(1, 0.35, 0.54);
     this.scene.add(this.key, this.key.target, new T.HemisphereLight(0xfff9ea, 0x9dbbdd, 1.72), rim);
     const materials = createMaterials(this.renderer);
-    this.course = buildCourse(this.scene, kart.track, rng, materials);
-    this.racer = new Racer(this.scene, kart, materials);
-    this.particles = new Particles(this.racer.root, this.scene, rng.range(0, 1000));
+    this.course = buildCourse(this.track, kart.track, rng, materials);
+    this.scene.fog = this.track.fog;
+    this.garage = new GarageStage(materials);
+    this.scene.add(this.track, this.garage.root);
+    this.racer = new Racer(this.scene, kart, materials, loadout);
+    this.particles = new Particles(this.racer.root, this.track, rng.range(0, 1000));
     this.camera = new ChaseCamera(kart);
     this.camera.update(0);
     this.postFx = new PostFx(this.renderer, this.scene, this.camera.view, quality);
@@ -68,17 +75,46 @@ export class Scene {
     this.course.setMagma(active);
   }
 
-  draw(menu: boolean) {
-    this.racer.update();
-    this.particles.update(this.kart, !this.magma);
+  draw(menu: boolean, garage?: DOMRect) {
+    const shadow = this.key.shadow;
+    const edge = garage ? 6 : span / 2;
+    if (shadow.camera.top !== edge) {
+      Object.assign(shadow.camera, { left: -edge, right: edge, top: edge, bottom: -edge });
+      shadow.camera.updateProjectionMatrix();
+      shadow.normalBias = garage ? 0.012 : 0.036;
+      shadow.bias = garage ? -0.00005 : -0.00024;
+    }
+    this.track.visible = !garage;
+    this.garage.root.visible = !!garage;
+    this.racer.update(garage ? this.garage : undefined);
+    this.particles.update(this.kart, !garage && !this.magma);
+    if (garage) {
+      this.garage.compose(this.camera.view, garage);
+      this.key.target.position.set(0, 0, 0);
+      this.key.position.set(-42, 63, -32);
+      this.postFx.draw(true);
+      return;
+    }
     this.course.update(this.kart.ticks / 60);
     this.camera.compose(menu);
     const view = this.camera.view;
-    if (this.inspection && !menu) {
+    if (this.kart.finished) {
+      const portrait = innerWidth <= innerHeight;
+      view.position.set(-3.24, 2.118, 6.672).applyQuaternion(this.racer.root.quaternion).add(this.kart.p);
+      view.lookAt(this.kart.p.x, this.kart.p.y + 0.768, this.kart.p.z);
+      view.fov = portrait ? Math.max(56, 36 / view.aspect) : Math.max(33, 54 / view.aspect);
+      view.setViewOffset(innerWidth, innerHeight, portrait ? 0 : innerWidth * 0.218,
+        portrait ? innerHeight * 0.206 : 0, innerWidth, innerHeight);
+      view.updateProjectionMatrix();
+    } else if (this.inspection && !menu) {
       if (this.inspection === 'bridge') {
         view.position.set(-31, 16, 44);
         view.lookAt(-18, 3, 5);
         view.fov = 47;
+      } else if (this.inspection === 'flight') {
+        view.position.set(-3.2, 5.34, 8.127).applyQuaternion(this.racer.root.quaternion).add(this.kart.p);
+        view.lookAt(this.kart.p.x, this.kart.p.y + 1.63, this.kart.p.z);
+        view.fov = 41;
       } else {
         view.position.set(-3.45, 2.45, -5.3).applyQuaternion(this.racer.root.quaternion).add(this.kart.p);
         view.lookAt(this.kart.p.x, this.kart.p.y + 0.65, this.kart.p.z);
@@ -97,6 +133,6 @@ export class Scene {
       target.addScaledVector(axis, Math.round(along / spacing) * spacing - along);
     }
     this.key.position.copy(target).addScaledVector(sunlight, 80);
-    this.postFx.draw(menu || this.inspection === 'track');
+    this.postFx.draw(menu || this.kart.finished || this.inspection === 'track' || this.inspection === 'flight');
   }
 }

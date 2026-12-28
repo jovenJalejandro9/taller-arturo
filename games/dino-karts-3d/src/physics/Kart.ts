@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { starter, stats, type Loadout } from '../models/catalog';
 import { angle, Circuit, EDGE, GAP, ROAD, THERMAL, type Surface } from '../track/Circuit';
 import { GRAVITY, HEIGHT, Suspension, WHEEL_RADIUS } from './Suspension';
 
@@ -45,6 +46,7 @@ export class Kart {
   gate = 1;
   private hop = false;
   private driftHeld = false;
+  private wingRate = 0;
   private pitchRate = 0;
   private rollRate = 0;
   private reverse = false;
@@ -54,11 +56,18 @@ export class Kart {
     this.reset();
   }
 
+  ratings = stats(starter);
+
+  equip(loadout: Loadout) {
+    this.ratings = stats(loadout);
+    this.suspension.setWeight(this.ratings.weight);
+  }
+
   get speed() { return Math.hypot(this.v.x, this.v.z); }
   get velocityYaw() { return Math.atan2(this.v.x, -this.v.z); }
   get slip() { return this.speed < 0.1 ? 0 : angle(this.yaw - this.velocityYaw); }
   get tier() { return this.driftTicks >= 135 ? 3 : this.driftTicks >= 81 ? 2 : this.driftTicks >= 33 ? 1 : 0; }
-  get top() { return difficulties[this.difficulty].top; }
+  get top() { return difficulties[this.difficulty].top * (1 + 0.02 * (this.ratings.speed - 3)); }
   get finished() { return this.completed === 3; }
   get lap() { return Math.min(3, this.completed + 1); }
 
@@ -84,13 +93,13 @@ export class Kart {
     this.suspension.body.setLinvel(this.v, true);
     this.suspension.sample(this.p, this.v, this.yaw, this.pitch, this.roll);
     this.pitchRate = this.rollRate = this.steering = this.landing = this.rescue = this.ringFlash = 0;
-    this.drift = this.driftTicks = this.boost = this.boostTime = this.wing = 0;
+    this.drift = this.driftTicks = this.boost = this.boostTime = this.wingRate = this.wing = 0;
     this.hop = this.airborne = this.gliding = this.thermal = this.driftHeld = this.reverse = false;
   }
 
   private accelerate(fraction: number, seconds: number) {
     this.boost = fraction;
-    this.boostTime = seconds;
+    this.boostTime = seconds * (1 + 0.055 * (this.ratings.turbo - 3));
     const direction = this.reverse || this.speed < 0.1 ? this.yaw : this.velocityYaw;
     this.reverse = false;
     const speed = this.top * (1 + fraction);
@@ -144,7 +153,7 @@ export class Kart {
     const motor = input.brake ? (speed > 0 ? -34 : -10) * input.brake
       : gas * (speed < 0 ? 28 : engine) + (this.boost ? drag * target ** 2 * 0.5 : 0);
     const resistance = Math.sign(speed) * (drag * speed ** 2 * 0.5 + (motor ? 0 : 4));
-    let next = speed + dt * (motor - resistance);
+    let next = speed + dt * (motor - resistance) / this.suspension.massRatio;
     if (!motor && next * speed <= 0) next = 0;
     if (next > target) next = Math.max(target, speed - 16 * dt);
     speed = clamp(next, -8, Math.max(target, speed));
@@ -152,7 +161,8 @@ export class Kart {
     const rate = this.drift
       ? this.drift * (0.72 + this.steering * this.drift * 0.32)
       : this.steering * (1.7 - Math.abs(speed) * 0.009);
-    this.yaw = angle(this.yaw + rate * dt * clamp(speed / 8, -1, 1));
+    const handling = 1 + (this.ratings.turn - 3) * 0.04;
+    this.yaw = angle(this.yaw + rate * handling * dt * clamp(speed / 8, -1, 1));
     // Relax the actual velocity vector towards the front axle instead of
     // rotating it with the chassis. Low grip keeps lateral momentum longer.
     const traction = (this.drift ? 1.74 : 10) * grip;
@@ -255,7 +265,10 @@ export class Kart {
     this.airborne = !grounded;
     this.drive(dt, input, grounded);
     if (!this.gliding) this.attitude(dt, (this.speed - speed) / dt);
-    this.wing = damp(this.wing, this.gliding ? 1 : 0, 11, dt);
+    // Under-damped hinge with a hard stop when the wing is stowed.
+    this.wingRate += ((Number(this.gliding) - this.wing) * 256 - 18.72 * this.wingRate) * dt;
+    this.wing += this.wingRate * dt;
+    if (this.wing < 0) this.wingRate = this.wing = 0;
     this.wheelSpin -= this.speed * dt / WHEEL_RADIUS * (this.reverse ? -1 : 1);
     this.suspension.integrate(dt, this.p, this.v, this.airborne ? 0 : force);
     const before = this.s;

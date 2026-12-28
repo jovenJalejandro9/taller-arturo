@@ -54,7 +54,7 @@ export class ChaseCamera {
     if (menu) {
       const narrow = w / h < 1;
       camera.position.set(-4.3, 2.45, -5.85).add(this.kart.p);
-      camera.fov = narrow ? Math.max(71, 34 / camera.aspect) : Math.max(34, 51 / camera.aspect);
+      camera.fov = narrow ? Math.max(79, 35 / camera.aspect) : Math.max(36, 51 / camera.aspect);
       camera.lookAt(this.kart.p.x, this.kart.p.y + 0.58, this.kart.p.z);
       camera.setViewOffset(w, h, narrow ? 0 : -0.226 * w, narrow ? 0.122 * h : -0.053 * h, w, h);
     } else {

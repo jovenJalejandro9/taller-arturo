@@ -27,6 +27,14 @@ export class Suspension {
     this.world.updateSceneQueries();
   }
 
+  massRatio = 1;
+
+  setWeight(weight: number) {
+    this.massRatio = 1 + (weight - 4) * 0.035;
+    this.body.setAdditionalMass(MASS * this.massRatio, true);
+    this.body.recomputeMassPropertiesFromColliders();
+  }
+
   // The chassis attitude moves each spring anchor. Damp against the velocity
   // relative to the contact plane, so going uphill doesn't fake a landing.
   sample(p: Vector3, v: Vector3, yaw: number, pitch: number, roll: number) {
