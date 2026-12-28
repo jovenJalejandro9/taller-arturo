@@ -6,10 +6,11 @@ import {
   triggerGameAction as action, waitForGameReady,
 } from '@arturo/qa-harness';
 import type { State } from '../../src/main';
+import { testM4 } from './m4';
 import { Circuit } from '../../src/track/Circuit';
 
 const url = 'http://127.0.0.1:4276/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M3', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M4', 'screenshots');
 if (process.platform === 'darwin' && !process.env.CI) {
   test.use({ launchOptions: { args: ['--enable-gpu', '--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] } });
 }
@@ -25,7 +26,7 @@ test.afterAll(async () => { await server?.close(); });
 
 const state = async (page: Page) => await getGameState(page) as State;
 const shot = async (page: Page, name: string) => {
-  const invalid = await page.locator('button:visible, .arturo-pill:visible, .badge:visible, .status:visible').evaluateAll(nodes =>
+  const invalid = await page.locator('button:visible, .arturo-pill:visible, .badge:visible, .status:visible, .race-coins:visible, .timing:visible, .standings:visible').evaluateAll(nodes =>
     nodes.filter((n, i) => {
       const r = n.getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight ||
@@ -829,3 +830,5 @@ test.describe('M3 · Garaje y articulación', () => {
     });
   });
 });
+
+test.describe('M4 · Circuitos y campeonato', () => testM4(state, shot));

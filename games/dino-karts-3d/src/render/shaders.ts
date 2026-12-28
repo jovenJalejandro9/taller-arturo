@@ -3,10 +3,10 @@ import * as T from 'three';
 export const sunlight = new T.Vector3(-0.68, Math.tan(35 * Math.PI / 180), -0.733).normalize();
 export const waterLevel = -8;
 
-export function makeSky(fog: T.FogExp2) {
+export function makeSky(fog: T.FogExp2, zenith: number, glow: number) {
   const sky = new T.Mesh(new T.SphereGeometry(540, 40, 20), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false,
-    uniforms: { horizon: { value: fog.color }, sun: { value: sunlight } },
+    uniforms: { zenith: { value: new T.Color(zenith) }, glow: { value: glow }, horizon: { value: fog.color }, sun: { value: sunlight } },
     vertexShader: /* glsl */`
       varying vec3 direction;
       void main() {
@@ -16,12 +16,13 @@ export function makeSky(fog: T.FogExp2) {
     `,
     fragmentShader: /* glsl */`
       varying vec3 direction;
-      uniform vec3 horizon, sun;
+      uniform vec3 horizon, sun, zenith;
+      uniform float glow;
       void main() {
         vec3 ray = normalize(direction);
         float alignment = max(0., dot(ray, sun));
-        vec3 sky = mix(horizon, vec3(0.009, 0.41, 0.83), smoothstep(-0.06, 0.34, ray.y));
-        sky += vec3(1., 0.73, 0.32) * (0.32 * pow(alignment, 8.) + 2. * pow(alignment, 175.));
+        vec3 sky = mix(horizon, zenith, smoothstep(-0.06, 0.34, ray.y));
+        sky += glow * vec3(1., 0.73, 0.32) * (0.32 * pow(alignment, 8.) + 2. * pow(alignment, 175.));
         gl_FragColor = vec4(sky, 1.);
       }
     `,
@@ -77,8 +78,8 @@ export function lightShafts() {
 // A single lookup per fragment covers every island, abutment and pier.
 export class Shoreline {
   private path = new Path2D();
-  private static readonly span = 512;
-  readonly bounds = new T.Vector3(-340, -200, Shoreline.span);
+  private static readonly span = 768;
+  readonly bounds = new T.Vector3(-388, -324, Shoreline.span);
 
   polygon(vertices: T.Vector3[]) {
     this.path.moveTo(vertices[0].x, vertices[0].z);
@@ -90,7 +91,7 @@ export class Shoreline {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1024;
     const ctx = canvas.getContext('2d')!;
-    ctx.scale(2, 2);
+    ctx.scale(canvas.width / Shoreline.span, canvas.height / Shoreline.span);
     ctx.translate(-this.bounds.x, -this.bounds.y);
     ctx.lineJoin = 'round';
     for (let i = 16; i > 0; i--) {
@@ -163,14 +164,15 @@ function liquid(fog: T.FogExp2, fragment: string, uniforms: Record<string, T.IUn
   });
 }
 
-export function makeWater(fog: T.FogExp2, shore: Shoreline) {
+export function makeWater(fog: T.FogExp2, shore: Shoreline, mirror: boolean) {
   return liquid(fog, /* glsl */`
     uniform sampler2D banks;
     uniform vec3 bounds;
+    uniform float signX;
     void main() {
       vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
       vec3 view = normalize(cameraPosition - world);
-      vec2 p = world.xz;
+      vec2 p = world.xz * vec2(signX, 1.);
       float ripple = sin(p.y * 3.1 + 1.9 * t + sin(1.4 * p.x + t));
       float fresnel = pow(1. - max(0., dot(normal, view)), 3.);
       float fold = clamp(0.46 + 1.5 * (dot(normal, sun) - sun.y) + 0.21 * (world.y + 8.), 0., 1.);
@@ -187,7 +189,7 @@ export function makeWater(fog: T.FogExp2, shore: Shoreline) {
       paper *= mix(vec3(0.49, 0.65, 0.74), vec3(1.), getShadowMask());
       gl_FragColor = haze(paper, 0.);
     }
-  `, { banks: { value: shore.texture() }, bounds: { value: shore.bounds } });
+  `, { signX: { value: mirror ? -1 : 1 }, banks: { value: shore.texture() }, bounds: { value: shore.bounds } });
 }
 
 // Reusable on the same displaced mesh or a separate volcanic pool in M4.

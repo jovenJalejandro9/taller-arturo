@@ -1,15 +1,23 @@
 import * as T from 'three';
 import type { SeededRng } from '@arturo/game-core';
-import { Circuit, CROSS_SECTION, EDGE, GAP, RAMP, ROAD, THERMAL } from '../track/Circuit';
+import { Circuit, CROSS_SECTION, EDGE, RAMP, ROAD } from '../track/Circuit';
 import { bake, box, group, Paper, solid } from './geometry';
+import { scenery } from './Scenery';
 import type { Materials } from './materials';
 import { lightShafts, makeMagma, makeSky, makeWater, Shoreline, waterLevel } from './shaders';
 
 const cream = 0xfff6d9, coral = 0xf05138, ink = 0x223447, gold = 0xffbd30;
 const sides = [-1, 1];
 const bridgeHalfSpan = 37;
+const palette = {
+  valle: { fog: 0x8ddedf, sky: 0x18abea, glow: 1, density: 0.0058, road: 0xd5a36d, edge: 0x86c555, trim: 0xbad853, kerb: coral },
+  cueva: { fog: 0x382e65, sky: 0x161330, glow: 0, density: 0.013, road: 0x616792, edge: 0x514278, trim: 0x7972a5, kerb: 0x146ba6 },
+  playa: { fog: 0x9fe5fa, sky: 0x008df1, glow: 1.3, density: 0.0048, road: 0xe7be82, edge: 0xffe6a1, trim: 0xffc588, kerb: 0x008eaa },
+  crater: { fog: 0xac4c59, sky: 0x361f43, glow: 0.21, density: 0.0061, road: 0x493749, edge: 0x734457, trim: 0xff9a27, kerb: 0xcc3118 },
+};
 
 function pavement(scene: T.Scene, track: Circuit, m: Materials, shore: Shoreline) {
+  const paletteId = palette[track.id], volcanic = track.id === 'crater';
   const kraft = new Paper(), card = new Paper(), flute = new Paper(), stitched = new Paper();
   const ice = new Paper(), foil = new Paper(), turbo = new Paper();
   for (let i = 0; i < track.length; i++) {
@@ -22,34 +30,44 @@ function pavement(scene: T.Scene, track: Circuit, m: Materials, shore: Shoreline
         seam ? 0 : left / scale, i / scale, seam ? 1 : right / scale, (i + 1) / scale);
     };
     const surface = track.surface(i, 0), ramp = surface === 'ramp';
-    const bridge = Math.abs(i - (track.lip - 52)) <= bridgeHalfSpan;
+    const bridge = volcanic || track.bridge !== undefined && Math.abs(i - track.bridge) <= bridgeHalfSpan;
     for (let j = 1; j < CROSS_SECTION.length - 2; j++) {
-      strip(kraft, ramp ? 0x168dd6 : 0xd5a36d, CROSS_SECTION[j], CROSS_SECTION[j + 1], 0);
+      strip(kraft, ramp ? 0x168dd6 : paletteId.road, CROSS_SECTION[j], CROSS_SECTION[j + 1], 0);
     }
     for (const sign of sides) {
-      strip(card, 0x86c555, sign * ROAD, sign * EDGE, 0);
-      strip(stitched, i % 6 < 3 ? coral : cream, sign * 9.55, sign * ROAD, 0.02);
+      strip(card, paletteId.edge, sign * ROAD, sign * EDGE, 0);
+      strip(stitched, i % 6 < 3 ? paletteId.kerb : cream, sign * 9.55, sign * ROAD, 0.02);
       strip(card, 0x824a33, sign * 9.38, sign * 9.55, 0.025);
-      strip(ramp ? foil : card, ramp ? gold : cream, sign * 9.12, sign * 9.38, 0.03);
+      strip(ramp || volcanic ? foil : card, ramp || volcanic ? gold : cream, sign * (volcanic ? 8.92 : 9.12), sign * 9.38, 0.03);
       if (i % 7 < 4 && !ramp) strip(card, 0xffe6b7, sign * 3.34, sign * 3.53, 0.021);
       if (i % 2 === 0) strip(card, 0xfff3bf, sign * 8.76, sign * 8.86, 0.028);
-      strip(card, 0xbad853, sign * 14.8, sign * 15.95, 0.013);
+      strip(volcanic ? foil : card, paletteId.trim, sign * 14.8, sign * 15.95, 0.013);
       const x = EDGE * sign;
       const side = (paper: Paper, color: number, top: number, base: number) => {
         paper.quad(color, f.at(x, top), g.at(x, top), f.at(x, base), g.at(x, base),
           i / 3, 0, (i + 1) / 3, (top - base) / 3);
       };
-      side(card, 0xd7e279, 0, -0.16);
-      side(flute, 0xe9b572, -0.16, -0.95);
+      side(volcanic ? foil : card, paletteId.trim, 0, -0.16);
+      side(flute, volcanic ? 0x682f3e : 0xe9b572, -0.16, -0.95);
       side(kraft, 0x774632, -0.95, -1.16);
       if (!bridge) {
-        side(kraft, 0xb47250, -1.16, -32);
+        side(kraft, track.id === 'cueva' ? 0x332753 : 0xb47250, -1.16, -40);
         shore.polygon([f.at(x), g.at(x), g.at(x - sign), f.at(x - sign)]);
       }
     }
     if (bridge) {
       kraft.quad(0x75452f, f.at(-EDGE, -1.16), f.at(EDGE, -1.16), g.at(-EDGE, -1.16),
         g.at(EDGE, -1.16), -4, i / 4, 4, (i + 1) / 4);
+    }
+    const pad = i - track.cut.start, side = track.cut.side;
+    if (pad >= -8 && pad < 0) {
+      strip(turbo, 0x00889e, 4.7 * side, 9.2 * side, 0.093);
+      for (const x of [4.7, 9.0]) strip(foil, gold, x * side, (x + 0.2) * side, 0.103);
+      if (pad % 3 === 0) {
+        const tip = track.frame(i + 2).at(8.7 * side, 0.13);
+        turbo.triangle(cream, f.at(5.3 * side, 0.13), f.at(8.3 * side, 0.13), tip);
+        turbo.triangle(cream, g.at(5.3 * side, 0.13), f.at(5.3 * side, 0.13), tip);
+      }
     }
     if (surface === 'ice') {
       strip(ice, 0x49caed, -7, 7, 0.046);
@@ -78,9 +96,11 @@ function pavement(scene: T.Scene, track: Circuit, m: Materials, shore: Shoreline
   for (let i = 28; i < track.length; i += 43) {
     if (track.surface(i, 0) === 'road' && track.surface(i + 3, 0) === 'road') arrow(card, i, 1.65, 0xffe0ab);
   }
-  for (const end of [track.lip, track.lip + GAP, track.lip - 52 - bridgeHalfSpan, track.lip - 51 + bridgeHalfSpan]) {
+  const ends = [track.lip, track.lip + track.spec.gap];
+  if (track.bridge !== undefined && !volcanic) ends.push(track.bridge - bridgeHalfSpan, track.bridge + 1 + bridgeHalfSpan);
+  for (const end of ends) {
     const f = track.frame(end);
-    for (let j = 0; j < 8; j++) {
+    for (let j = 0; j < (volcanic ? 1 : 10); j++) {
       const y = -4 * j - (end < track.lip ? 1.16 : 0);
       flute.quad(j % 2 ? 0xa45537 : 0xd38f56, f.at(-EDGE, y - 0.23), f.at(EDGE, y - 0.23),
         f.at(-EDGE, y - 4), f.at(EDGE, y - 4), 0, 0, 8, 1);
@@ -142,6 +162,7 @@ function fixtures(scene: T.Scene, track: Circuit, m: Materials) {
     if (track.gap(i)) continue;
     const frame = track.frame(i);
     for (const side of sides) {
+      if (track.insideCut(i, side)) continue;
       const rail = group(world);
       rail.position.copy(frame.at(13.8 * side));
       rail.rotation.y = -frame.yaw;
@@ -176,13 +197,13 @@ function fixtures(scene: T.Scene, track: Circuit, m: Materials) {
   for (const ring of track.rings) {
     const hoop = group(rings);
     hoop.position.copy(ring.center);
-    hoop.rotation.y = Math.PI / 2;
+    hoop.rotation.y = -track.frame(ring.index).yaw;
     solid(hoop, new T.TorusGeometry(ring.radius, 0.41, 10, 48), 0xff9312);
     solid(hoop, new T.TorusGeometry(ring.radius, 0.112, 6, 48), cream, 0, 0, 0.38);
     for (let i = 0; i < 12; ++i) {
       const marker = group(hoop);
       marker.rotation.z = i * Math.PI / 6;
-      box(marker, i % 3 ? 0xffec6f : 0xff7022, 0, ring.radius, 0.11, 0.52, 1.12, 0.78);
+      box(marker, i % 3 ? 0xffec6f : ring.shortcut ? 0x00ffca : 0xff7022, 0, ring.radius, 0.11, 0.52, 1.12, 0.78);
     }
   }
   bake(world, m.card);
@@ -233,6 +254,7 @@ function landscape(scene: T.Scene, track: Circuit, m: Materials, shore: Shorelin
   for (let i = 0; i < 162; i++) {
     const x = rng.range(-310, 120), z = rng.range(-135, 174), r = rng.range(5, 19);
     if (track.frames.some(f => (f.center.x - x) ** 2 + (f.center.z - z) ** 2 < (r + 17) ** 2)) continue;
+    if (track.cut.launch.clone().lerp(track.cut.landing, 0.5).distanceTo(new T.Vector3(x, 8, z)) < r + 39) continue;
     const h = rng.range(12, 42), radius = r * 1.15;
     // Leave the channel alongside the lower deck open up to the trestle.
     if (Math.abs(x) < bridgeHalfSpan + r && Math.abs(z) < 51 + r) continue;
@@ -254,7 +276,8 @@ function landscape(scene: T.Scene, track: Circuit, m: Materials, shore: Shorelin
     if (track.gap(i) || Math.abs(i - track.lip + 52) <= bridgeHalfSpan || i > 34 && i < 78) continue;
     const frame = track.frame(i);
     const sign = rng.pick(sides);
-    if (i % 9 === 0 && (i < track.lip - 22 || i > track.lip + GAP + 12)) {
+    if (track.insideCut(i, sign)) continue;
+    if (i % 9 === 0 && (i < track.lip - 22 || i > track.lip + track.spec.gap + 12)) {
       pine(trees, frame.at(15.45 * sign, -0.3), rng.range(4.6, 9.5), rng);
     }
     const p = frame.at(rng.range(11.5, 15.8) * sign, -0.05);
@@ -282,41 +305,73 @@ function landscape(scene: T.Scene, track: Circuit, m: Materials, shore: Shorelin
   bake(cliffs, m.flute, 11);
 }
 
-export function buildCourse(scene: T.Scene, track: Circuit, rng: SeededRng, m: Materials) {
-  const fog = new T.FogExp2(0x8ddedf, 0.0058);
+export function buildCourse(scene: T.Scene, circuit: Circuit, rng: SeededRng, m: Materials) {
+  // Reflect every decorative mesh together, including asymmetric seeded
+  // cutouts. Physics uses the corresponding right-handed mirrored frames.
+  const track = circuit.mirror ? new Circuit(circuit.id) : circuit;
+  const colors = palette[track.id];
+  const fog = new T.FogExp2(colors.fog, colors.density);
   scene.fog = fog;
-  scene.add(makeSky(fog), lightShafts());
+  scene.add(makeSky(fog, colors.sky, colors.glow));
+  const diorama = new T.Scene();
+  scene.add(diorama);
   const shore = new Shoreline();
-  pavement(scene, track, m, shore);
-  bridge(scene, m, shore);
-  fixtures(scene, track, m);
-  landscape(scene, track, m, shore, rng);
+  pavement(diorama, track, m, shore);
+  fixtures(diorama, track, m);
+  if (track.id === 'valle') {
+    diorama.add(lightShafts());
+    bridge(diorama, m, shore);
+    landscape(diorama, track, m, shore, rng);
+  }
+  const animate = scenery(diorama, track, m, rng, shore);
+  diorama.scale.x = circuit.mirror ? -1 : 1;
 
-  const water = makeWater(fog, shore);
-  const river = new T.Mesh(new T.PlaneGeometry(660, 480, 300, 210), water);
+  const water = makeWater(fog, shore, circuit.mirror);
+  const river = new T.Mesh(new T.PlaneGeometry(930, 760, 372, 304), water);
   river.rotation.x = -Math.PI / 2;
-  river.position.set(-90, waterLevel, 0);
+  river.position.set(0, waterLevel, 0);
   river.receiveShadow = true;
   scene.add(river);
   let magma: T.ShaderMaterial | undefined;
 
-  const wind = group(scene);
-  wind.position.copy(track.frame(track.lip + (THERMAL[0] + THERMAL[1]) / 2).center);
-  const curls = Array.from({ length: 5 }, (_, i) => {
-    const arc = solid(wind, new T.TorusGeometry(5 + i * 0.18, 0.055, 4, 28, 4.4), 0xfff6c6);
-    arc.rotation.x = Math.PI / 2;
-    arc.castShadow = false;
-    return arc;
-  });
+  const winds = track.spec.thermals.flatMap(([start, end]) => [0, track.shortcutLane].map(lane => {
+    const wind = group(diorama);
+    wind.position.copy(track.frame(track.lip + (start + end) / 2).at(lane));
+    const curls = Array.from({ length: 5 }, (_, i) => {
+      const arc = solid(wind, new T.TorusGeometry((lane ? 3.2 : 5) + i * 0.18, 0.055, 4, 28, 4.4),
+        lane ? 0x83ffde : 0xfff6c6);
+      arc.rotation.x = Math.PI / 2;
+      arc.castShadow = false;
+      return arc;
+    });
+    return { wind, curls, start };
+  }));
   return {
     setMagma(active: boolean) { river.material = active ? (magma ??= makeMagma(fog)) : water; },
     update(time: number) {
       river.material.uniforms.t.value = time;
-      wind.rotation.y = time * 2;
-      curls.forEach((arc, i) => {
-        arc.position.y = (i * 3 + time * 6) % 15 - 9;
-        arc.rotation.z = i * 2.5;
+      animate?.(time);
+      for (const { wind, curls, start } of winds) {
+        wind.rotation.y = time * 2;
+        curls.forEach((arc, i) => {
+          arc.position.y = (i * 3 + time * 6) % 15 - 9 + start * 0.067;
+          arc.rotation.z = i * 2.5;
+        });
+      }
+    },
+    dispose() {
+      const shared = new Set<T.Material>(Object.values(m));
+      scene.traverse(node => {
+        if (node instanceof T.Mesh) {
+          node.geometry.dispose();
+          if (!shared.has(node.material)) node.material.dispose();
+          if (node instanceof T.InstancedMesh) node.dispose();
+        }
       });
+      water.uniforms.banks.value.dispose();
+      water.dispose();
+      magma?.dispose();
+      scene.clear();
     },
   };
 }

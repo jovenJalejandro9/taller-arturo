@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Ghost } from '../gameplay/ghost';
 import type { Kart } from '../physics/Kart';
 import type { Materials } from './materials';
 import { HEIGHT, WHEEL_RADIUS } from '../physics/Suspension';
@@ -108,6 +109,37 @@ export class Racer {
     this.glider = this.gliders(loadout.glider);
     this.root.add(this.frame.root);
     this.frame.body.add(this.driver.root, this.glider.root);
+  }
+
+  hide() { this.root.visible = this.shadow.visible = false; }
+
+  // This racer owns its meshes. Replacing material references leaves the
+  // shared PBR stocks and the player's model untouched.
+  tintGhost(material: T.Material) {
+    this.root.traverse(node => {
+      if (node instanceof T.Mesh) {
+        node.material = material;
+        node.castShadow = node.receiveShadow = false;
+      }
+    });
+  }
+
+  ghostPose(g: Ghost) {
+    this.root.visible = true;
+    this.shadow.visible = this.hook.visible = false;
+    this.root.position.copy(g.p);
+    this.root.rotation.y = -g.yaw;
+    this.frame.body.rotation.set(g.pitch, 0, g.roll);
+    this.frame.steering.rotation.z = -g.steering * 0.86;
+    this.driver.head.rotation.y = -g.steering * 0.5;
+    this.driver.grip(this.frame.steering, 0);
+    this.glider.deploy(g.wing);
+    this.frame.wheels.forEach((wheel, i) => {
+      const { x, z } = this.kart.suspension.wheels[i];
+      wheel.update(x, x * Math.sin(g.roll) - z * Math.sin(g.pitch) + WHEEL_RADIUS - HEIGHT, z);
+      wheel.pivot.rotation.set(0, z < 0 ? -g.steering * 0.44 : 0, g.roll);
+      wheel.wheel.rotation.x = g.spin;
+    });
   }
 
   reset() { this.motion = new Motion(); }

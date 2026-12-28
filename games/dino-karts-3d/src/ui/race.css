@@ -1,0 +1,79 @@
+.start { font-size: min(1.38vw, 2.19dvh); }
+.start h1 { font-size: 5.42em; margin-bottom: .33em; }
+.start h1 b { right: 1.18em; }
+.start .arturo-card-box > p:first-of-type { display: none; }
+.start .arturo-card-box .advice { margin: .97em 0; }
+.start .menu-links { margin-top: 1em; }
+.race-settings {
+  margin-bottom: 1.48em; border-radius: 1.27em; overflow: hidden;
+  border: .22em solid var(--ink); background: var(--ink); box-shadow: 0 .27em var(--ink);
+}
+.selector { display: grid; grid-template-columns: 3.4em auto 3.4em; height: 3.28em; }
+.selector > div, .selector button { display: flex; align-items: center; justify-content: center; }
+.selector > div { gap: .48em; }
+.selector svg { height: 1.62em; width: 1.62em; }
+.selector button { color: inherit; background: none; border: 0; }
+.selector button:last-child svg { transform: rotate(180deg); }
+.selector button:hover { background: #00c3b440; }
+.selector button:focus-visible { outline-offset: -5px; }
+.selector button:disabled { visibility: hidden; }
+.selector.mode { color: var(--paper); }
+.selector.mode div > svg { color: var(--gold); }
+.selector.mode strong { font-weight: 950; font-size: 1.34em; font-style: italic; }
+.selector.track { background: var(--paper); }
+.selector.track strong { font-size: 1.16em; font-weight: 900; }
+.selector.track > div:has(small) { flex-direction: column; gap: .04em; line-height: 1.1; }
+.selector.track small { color: #006f72; font-weight: 900; }
+.selector span { display: flex; gap: .19em; }
+.selector i { width: .43em; height: .43em; border-radius: 50%; background: #6a869e; }
+.selector i.on { background: var(--gold); }
+.track i { background: #add2ce; }
+.track i.on { background: #007b79; }
+.race-coins, .timing:not([hidden]) {
+  position: absolute; background: var(--ink); border: .17em solid var(--paper);
+  border-radius: 1.05em; padding: .23em .68em; font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; gap: .32em; line-height: 1.15;
+}
+.race-coins { top: 5.16em; left: .11em; }
+.race-coins svg { width: 1.37em; height: 1.37em; color: #a95203; fill: var(--gold); stroke-width: 1.52; }
+.race-coins strong { color: var(--gold); font-size: 1.27em; font-weight: 950; }
+.race-coins.picked { background: #06605f; border-color: var(--gold); }
+.timing { top: 0; left: 50%; transform: translateX(-50%); flex-direction: column; }
+.timing strong { font-size: 1.14em; }
+.timing small { font-size: .73em; color: #7af3ee; }
+.timing small:empty { display: none; }
+.status { top: max(8vh, 4.1em); white-space: nowrap; }
+.cup .arturo-card-box { padding: 1.4em; font-size: min(1.34vw, 2.33dvh); }
+.cup h1 { font-size: 2em; font-weight: 950; font-style: italic; margin-bottom: .23em; }
+.cup .arturo-card-box p { margin-bottom: .76em; font-size: .97em; }
+.cup .arturo-btn { font-size: 1.19em; }
+.cup .how { margin-top: 1.05em; }
+.standings table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.standings thead { background: var(--ink); color: var(--paper); font-size: .81em; }
+.standings :is(td, th) { padding: .59em .25em; font-weight: 900; }
+.standings th:first-child { text-align: left; padding-left: .61em; }
+.standings tr + tr { border-top: 2px dashed #17253622; }
+.standings .player { background: var(--gold); }
+.standings div { color: #006f72; font-weight: 900; margin: .95em 0 .46em; }
+.podium-space { position: absolute; left: 0; width: 55vw; height: 95dvh; }
+@media (max-aspect-ratio: 1/1) {
+  .start { font-size: min(3.3vw, 1.57dvh); }
+  .start h1 { font-size: min(14vw, 7.4dvh); top: 3.6dvh; }
+  .start h1 b { right: calc(50% - 5.32em); }
+  .cup .arturo-card-box { padding: .99em; font-size: min(3.7vw, 1.46dvh); }
+  .cup .how { margin-top: .8em; }
+  .podium-space { top: 0; height: 49dvh; width: 100%; }
+  .status { top: 11vh; }
+}
+@media (max-width: 620px) {
+  .race-coins { top: 5.76em; }
+  .timing { top: 5.75em; left: auto; right: 0; transform: none; white-space: nowrap; }
+  .status { top: 10.1em; }
+}
+@media (max-height: 480px) {
+  .start .arturo-btn, .cup .arturo-btn { min-height: 0; }
+  .start .selector { height: 3.55em; }
+  .start .advice { display: none; }
+  .start .choices { margin-bottom: 1em; }
+  [data-testid=race-panel].cup .arturo-card-box { font-size: 2.36dvh; }
+}

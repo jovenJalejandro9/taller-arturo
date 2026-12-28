@@ -102,6 +102,10 @@ export function createMaterials(renderer: T.WebGLRenderer) {
     gold: finish(gold, 0.48, foil),
     hoop: finish(gold, 0.48, foil + 'outgoingLight = min(outgoingLight, diffuseColor.rgb * 1.35) + diffuseColor.rgb * 0.48;', 0.84),
     turbo: finish(card, 0.32, 'outgoingLight += diffuseColor.rgb * 1.42;', 0.52),
+    crystal: finish(ice, 0.47, `
+      float edge = pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.0);
+      outgoingLight = outgoingLight * 0.35 + diffuseColor.rgb * (0.8 + edge * 2.65);
+    `, 0.81),
     ice: finish(ice, 0.68, /* glsl */`
       float rim = pow(1.0 - saturate(dot(normal, geometryViewDir)), 3.0);
       vec3 reflected = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);

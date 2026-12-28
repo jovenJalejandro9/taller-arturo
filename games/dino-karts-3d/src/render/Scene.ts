@@ -1,12 +1,15 @@
 import * as T from 'three';
-import type { SeededRng } from '@arturo/game-core';
+import { SeededRng } from '@arturo/game-core';
+import { Coins } from '../gameplay/coins';
+import { Ghost } from '../gameplay/ghost';
+import { PodiumStage } from '../gameplay/PodiumStage';
 import type { Kart } from '../physics/Kart';
 import { GarageStage } from '../models/GarageStage';
 import type { Loadout } from '../models/catalog';
 import { ChaseCamera } from './Camera';
 import { buildCourse } from './Course';
 import { Racer } from './Racer';
-import { createMaterials } from './materials';
+import { createMaterials, type Materials } from './materials';
 import { sunlight } from './shaders';
 import { PostFx, type Quality } from './postfx';
 import { Particles } from './particles';
@@ -23,12 +26,20 @@ export class Scene {
   private track = new T.Scene();
   private course: ReturnType<typeof buildCourse>;
   private magma = false;
+  private materials: Materials;
+  private hemi = new T.HemisphereLight(0xfff9ea, 0x9dbbdd, 1.72);
+  private rim = new T.DirectionalLight(0xffd697, 1.06);
+  private replay?: Racer;
+  private cyan = new T.MeshBasicMaterial({ color: 0x62eeff, vertexColors: true, transparent: true });
+  coins: Coins;
+  readonly ghost = new Ghost();
+  readonly podium: PodiumStage;
   readonly particles: Particles;
   readonly camera: ChaseCamera;
   readonly postFx: PostFx;
   inspection: 'track' | 'bridge' | 'flight' | null = null;
 
-  constructor(canvas: HTMLCanvasElement, private kart: Kart, rng: SeededRng, quality: Quality, loadout: Loadout) {
+  constructor(canvas: HTMLCanvasElement, private kart: Kart, private seed: number, quality: Quality, loadout: Loadout) {
     this.renderer = new T.WebGLRenderer({ canvas, alpha: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -38,20 +49,48 @@ export class Scene {
     shadow.camera.updateProjectionMatrix();
     shadow.bias = -0.00024;
     shadow.normalBias = 0.036;
-    const rim = new T.DirectionalLight(0xffd697, 1.06);
-    rim.position.set(1, 0.35, 0.54);
-    this.scene.add(this.key, this.key.target, new T.HemisphereLight(0xfff9ea, 0x9dbbdd, 1.72), rim);
-    const materials = createMaterials(this.renderer);
-    this.course = buildCourse(this.track, kart.track, rng, materials);
+    this.rim.position.set(1, 0.35, 0.54);
+    this.scene.add(this.key, this.key.target, this.hemi, this.rim);
+    const materials = this.materials = createMaterials(this.renderer);
+    this.course = buildCourse(this.track, kart.track, new SeededRng(seed), materials);
+    this.coins = new Coins(kart, materials);
+    this.track.add(this.coins.mesh);
     this.scene.fog = this.track.fog;
+    this.setMagma(kart.track.id === 'crater');
     this.garage = new GarageStage(materials);
-    this.scene.add(this.track, this.garage.root);
+    this.podium = new PodiumStage(materials);
+    this.scene.add(this.track, this.garage.root, this.podium.root);
     this.racer = new Racer(this.scene, kart, materials, loadout);
-    this.particles = new Particles(this.racer.root, this.track, rng.range(0, 1000));
+    this.particles = new Particles(this.racer.root, this.scene, new SeededRng(seed).range(0, 1000));
+    this.cyan.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        outgoingLight = vec3(0.005, 0.14, 0.42) + diffuseColor.rgb * 0.68 +
+          vec3(0.025, 0.57, 1.15) * sqrt(vColor.r + vColor.g);
+        #include <opaque_fragment>
+      `);
+    };
     this.camera = new ChaseCamera(kart);
     this.camera.update(0);
     this.postFx = new PostFx(this.renderer, this.scene, this.camera.view, quality);
     this.setQuality(quality);
+  }
+
+  reloadCourse() {
+    this.course.dispose();
+    const track = this.kart.track;
+    this.course = buildCourse(this.track, track, new SeededRng(this.seed), this.materials);
+    this.coins = new Coins(this.kart, this.materials);
+    this.track.add(this.coins.mesh);
+    this.scene.fog = this.track.fog;
+    this.setMagma(track.id === 'crater');
+  }
+
+  startGhost() {
+    const equipment = this.ghost.equipment;
+    if (!equipment) return;
+    this.replay ??= new Racer(this.scene, this.kart, this.materials, equipment);
+    this.replay.equip(equipment);
+    this.replay.tintGhost(this.cyan);
   }
 
   resize() { this.postFx.resize(innerWidth, innerHeight); }
@@ -75,7 +114,7 @@ export class Scene {
     this.course.setMagma(active);
   }
 
-  draw(menu: boolean, garage?: DOMRect) {
+  draw(menu: boolean, garage?: DOMRect, podium?: DOMRect) {
     const shadow = this.key.shadow;
     const edge = garage ? 6 : span / 2;
     if (shadow.camera.top !== edge) {
@@ -84,10 +123,36 @@ export class Scene {
       shadow.normalBias = garage ? 0.012 : 0.036;
       shadow.bias = garage ? -0.00005 : -0.00024;
     }
+    const k = this.kart;
+    const cave = !garage && k.track.id === 'cueva', lava = !garage && k.track.id === 'crater';
+    this.hemi.color.setHex(cave ? 0xb5c9ff : lava ? 0xffc7ba : 0xfff9ea);
+    this.hemi.groundColor.setHex(cave ? 0x998ad2 : lava ? 0xff6733 : 0x9dbbdd);
+    this.hemi.intensity = cave ? (menu ? 2.78 : 2.19) : 1.72;
+    this.key.intensity = cave ? 2.45 : lava && !podium ? 2.4 : 3.18;
+    this.rim.color.setHex(cave ? 0x72ffff : lava ? 0xff9f40 : 0xffd697);
     this.track.visible = !garage;
     this.garage.root.visible = !!garage;
+    this.podium.root.visible = !!podium;
+    this.coins.mesh.visible = !podium;
+    this.racer.root.visible = !podium;
+    this.replay?.hide();
+    if (podium) {
+      this.racer.hide();
+      this.particles.celebrate(this.podium.root, this.podium.time);
+      this.podium.compose(this.camera.view, podium);
+      this.key.target.position.copy(this.podium.root.position);
+      this.key.position.copy(this.key.target.position).add(new T.Vector3(-31, 45, 54));
+      this.course.update(k.ticks / 60 + this.podium.time);
+      this.postFx.draw('podium');
+      return;
+    }
     this.racer.update(garage ? this.garage : undefined);
-    this.particles.update(this.kart, !garage && !this.magma);
+    this.particles.update(k, !garage && !this.magma && k.track.id === 'valle');
+    this.coins.draw(k);
+    if (this.ghost.active && this.replay && !garage && !menu) {
+      this.cyan.opacity = T.MathUtils.smoothstep(k.p.distanceTo(this.ghost.p), 0.15, 2.6) * 0.62;
+      if (this.cyan.opacity > 0) this.replay.ghostPose(this.ghost);
+    }
     if (garage) {
       this.garage.compose(this.camera.view, garage);
       this.key.target.position.set(0, 0, 0);
