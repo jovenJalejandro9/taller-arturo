@@ -4,6 +4,7 @@ import {
   FixedTimestepLoop, loadAssetManifest, readGameBootParams, registerGameDebug, SeededRng,
 } from '@arturo/game-core';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { Garage, finishBonus, lapPrize, type Inventory, type Slot } from './models/catalog';
 import { Kart, type Difficulty } from './physics/Kart';
 import { Circuit } from './track/Circuit';
 import type { Quality } from './render/postfx';
@@ -18,7 +19,7 @@ function readSave() {
   catch { return {}; }
 }
 
-function save(patch: { difficulty?: Difficulty; quality?: Quality }) {
+function save(patch: Partial<Inventory & { quality: Quality; difficulty: Difficulty }>) {
   try { localStorage.setItem(key, JSON.stringify({ ...readSave(), ...patch })); }
   catch { /* Private browsing can disable storage. Keep the session playable. */ }
 }
@@ -45,7 +46,9 @@ async function startGame() {
   if (levels.includes(saved.difficulty)) kart.difficulty = saved.difficulty;
   const quality = saved.quality === 'media' || saved.quality === 'alta'
     ? saved.quality : matchMedia('(pointer: coarse)').matches ? 'media' : 'alta';
-  const scene = new Scene(document.querySelector('canvas')!, kart, new SeededRng(boot.seed), quality);
+  const garage = new Garage(saved, save);
+  kart.equip(garage.equipped);
+  const scene = new Scene(document.querySelector('canvas')!, kart, new SeededRng(boot.seed), quality, garage.equipped);
   let screen: Screen = 'MENU';
   let fps = 0, frames = 0, last = performance.now();
   const controller = new Controller(toggle, step => {
@@ -54,9 +57,25 @@ async function startGame() {
     }
   });
   const ui = new Interface(manifest, kart, {
+    garage, openGarage, refresh, rotate: delta => {
+      scene.garage.drag(delta);
+      if (boot.testMode) render();
+    },
     toggle, quality, setQuality, choose: setDifficulty, home: () => change('MENU'),
     press: (key, active) => controller.keys.setVirtualKey(key, active),
   });
+
+  function openGarage() {
+    if (screen === 'MENU' || screen === 'FINISHED') change('GARAGE');
+  }
+
+  function refresh() {
+    kart.equip(garage.equipped);
+    scene.racer.equip(screen === 'GARAGE' ? garage.preview : garage.equipped);
+    scene.garage.displayWing = garage.showWing;
+    ui.garage.update();
+    if (boot.testMode) render();
+  }
 
   function setDifficulty(difficulty: Difficulty) {
     if (!levels.includes(difficulty)) return;
@@ -74,7 +93,12 @@ async function startGame() {
   }
 
   function change(next: Screen) {
-    if (next === 'MENU' || (next === 'PLAYING' && screen !== 'PAUSED')) {
+    if (next === 'MENU' || next === 'GARAGE' || (next === 'PLAYING' && screen !== 'PAUSED')) {
+      garage.resetPreview();
+      scene.garage.reset();
+      scene.garage.displayWing = false;
+      scene.racer.equip(garage.equipped);
+      scene.racer.reset();
       kart.reset();
       scene.inspection = null;
       scene.camera.update(0);
@@ -86,6 +110,7 @@ async function startGame() {
 
   function toggle() {
     if (ui.helping) return;
+    if (screen === 'GARAGE') return change('MENU');
     if (screen !== 'PLAYING' && window.AudioContext && navigator.userActivation?.hasBeenActive) {
       audio ??= new AudioContext();
       if (audio.state === 'suspended') void audio.resume();
@@ -95,8 +120,18 @@ async function startGame() {
 
   function update(dt: number) {
     const input = controller.read(screen === 'MENU' || screen === 'FINISHED');
-    if (screen !== 'PLAYING') return;
+    if (screen === 'GARAGE') scene.garage.step(dt);
+    if (screen !== 'PLAYING') {
+      if (screen !== 'PAUSED') scene.racer.step(dt);
+      return;
+    }
+    const before = kart.completed;
     kart.step(dt, input);
+    if (kart.completed > before) {
+      garage.earn(lapPrize + (kart.finished ? finishBonus : 0));
+      ui.lapReward();
+    }
+    scene.racer.step(dt);
     scene.camera.update(dt);
     if (kart.finished) change('FINISHED');
   }
@@ -110,7 +145,7 @@ async function startGame() {
       last = now;
     }
     if (screen === 'PLAYING') ui.update();
-    scene.draw(screen === 'MENU');
+    scene.draw(screen === 'MENU', screen === 'GARAGE' ? ui.garage.viewport.getBoundingClientRect() : undefined);
   }
 
   window.addEventListener('resize', () => { scene.resize(); render(); });
@@ -127,7 +162,9 @@ async function startGame() {
       airborne: k.airborne, gliding: k.gliding, pitch: k.pitch, roll: k.roll, wing: k.wing, yaw: k.yaw,
       suspensionCompression: k.suspension.compression, contacts: k.suspension.contacts,
       wheels: k.suspension.wheels.map(w => ({ compression: w.compression, normal: w.normal.toArray() })),
-      surface: k.surface, coins: 0, item: null, postFx: scene.postFx.state, splitScreen: false, fps,
+      surface: k.surface, ...garage.equipped, coins: garage.coins, unlocked: [...garage.unlocked],
+      garageOpen: screen === 'GARAGE', preview: { ...garage.preview }, garageAngle: scene.garage.angle,
+      stats: { ...k.ratings }, pose: scene.racer.pose, item: null, postFx: scene.postFx.state, splitScreen: false, fps,
       shadowSize: scene.shadowSize, particleCount: scene.particles.count, particles: { ...scene.particles.counts },
       playerPos: k.p.clone(), velocity: k.v.clone(), rivals: [], ghostActive: false,
       progress: k.s, offset: k.offset, safe: k.safe, rescue: k.rescue, rescues: k.rescues,
@@ -139,6 +176,7 @@ async function startGame() {
   if (import.meta.env.DEV || boot.testMode) {
     function place(s: number, speed: number, offset = 0) {
       if (screen !== 'PLAYING') change('PLAYING');
+      scene.racer.reset();
       kart.place(track.wrap(s), speed, offset);
       scene.camera.update(0);
       render();
@@ -150,11 +188,30 @@ async function startGame() {
       scene.postFx.toggle(enabled);
       render();
     };
+    function select(slot: Slot, id: unknown) {
+      if (screen !== 'MENU' && screen !== 'GARAGE') return;
+      if (typeof id !== 'string') return;
+      garage.select(slot, id);
+      refresh();
+    }
+    const selectDriver = (id: unknown) => select('driver', id);
+    const selectChassis = (id: unknown) => select('chassis', id);
+    const selectGlider = (id: unknown) => select('glider', id);
+    const grantCoins = (amount: unknown) => {
+      if (typeof amount === 'number') garage.earn(amount);
+      ui.garage.update();
+    };
     const bridge = {
+      openGarage, selectDriver, selectChassis, selectGlider, grantCoins,
       getState, advanceTime: (ms: number) => loop.advanceTime(ms), loadLevel, setTrack: loadLevel,
       setDifficulty, teleportToRamp, teleportToBank, setQuality, togglePostFx,
       triggerAction(action: string, payload?: unknown) {
         switch (action) {
+          case 'openGarage': openGarage(); break;
+          case 'selectDriver': selectDriver(payload); break;
+          case 'selectChassis': selectChassis(payload); break;
+          case 'selectGlider': selectGlider(payload); break;
+          case 'grantCoins': grantCoins(payload); break;
           case 'start': loadLevel(); break;
           case 'setDifficulty': setDifficulty(payload as Difficulty); break;
           case 'teleportToRamp': teleportToRamp(); break;
@@ -162,7 +219,7 @@ async function startGame() {
           case 'togglePostFx': togglePostFx(typeof payload === 'boolean' ? payload : undefined); break;
           case 'setQuality': setQuality(payload as Quality); break;
           case 'inspect':
-            scene.inspection = payload === 'bridge' || payload === 'track' ? payload : null;
+            scene.inspection = payload === 'bridge' || payload === 'track' || payload === 'flight' ? payload : null;
             render();
             break;
           case 'magma': scene.setMagma(payload === true); render(); break;

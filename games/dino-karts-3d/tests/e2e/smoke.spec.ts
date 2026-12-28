@@ -9,7 +9,7 @@ import type { State } from '../../src/main';
 import { Circuit } from '../../src/track/Circuit';
 
 const url = 'http://127.0.0.1:4276/?testMode=true&seed=12345';
-const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M2', 'screenshots');
+const shots = process.env.SHOT_DIR ?? join(process.cwd(), '.codex-runs', 'dino-karts-3d-M3', 'screenshots');
 if (process.platform === 'darwin' && !process.env.CI) {
   test.use({ launchOptions: { args: ['--enable-gpu', '--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] } });
 }
@@ -50,7 +50,10 @@ test.beforeEach(async ({ page }) => {
   await waitForGameReady(page);
 });
 test.afterEach(async ({ page }) => {
-  expect(await page.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).getContext('webgl2')?.isContextLost())).toBe(false);
+  expect(await page.locator('canvas').evaluate(canvas => {
+    const gl = (canvas as HTMLCanvasElement).getContext('webgl2')!;
+    return { lost: gl.isContextLost(), error: gl.getError() };
+  })).toEqual({ lost: false, error: 0 });
   guard.assertNoErrors();
 });
 
@@ -533,6 +536,296 @@ test.describe('M2 · Maqueta WebGL2', () => {
       expect((await state(page)).shadowSize).toBe(1024);
       await expect(page.getByTestId('touch-Space')).toBeVisible();
       await shot(page, 'm2-tablet');
+    });
+  });
+});
+
+test.describe('M3 · Garaje y articulación', () => {
+  const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+  const buy = (page: Page) => page.getByRole('button', { name: /Comprar/ });
+
+  test('Peana con ratón, cuatro pilotos y cinco chasis en la misma escena', async ({ page }) => {
+    await button(page, 'Garaje').click();
+    const initial = await state(page);
+    expect(initial).toMatchObject({ garageOpen: true, driver: 'rex', chassis: 'clasico', glider: 'sol', coins: 0 });
+    await shot(page, 'm3-garage-3d-turntable');
+    await advance(page, 500);
+    expect((await state(page)).garageAngle).toBeLessThan(initial.garageAngle);
+    await page.mouse.move(400, 300);
+    await page.mouse.down();
+    await page.mouse.move(620, 340, { steps: 4 });
+    await page.mouse.up();
+    const rotated = await state(page);
+    expect(rotated.garageAngle).toBeGreaterThan(initial.garageAngle + 1);
+    await advance(page, 200);
+    expect((await state(page)).garageAngle).toBe(rotated.garageAngle);
+    await button(page, 'Menú').click();
+    await page.evaluate(() => {
+      const debug = window.__GAME_DEBUG__! as NonNullable<typeof window.__GAME_DEBUG__> & {
+        openGarage(): void; grantCoins(n: number): void;
+        selectChassis(id: string): void; selectGlider(id: string): void; selectDriver(id: string): void;
+      };
+      debug.openGarage();
+      debug.selectDriver('rex');
+      debug.selectChassis('clasico');
+      debug.selectGlider('sol');
+      debug.grantCoins(250);
+    });
+    await button(page, 'Plegar ala').click();
+    const views: string[] = [];
+    for (const [driver, chassis] of [['rex', 'clasico'], ['chispa', 'libelula'], ['ola', 'cometa'], ['trini', 'meteoro']]) {
+      if (driver !== 'rex') {
+        await button(page, 'Piloto siguiente').click();
+        await button(page, 'Chasis siguiente').click();
+        await buy(page).click();
+      }
+      const racer = await state(page);
+      expect(racer).toMatchObject({ driver, chassis });
+      expect(await page.getByRole('meter').evaluateAll(nodes => nodes.map(n => Number(n.getAttribute('aria-valuenow')))))
+        .toEqual(Object.values(racer.stats));
+      views.push((await page.screenshot()).toString('base64'));
+    }
+    // A contact sheet of the four unmodified full viewports, at native size.
+    const sheet = await page.context().newPage();
+    await sheet.setViewportSize({ width: 2560, height: 1440 });
+    await sheet.setContent('<body style="margin:0;display:grid;grid-template-columns:1fr 1fr">' +
+      views.map(view => '<img src="data:image/png;base64,' + view + '">').join(''));
+    await captureScreenshot(sheet, join(shots, 'm3-drivers-showcase.png'));
+    await sheet.close();
+    await button(page, 'Chasis siguiente').click();
+    await buy(page).click();
+    await expect(buy(page)).toBeHidden();
+    expect((await state(page)).coins).toBe(25);
+    await shot(page, 'm3-avispa');
+    await button(page, '¡Listo!').click();
+    expect(await state(page)).toMatchObject({ garageOpen: false, chassis: 'avispa', scene: 'MENU' });
+  });
+
+  test('De tres vueltas reales a una compra, guardado y vuelta a la pista', async ({ page }) => {
+    await action(page, 'openGarage');
+    await button(page, 'Chasis siguiente').click();
+    await expect(buy(page)).toBeDisabled();
+    expect(await state(page)).toMatchObject({ preview: { chassis: 'libelula' }, chassis: 'clasico' });
+    await action(page, 'grantCoins', -500);
+    await action(page, 'selectChassis', 'inventado');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('game-menu-action').click();
+    await advance(page, 46000);
+    expect(await state(page)).toMatchObject({ completed: 1, coins: 10, chassis: 'clasico' });
+    await advance(page, 44000);
+    expect(await state(page)).toMatchObject({ completed: 2, coins: 20 });
+    await advance(page, 47000);
+    expect(await state(page)).toMatchObject({ scene: 'FINISHED', coins: 45 });
+    await advance(page, 5000);
+    const finish = await state(page);
+    expect(finish.coins).toBe(45);
+    expect(finish.pose.hands.every(y => y > 1.8)).toBe(true);
+    expect(finish.pose.head).toBeGreaterThan(1.7);
+    await shot(page, 'm3-finish');
+    await button(page, 'Volver al menú').click();
+    await button(page, 'Garaje').click();
+    await button(page, 'Piloto siguiente').click();
+    await button(page, 'Chasis siguiente').click();
+    await buy(page).click();
+    await button(page, 'Planeador siguiente').click();
+    await expect(buy(page)).toBeDisabled();
+    await shot(page, 'm3-hoja');
+    await button(page, 'Menú').click();
+    await action(page, 'setQuality', 'media');
+    await page.reload();
+    await waitForGameReady(page);
+    const saved = await state(page);
+    expect(saved).toMatchObject({ driver: 'chispa', chassis: 'libelula', glider: 'sol', coins: 15, postFx: { quality: 'media' } });
+    expect(saved.unlocked).toContain('libelula');
+    expect(saved.unlocked).not.toContain('hoja');
+    await action(page, 'start');
+    await advance(page, 147000);
+    expect(await state(page)).toMatchObject({ completed: 3, rescues: 0, coins: 60 });
+  });
+
+  test('Derrape de Rex, dirección, suspensión, muelles y celebración de mini-turbo', async ({ page }) => {
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'teleportToBank');
+    const before = (await state(page)).pose;
+    await page.keyboard.down('ArrowUp');
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.down('Space');
+    await advance(page, 150);
+    const hop = (await state(page)).pose;
+    expect(hop.scarf).not.toEqual(before.scarf);
+    expect(hop.crest).not.toEqual(before.crest);
+    await advance(page, 650);
+    const drift = await state(page);
+    expect(drift.pose.head).toBeLessThan(-0.2);
+    expect(drift.pose.eyes).toBeGreaterThan(before.eyes);
+    expect(drift.pose.torso).toBeLessThan(-0.1);
+    expect(drift.pose.steering).toBeLessThan(-0.5);
+    expect(drift.pose.hands[0] - drift.pose.hands[1]).toBeGreaterThan(0.5);
+    expect(drift.pose.tail).not.toEqual(hop.tail);
+    drift.pose.wheels.forEach((wheel, i) => {
+      expect(wheel.spin).toBeLessThan(-40);
+      expect(wheel.arm).not.toEqual(hop.wheels[i].arm);
+      expect(wheel.y).not.toEqual(hop.wheels[i].y);
+      if (i < 2) expect(wheel.angle).toBeLessThan(-0.2);
+      else expect(wheel.angle).toBe(0);
+    });
+    await page.keyboard.up('ArrowRight');
+    await advance(page, 1850);
+    await action(page, 'inspect', 'track');
+    await shot(page, 'm3-articulated-rex-drift');
+    await page.keyboard.up('Space');
+    await action(page, 'inspect', null);
+    await advance(page, 100);
+    const cheer = (await state(page)).pose;
+    expect(cheer.cheer).toBeGreaterThan(0.6);
+    expect(cheer.jaw).toBeLessThan(-0.32);
+    expect(cheer.exhaust).toBeLessThan(before.exhaust - 0.045);
+    await advance(page, 230);
+    await shot(page, 'm3-rex-turbo');
+    await advance(page, 680);
+    expect((await state(page)).pose.cheer).toBeLessThan(0.02);
+  });
+
+  test('Ala dorada, animación elástica, aros y plegado al aterrizar', async ({ page }) => {
+    await action(page, 'grantCoins', 50);
+    await action(page, 'openGarage');
+    await action(page, 'selectGlider', 'estrella');
+    await shot(page, 'm3-estrella');
+    await buy(page).click();
+    await page.reload();
+    await waitForGameReady(page);
+    expect(await state(page)).toMatchObject({ coins: 0, glider: 'estrella' });
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'teleportToRamp');
+    await advance(page, 500);
+    const air = await state(page);
+    expect(air.pose.deployed).toBe(true);
+    expect(air.pose.wingAngle).toBeGreaterThan(0.2);
+    await advance(page, 180);
+    const open = await state(page);
+    expect(open.pose.wingAngle).toBeLessThan(0);
+    expect(open.pose.cheer).toBeGreaterThan(0.8);
+    await action(page, 'start');
+    await action(page, 'teleportToRamp');
+    await advance(page, 680);
+    expect((await state(page)).pose).toEqual(open.pose);
+    await action(page, 'inspect', 'flight');
+    await shot(page, 'm3-glider-deploy-closeup');
+    await advance(page, 680);
+    const ring = await state(page);
+    expect(ring.rings).toBe(1);
+    expect(ring.pose.cheer).toBeGreaterThan(0.75);
+    expect(Math.abs(ring.pose.wingAngle)).toBeLessThan(0.01);
+    await advance(page, 2480);
+    expect((await state(page)).pose.deployed).toBe(false);
+  });
+
+  test('Partida de M2 y piezas bloqueadas en pantalla estrecha', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('arturo_dino_karts_3d_v1',
+      JSON.stringify({ difficulty: 'maestro', quality: 'media' })));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await waitForGameReady(page);
+    await button(page, 'Garaje').click();
+    await button(page, 'Planeador anterior').click();
+    await expect(buy(page)).toBeDisabled();
+    await shot(page, 'm3-mobile');
+    await button(page, 'Piloto anterior').click();
+    await page.reload();
+    await waitForGameReady(page);
+    expect(await state(page)).toMatchObject({ driver: 'trini', chassis: 'clasico', glider: 'sol',
+      coins: 0, difficulty: 'maestro', postFx: { quality: 'media' } });
+  });
+
+  test('Las cuatro barras afectan a las prestaciones reales del kart', async ({ page }) => {
+    await action(page, 'setDifficulty', 'aventurero');
+    await action(page, 'grantCoins', 300);
+    async function measure(chassis: string) {
+      await action(page, 'openGarage');
+      await action(page, 'selectChassis', chassis);
+      if (chassis !== 'clasico') await buy(page).click();
+      await action(page, 'start');
+      await page.keyboard.down('w');
+      await advance(page, 600);
+      const accelerating = await state(page);
+      await advance(page, 2100);
+      const top = (await state(page)).speed;
+      await page.keyboard.up('w');
+      await action(page, 'place', { s: 20, speed: 20 });
+      await page.keyboard.down('d');
+      await advance(page, 350);
+      const turn = (await state(page)).yaw;
+      await page.keyboard.up('d');
+      await action(page, 'place', { s: accelerating.track.boosts[0] - 1, speed: 25 });
+      await advance(page, 100);
+      const boost = (await state(page)).boostTime;
+      await page.keyboard.press('Escape');
+      await button(page, 'Volver al menú').click();
+      return { top, boost, turn, speed: accelerating.speed, suspension: accelerating.suspensionCompression };
+    }
+    const classic = await measure('clasico'), agile = await measure('libelula');
+    const turbo = await measure('cometa'), heavy = await measure('meteoro');
+    expect(heavy.top).toBeGreaterThan(classic.top + 1);
+    expect(agile.turn).toBeGreaterThan(classic.turn);
+    expect(turbo.boost).toBeGreaterThan(classic.boost + 0.1);
+    // Equal top speed isolates mass from the change in engine power.
+    expect(turbo.top).toBeCloseTo(classic.top);
+    expect(turbo.speed).toBeGreaterThan(classic.speed);
+    expect(turbo.suspension).toBeLessThan(classic.suspension);
+  });
+
+  test('Las veinte combinaciones de conducción completan una vuelta asistida', async ({ page }) => {
+    await action(page, 'grantCoins', 225);
+    await action(page, 'openGarage');
+    const chassis = ['clasico', 'libelula', 'cometa', 'meteoro', 'avispa'];
+    for (const id of chassis.slice(1)) {
+      await action(page, 'selectChassis', id);
+      await buy(page).click();
+    }
+    for (const driver of ['rex', 'chispa', 'ola', 'trini']) {
+      await action(page, 'selectDriver', driver);
+      for (const id of chassis) {
+        await action(page, 'selectChassis', id);
+        await action(page, 'start');
+        await advance(page, 47000);
+        const race = await state(page);
+        expect(race).toMatchObject({ driver, chassis: id, completed: 1, rescues: 0, rings: 2 });
+        await page.keyboard.press('Escape');
+        await button(page, 'Volver al menú').click();
+      }
+    }
+  });
+
+  test.describe('Tablet táctil', () => {
+    test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+    test('Arrastrar con el dedo, seleccionar y comprar en horizontal y vertical', async ({ page }) => {
+      await button(page, 'Garaje').tap();
+      const session = await page.context().newCDPSession(page);
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number) =>
+        session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 380 }] });
+      const angle = (await state(page)).garageAngle;
+      await touch('touchStart', 285);
+      await touch('touchMove', 429);
+      await touch('touchEnd', 429);
+      expect((await state(page)).garageAngle).toBeGreaterThan(angle + 1);
+      await button(page, 'Piloto anterior').tap();
+      await button(page, 'Chasis anterior').tap();
+      await action(page, 'grantCoins', 110);
+      await buy(page).tap();
+      await shot(page, 'm3-tablet');
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await button(page, 'Planeador siguiente').tap();
+      await buy(page).tap();
+      expect(await state(page)).toMatchObject({ driver: 'trini', chassis: 'avispa', glider: 'hoja', coins: 0 });
+      await shot(page, 'm3-tablet-portrait');
+      await button(page, '¡Listo!').tap();
+      await shot(page, 'm3-tablet-portrait-menu');
+      await page.getByTestId('game-menu-action').tap();
+      await advance(page, 2400);
+      expect((await state(page)).speed).toBeCloseTo(24.96);
+      await advance(page, 138000);
+      expect((await state(page)).completed).toBe(3);
+      await shot(page, 'm3-tablet-portrait-finish');
     });
   });
 });
