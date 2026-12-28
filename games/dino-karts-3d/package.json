@@ -1,0 +1,25 @@
+{
+  "name": "@arturo/game-dino-karts-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 4173",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:m1": "npm run typecheck && npx playwright test games/dino-karts-3d/tests/e2e/smoke.spec.ts"
+  },
+  "dependencies": {
+    "@arturo/game-core": "*",
+    "@arturo/ui-kit": "*",
+    "three": "^0.175.0",
+    "@dimforge/rapier3d-compat": "^0.14.0",
+    "howler": "^2.2.4"
+  },
+  "devDependencies": {
+    "@arturo/qa-harness": "*",
+    "@types/three": "^0.175.0",
+    "@types/howler": "^2.2.12"
+  }
+}

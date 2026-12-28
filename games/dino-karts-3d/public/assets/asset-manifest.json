@@ -1,0 +1,66 @@
+{
+  "generatedAt": "2026-12-28T17:39:53.114Z",
+  "game": "dino-karts-3d",
+  "assets": [
+    {
+      "id": "bg_paper_world0",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world0.jpg",
+      "sizeBytes": 750506
+    },
+    {
+      "id": "bg_paper_world1",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world1.jpg",
+      "sizeBytes": 806476
+    },
+    {
+      "id": "bg_paper_world4",
+      "kind": "background",
+      "path": "./assets/2d/bg_paper_world4.jpg",
+      "sizeBytes": 723739
+    },
+    {
+      "id": "spr_paper_crystal",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_crystal.png",
+      "sizeBytes": 43718
+    },
+    {
+      "id": "spr_paper_egg",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_egg.png",
+      "sizeBytes": 73684
+    },
+    {
+      "id": "spr_paper_host0",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host0.png",
+      "sizeBytes": 216252
+    },
+    {
+      "id": "spr_paper_host1",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host1.png",
+      "sizeBytes": 195562
+    },
+    {
+      "id": "spr_paper_host2",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host2.png",
+      "sizeBytes": 178879
+    },
+    {
+      "id": "spr_paper_host3",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host3.png",
+      "sizeBytes": 249264
+    },
+    {
+      "id": "spr_paper_host4",
+      "kind": "sprite",
+      "path": "./assets/2d/spr_paper_host4.png",
+      "sizeBytes": 216218
+    }
+  ]
+}
