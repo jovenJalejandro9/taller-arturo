@@ -8,6 +8,8 @@ import { RacePanel, type RaceActions } from './RacePanel';
 import { ItemButton, SplitHud } from './SplitHud';
 import { clock } from '../gameplay/championship';
 import { finishBonus, lapPrize } from '../models/catalog';
+import { Minimap } from './Minimap';
+import './paper.css';
 
 export type Screen = 'MENU' | 'GARAGE' | 'PLAYING' | 'PAUSED' | 'FINISHED' | 'PODIUM';
 export const levels = Object.keys(difficulties) as Difficulty[];
@@ -49,15 +51,29 @@ export class Interface {
   private down;
   private help = make('dialog', 'guide');
   private mascot = new Image();
+  private mute = make('button', 'mute');
+  private map = new Minimap();
+  private lights = make('div', 'lights');
+  private tip = make('strong', 'launch-tip');
+  private signal = make('div', 'signal');
 
   constructor(manifest: AssetManifest, private kart: Kart, private actions: GarageActions & RaceActions & {
     choose: (difficulty: Difficulty) => void; toggle: () => void; home: () => void;
     press: (key: string, down: boolean) => void;
     quality: Quality; setQuality: (quality: Quality) => void;
+    muted: () => boolean; toggleMute: () => void;
   }) {
     this.menu = createMenuOverlay({ title: '', subtitle: 'Elige la dificultad', buttonLabel: '¡A correr!', onAction: actions.toggle });
     const panel = this.menu.element;
     panel.classList.add('start');
+    const arcade = make('a', 'arcade', '← Arcade');
+    arcade.href = '../../index.html';
+    const tools = make('nav', 'corner');
+    tools.append(arcade, this.mute);
+    panel.append(tools);
+    this.mute.onclick = actions.toggleMute;
+    this.mute.dataset.testid = 'mute';
+    this.updateMute();
     panel.querySelector('h1')!.innerHTML = '<span>Dino</span><span>Karts</span><b>3D</b>';
     this.choice.setAttribute('role', 'group');
     this.choice.setAttribute('aria-label', 'Dificultad');
@@ -87,6 +103,8 @@ export class Interface {
       <h2>Controles</h2>
       <p><b>Girar</b> ← → o A / D · Stick izquierdo</p>
       <p><b>Acelerar</b> ↑ o W · R2 o A</p>
+      <p><b>Salida turbo</b> Pulsa el acelerador al ver el 2. En Peque toca la pantalla o tu mitad en 2 Jugadores. ¡Saldrás disparado al ponerse verde!</p>
+      <p><b>Retrovisor</b> Mantén R (J2 usa L) o Y en el mando. El círculo dorado del mapa indica tu posición.</p>
       <p><b>Frenar y retroceder</b> ↓ o S · B</p>
       <p><b>Derrapar</b> Espacio o Mayús · L2 o R1</p>
       <p><b>Objeto</b> E, F o Enter · X del mando o toca el objeto. Con Q o al frenar lanzas la concha verde hacia atrás. En Peque se usa solo tras 3,5 s.</p>
@@ -138,11 +156,28 @@ export class Interface {
     ], actions.press);
     this.up = this.touch.querySelector<HTMLButtonElement>('[data-testid=touch-ArrowUp]')!;
     this.down = this.touch.querySelector<HTMLButtonElement>('[data-testid=touch-ArrowDown]')!;
-    this.root.append(this.hud.element, this.touch, this.split.root, this.menu.element, this.panel.element, this.help);
+    this.lights.innerHTML = '<div class="lamps"><i>3</i><i>2</i><i>1</i></div>';
+    this.lights.append(this.tip);
+    this.signal.setAttribute('role', 'status');
+    this.hud.element.append(this.signal);
+    this.root.append(this.map.root, this.lights, this.hud.element, this.touch, this.split.root,
+      this.menu.element, this.panel.element, this.help);
     this.show('MENU');
   }
 
   get helping() { return this.help.open; }
+
+  get minimapVisible() { return this.map.root.getClientRects().length > 0; }
+
+  updateMute() {
+    const muted = this.actions.muted();
+    this.mute.setAttribute('aria-pressed', String(muted));
+    this.mute.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
+    this.mute.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/>
+      <path d="${muted ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14'}"/></svg>`;
+  }
 
   selectQuality(quality: Quality) {
     this.quality.querySelectorAll('button').forEach(button => {
@@ -167,6 +202,12 @@ export class Interface {
     const mode = this.actions.mode(), { cup, ghost } = this.actions;
     const solo = screen === 'PLAYING' && mode !== 'split';
     this.hud.setVisible(solo);
+    this.map.root.style.display = solo ? '' : 'none';
+    if (solo) this.map.build(this.kart.track, this.actions.field, ghost);
+    if (screen === 'MENU') this.menu.element.querySelector('nav')!.append(this.mute);
+    else if (screen === 'PAUSED') this.panel.element.querySelector('.arturo-card-box')!.append(this.mute);
+    this.mute.hidden = screen !== 'MENU' && screen !== 'PAUSED';
+    this.lights.hidden = screen !== 'PLAYING';
     this.rank.hidden = this.object.button.hidden = mode === 'timeTrial';
     this.touch.classList.toggle('arturo-hidden', !solo);
     this.split.root.hidden = mode !== 'split' || screen !== 'PLAYING';
@@ -198,18 +239,31 @@ export class Interface {
           clock(p2.k.ticks) : place + ' de 4 · ' + time, 'Otra carrera');
     } else this.panel.hide();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    this.update();
+    if (screen === 'PLAYING') this.update();
   }
 
   lapReward() { this.rewardUntil = this.kart.ticks + 120; }
 
   update(flash = false) {
-    const { field } = this.actions;
+    const { field, ghost } = this.actions;
+    const { countdown, go } = field, e = field.pack[0];
+    this.lights.hidden = !countdown && !go;
+    if (!this.lights.hidden) {
+      this.lights.dataset.light = String(countdown);
+      this.lights.classList.toggle('duo', !!field.p2);
+      this.tip.textContent = go ? '¡YA!' : !field.p2 && e.armed ? '¡Turbo listo!' :
+        countdown === 1 ? '¡Prepárate!' : this.kart.difficulty === 'peque' ? 'Toca en el 2' : 'Acelera en el 2';
+    }
     if (field.p2) return this.split.update(field.pack[0], field.p2);
+    this.map.update(field, ghost);
     this.rank.textContent = field.pack[0].position + '.º / 4';
     this.object.update(field.pack[0]);
     this.race.update(flash);
     const k = this.kart;
+    this.signal.textContent = k.wrongWay ? '¡Al revés!' : e.finalLapNotice ? '¡Vuelta final!' :
+      k.rocketStart && !go ? '¡Salida turbo!' : k.rearView ? 'Retrovisor' : '';
+    this.signal.classList.toggle('warning', k.wrongWay);
+    this.status.hidden = !!(this.signal.textContent || go || countdown);
     this.hud.setValue('lap', k.lap + ' / 3');
     this.hud.setValue('speed', String(Math.round(k.speed * 3.6)));
     this.up.hidden = k.difficulty === 'peque' && !k.gliding;

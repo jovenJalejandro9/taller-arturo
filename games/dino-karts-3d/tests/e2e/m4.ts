@@ -5,7 +5,10 @@ import { trackIds, tracks } from '../../src/track/tracks';
 import type { State } from '../../src/main';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const start = (page: Page) => page.getByTestId('game-menu-action').click();
+async function start(page: Page) {
+  await page.getByTestId('game-menu-action').click();
+  await action(page, 'skipCountdown');
+}
 
 // At unit spacing, nonlocal cross sections whose centres are more than
 // 2 * EDGE + 2 apart cannot touch. Otherwise require vertical clearance
@@ -55,7 +58,10 @@ export function testM4(state: (page: Page) => Promise<State>, shot: (page: Page,
       expect(end.cupStanding[0]).toMatchObject({ driver: 'rex', last: 10, points: 10 * (i + 1) });
       await expect(page.getByRole('row')).toHaveCount(5);
       if (i === 0) await shot(page, 'm4-standings');
-      if (i < 3) await button(page, 'Siguiente carrera').click();
+      if (i < 3) {
+        await button(page, 'Siguiente carrera').click();
+        await action(page, 'skipCountdown');
+      }
     }
     expect((await state(page)).winner).toBe('rex');
     expect((await state(page)).particles.confetti).toBeGreaterThan(0);

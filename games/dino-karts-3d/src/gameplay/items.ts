@@ -2,7 +2,7 @@ import { SeededRng } from '@arturo/game-core';
 import { MathUtils, Vector3 } from 'three';
 import type { Kart } from '../physics/Kart';
 import { ROAD, type Circuit } from '../track/Circuit';
-import type { Entrant } from './Race';
+import type { Entrant, RaceSound } from './Race';
 
 export const items = ['conchaVerde', 'conchaRoja', 'huevo', 'estrella', 'confeti', 'pluma'] as const;
 export type Item = typeof items[number];
@@ -49,7 +49,7 @@ export class Items {
   readonly waves: { p: Vector3; owner: Kart; age: number; hit: Set<Kart> }[] = [];
   private rng: SeededRng;
 
-  constructor(track: Circuit, seed: number, enabled: boolean) {
+  constructor(track: Circuit, seed: number, enabled: boolean, private sound: RaceSound) {
     this.boxes = enabled ? boxes(track) : [];
     this.rng = new SeededRng(seed);
   }
@@ -60,6 +60,7 @@ export class Items {
     if (!kind || slot.roulette || k.rescue || k.spinTicks || k.finished || !this.boxes.length) return;
     slot.item = null;
     slot.used++;
+    this.sound(kind, k);
     if (kind === 'estrella') {
       k.starTicks = 330;
     } else if (kind === 'pluma') {
@@ -129,6 +130,7 @@ export class Items {
           const pool: readonly Item[] = k.cpu && k.difficulty === 'peque' ? ['huevo', 'confeti', 'pluma', 'conchaVerde']
             : leading ? ['huevo', 'conchaVerde', 'confeti', 'pluma'] : items;
           slot.give(this.rng.pick(pool), true);
+          this.sound('box', k);
         }
       }
     }
@@ -152,6 +154,7 @@ export class Items {
         for (const { k } of pack) {
           if (k === o.owner || k.finished || k.rescue || k.p.distanceToSquared(o.p) > 2.05 ** 2) continue;
           k.spin();
+          this.sound(o.kind === 'huevo' ? 'crack' : 'shellHit', k);
           o.life = 0;
           break;
         }
