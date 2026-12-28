@@ -88,3 +88,34 @@ Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M3
 Se revisaron las 32 imágenes. Los controles y el HUD dejan visible al corredor y caben en las vistas probadas. La comparativa reúne cuatro vistas completas de 1280 × 720. Los primeros planos del derrape y del ala usan cámaras de inspección. La tablet táctil (1024 × 768 y 768 × 1024) y la pantalla móvil (390 × 844) se emularon en Chromium. Queda pendiente comprobar el rendimiento en dispositivos físicos.
 
 Siguiente paso para Alex y Gemini. Revisar el diff, el informe y las capturas antes de marcar M3 como `verified` e integrar la rama.
+
+## 2026-12-28 · M4 listo para revisión
+
+- Valle Pop-Up, Cueva de Papel Vegetal, Playa de Origami y Cráter de Pan de Oro tienen trazados, peraltes, superficies y escenografía propios. Cada uno incluye un salto principal con térmicas y aros y una rampa turquesa para recortar una curva por el aire. El Cráter usa el magma animado de M2 bajo la espiral.
+- Carrera rápida, Copa Grand Prix, Espejo y Contrarreloj se eligen con teclado, mando o pantalla táctil. Las monedas giratorias suman un 1,2 % de velocidad punta por unidad hasta el 12 % y se ingresan en el Garaje al recogerlas. Se mantiene el premio de 45 monedas por completar las tres vueltas.
+- La Copa encadena cuatro carreras contra tres tiempos de referencia. La tabla acumula puntos y la ceremonia muestra a los tres primeros en el podio con trofeo y confeti. Los rivales físicos quedan para M5.
+- Contrarreloj guarda la mejor carrera por circuito y cilindrada en el navegador. El fantasma celeste reproduce la posición, el giro y la apertura del ala con las piezas del récord.
+- El puente de depuración admite `setMode` (`quick`, `cup`, `mirror`, `timeTrial`), `setTrack` (`valle`, `cueva`, `playa`, `crater` o índice 0–3) y `finishRace`. El estado incluye `trackId`, `trackIndex`, `mode`, `mirror`, `coinsInRace`, `topSpeed`, `shortcuts`, `cupRound`, `cupStanding`, `winner`, `ghostActive` y `ghostRecord`.
+
+### Verificación
+
+- Pasaron `npm -w games/dino-karts-3d run typecheck` y `npm -w games/dino-karts-3d run build`. Vite mantiene el aviso sobre el tamaño del paquete de JavaScript.
+- `SHOT_DIR=/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M4/screenshots npx playwright test games/dino-karts-3d/tests/e2e` pasó las 36 pruebas en Chromium, puerto 4276, con `?testMode=true&seed=12345`. Pasaron las 26 de M1–M3 y las 10 de M4 en 44,3 s. Sin errores de consola del juego, página, peticiones ni WebGL.
+- Comprobamos la separación de los cruces y la continuidad de los bordes. Peque completó las 24 vueltas de Copa y Espejo sin rescates. Un mando simulado completó una vuelta de cada pista nueva a 100 y 150 cc. Los cuatro atajos acortaron el recorrido y el kart recuperó el apoyo de las cuatro ruedas.
+- Las pruebas cubren también el límite y el guardado de las monedas, los puntos y desempates, la victoria del jugador y de un rival, la mejora del récord, la reproducción tras recargar, la pausa del fantasma y el aislamiento por pista y cilindrada.
+
+### Capturas revisadas
+
+Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M4/screenshots/`.
+
+| Vista | Archivos |
+|---|---|
+| Circuitos | `m4-track1-valle.png`, `m4-track2-cueva-hielo.png`, `m4-track3-playa-glider.png`, `m4-track4-crater-lava.png` |
+| Escenografía y atajo | `m4-underground.png`, `m4-lighthouse.png`, `m4-coastal-bridge.png`, `m4-shortcut.png`, `m4-volcano.png`, `m4-castle.png` |
+| Copa | `m4-standings.png`, `m4-podium-3d.png`, `m4-podium-tablet.png` |
+| Espejo y Contrarreloj | `m4-mirror.png`, `m4-time-trial-grid.png`, `m4-time-trial-ghost.png`, `m4-mobile-menu.png`, `m4-mobile.png` |
+| Regresión | Las ocho imágenes de M1, diez de M2 y catorce de M3 enumeradas en las secciones anteriores |
+
+Revisamos las 50 capturas. El piloto y el fantasma se distinguen en la salida. En vertical la clasificación deja visibles los tres cajones y el trofeo, y el cronómetro cabe junto a los controles de carrera. La tablet y el móvil se emularon en Chromium. Queda pendiente medir el rendimiento en dispositivos físicos.
+
+Siguiente paso para Alex y Gemini. Revisar el diff, el informe y las capturas antes de marcar M4 como `verified` e integrar la rama.

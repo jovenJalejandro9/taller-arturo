@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { starter, stats, type Loadout } from '../models/catalog';
-import { angle, Circuit, EDGE, GAP, ROAD, THERMAL, type Surface } from '../track/Circuit';
+import { angle, Circuit, EDGE, ROAD, type Surface } from '../track/Circuit';
 import { GRAVITY, HEIGHT, Suspension, WHEEL_RADIUS } from './Suspension';
 
 export const difficulties = {
@@ -14,7 +14,7 @@ const { clamp, damp } = MathUtils;
 const mini = [[0, 0], [0.22, 0.75], [0.32, 1.25], [0.42, 1.85]];
 
 export class Kart {
-  readonly suspension: Suspension;
+  suspension: Suspension;
   readonly p = new Vector3();
   readonly v = new Vector3();
   readonly rescueFrom = new Vector3();
@@ -51,12 +51,23 @@ export class Kart {
   private rollRate = 0;
   private reverse = false;
 
-  constructor(readonly track: Circuit, private readonly chime: () => void) {
+  constructor(public track: Circuit, private readonly chime: () => void) {
     this.suspension = new Suspension(track);
     this.reset();
   }
 
   ratings = stats(starter);
+  coinsInRace = 0;
+  shortcuts = 0;
+  cutting = false;
+
+  setTrack(track: Circuit) {
+    this.suspension.world.free();
+    this.track = track;
+    this.suspension = new Suspension(track);
+    this.suspension.setWeight(this.ratings.weight);
+    this.reset();
+  }
 
   equip(loadout: Loadout) {
     this.ratings = stats(loadout);
@@ -67,12 +78,12 @@ export class Kart {
   get velocityYaw() { return Math.atan2(this.v.x, -this.v.z); }
   get slip() { return this.speed < 0.1 ? 0 : angle(this.yaw - this.velocityYaw); }
   get tier() { return this.driftTicks >= 135 ? 3 : this.driftTicks >= 81 ? 2 : this.driftTicks >= 33 ? 1 : 0; }
-  get top() { return difficulties[this.difficulty].top * (1 + 0.02 * (this.ratings.speed - 3)); }
+  get top() { return difficulties[this.difficulty].top * (1 + 0.02 * (this.ratings.speed - 3)) * (1 + this.coinsInRace * 0.012); }
   get finished() { return this.completed === 3; }
   get lap() { return Math.min(3, this.completed + 1); }
 
   reset() {
-    this.completed = this.ticks = this.rings = this.rescues = this.wheelSpin = 0;
+    this.coinsInRace = this.shortcuts = this.completed = this.ticks = this.rings = this.rescues = this.wheelSpin = 0;
     this.gate = 1;
     this.place(0, 0);
   }
@@ -80,7 +91,7 @@ export class Kart {
   place(s: number, speed: number, offset = 0) {
     const f = this.track.frame(s);
     this.s = s;
-    this.safe = s > this.track.lip - 24 && s < this.track.lip + GAP ? this.track.lip - 25 : s;
+    this.safe = s > this.track.lip - 24 && s < this.track.lip + this.track.spec.gap ? this.track.lip - 25 : s;
     this.offset = offset;
     this.surface = this.track.surface(s, offset);
     this.yaw = f.yaw;
@@ -94,7 +105,7 @@ export class Kart {
     this.suspension.sample(this.p, this.v, this.yaw, this.pitch, this.roll);
     this.pitchRate = this.rollRate = this.steering = this.landing = this.rescue = this.ringFlash = 0;
     this.drift = this.driftTicks = this.boost = this.boostTime = this.wingRate = this.wing = 0;
-    this.hop = this.airborne = this.gliding = this.thermal = this.driftHeld = this.reverse = false;
+    this.cutting = this.hop = this.airborne = this.gliding = this.thermal = this.driftHeld = this.reverse = false;
   }
 
   private accelerate(fraction: number, seconds: number) {
@@ -108,11 +119,25 @@ export class Kart {
   }
 
   private guide(steer: number) {
-    const target = this.track.frame(this.s + Math.max(9, this.speed * 0.64)).center;
+    const { cut } = this.track;
+    if (this.cutting) {
+      // Let the wing start banking into the exit while still over the
+      // shoulder, so the tyres do not have to absorb the entire turn.
+      const heading = this.s < cut.end - 22
+        ? Math.atan2(cut.landing.x - this.p.x, this.p.z - cut.landing.z)
+        : this.track.frame(cut.end).yaw;
+      const error = angle(heading - this.yaw);
+      return clamp(steer * 0.22 + 2.45 * error, -1, 1);
+    }
+    const aiming = this.s > cut.start - 44 && this.s < cut.start &&
+      (steer * cut.side > 0.6 || this.offset * cut.side > 3.7);
+    const lane = aiming ? cut.side * 6.7 : 0;
+    const target = this.track.frame(this.s + Math.max(9, this.speed * 0.64)).at(lane);
     const error = angle(Math.atan2(target.x - this.p.x, this.p.z - target.z) - this.yaw);
     const correction = clamp(error * 2.45, -1, 1);
     // Begin steering back before the tyre reaches the edge, allowing for
     // the time the sliding kart (or the wing) takes to respond.
+    if (aiming) return correction;
     const relative = this.velocityYaw - this.track.frame(this.s).yaw;
     const projected = this.offset + Math.sin(relative) * this.speed * (this.gliding ? 0.81 : 0.48);
     const danger = MathUtils.smoothstep(Math.max(Math.abs(projected), Math.abs(this.offset)), 1.5, 6.5);
@@ -176,7 +201,8 @@ export class Kart {
 
   private fly(dt: number, input: Controls) {
     const distance = this.s - this.track.lip;
-    this.thermal = distance >= THERMAL[0] && distance < THERMAL[1] && Math.abs(this.offset) < 6;
+    this.thermal = this.track.spec.thermals.some(([start, end]) => distance >= start && distance < end) &&
+      (Math.abs(this.offset) < 6 || Math.abs(this.offset - this.track.shortcutLane) < 4.5);
     this.pitch = damp(this.pitch, input.pitch * 0.29, 5, dt);
     this.roll = damp(this.roll, -this.steering * 0.6, 6, dt);
     this.yaw = angle(this.yaw - this.roll * 1.42 * dt);
@@ -198,9 +224,25 @@ export class Kart {
     this.roll += this.rollRate * dt;
   }
 
+  private launchCut() {
+    // The angled springboard supplies one impulse along the chord. Solve
+    // the vertical launch speed for neutral pitch, then leave the wing free.
+    const delta = this.track.cut.landing.clone().sub(this.p);
+    const speed = this.top, duration = Math.hypot(delta.x, delta.z) / speed;
+    this.yaw = Math.atan2(delta.x, -delta.z);
+    this.v.set(Math.sin(this.yaw) * speed, (delta.y + HEIGHT) / duration + 3 * duration, -Math.cos(this.yaw) * speed);
+    this.gliding = this.airborne = this.cutting = true;
+    this.hop = false;
+    this.boost = this.boostTime = this.drift = this.driftTicks = 0;
+    this.pitch = 0.1;
+    this.roll = this.steering = this.rollRate = this.pitchRate = 0;
+  }
+
   private progress(before: number) {
     const { track, s, offset } = this;
     const forward = s > before && s - before < 6;
+    if (forward && before < track.cut.start && s >= track.cut.start && track.onPad(before, offset) &&
+        !this.airborne && this.speed > 14) this.launchCut();
     if (forward && before < track.lip && s >= track.lip && Math.abs(offset) < ROAD && this.speed > 14) {
       this.gliding = this.airborne = true;
       this.hop = false;
@@ -211,8 +253,9 @@ export class Kart {
     }
     for (const ring of track.rings) {
       if (this.gliding && forward && before < ring.index && s >= ring.index &&
-          Math.hypot(this.p.y - ring.center.y, offset) < ring.radius) {
-        this.accelerate(0.35, 0.92);
+          Math.hypot(this.p.y - ring.center.y, offset - ring.offset) < ring.radius) {
+        if (ring.shortcut) this.shortcuts++;
+        this.accelerate(0.35, ring.shortcut ? 2.45 : 0.92);
         this.rings++;
         this.ringFlash = 0.55;
         this.chime();
@@ -228,8 +271,9 @@ export class Kart {
       this.gate = 1;
     }
     if (Math.abs(offset) < ROAD - 1 && !this.airborne && !track.gap(s) &&
-        (s < track.lip - 24 || s > track.lip + GAP + 3)) this.safe = Math.round(s);
-    if (Math.abs(offset) > EDGE || (track.gap(s) && !this.gliding) || this.p.y < track.frame(s).center.y - 7) {
+        (s < track.lip - 24 || s > track.lip + track.spec.gap + 3)) this.safe = Math.round(s);
+    const crossing = this.cutting && track.insideCut(s, Math.sign(offset)) && Math.abs(offset) < 30;
+    if ((!crossing && Math.abs(offset) > EDGE) || (track.gap(s) && !this.gliding) || this.p.y < track.frame(s).center.y - 7) {
       this.rescueFrom.copy(this.p);
       this.rescue = 1;
       this.rescues++;
@@ -260,7 +304,8 @@ export class Kart {
     if (grounded && this.airborne) {
       if (this.hop && input.drift && Math.abs(input.steer) > 0.1 && speed > 6) this.drift = Math.sign(input.steer);
       this.landing = 0.4;
-      this.hop = this.gliding = this.thermal = false;
+      if (this.cutting && this.s > this.track.cut.end - 16) this.shortcuts++;
+      this.cutting = this.hop = this.gliding = this.thermal = false;
     }
     this.airborne = !grounded;
     this.drive(dt, input, grounded);

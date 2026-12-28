@@ -1,27 +1,13 @@
+import { tracks, type TrackId } from './tracks';
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 
 export const ROAD = 10.5;
 export const EDGE = 16;
 // Narrow strips avoid a large diagonal normal discontinuity where banking changes.
 export const CROSS_SECTION = [-EDGE, -ROAD, -7, -3.5, 0, 3.5, 7, ROAD, EDGE];
-export const GAP = 52;
 export const RAMP = 19;
-export const THERMAL = [16, 27] as const;
 export const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export type Surface = 'road' | 'grass' | 'ice' | 'boost' | 'ramp' | 'void';
-
-// The straight at z=0 crosses the starting straight one deck above it.
-const points = [
-  [0, 0, 56], [0, 0, 22], [0, 0, 0], [0, 0, -26], [0, 1, -50],
-  [6.4, 2, -74], [24, 4, -91.6], [48, 6, -98], [72, 8, -91.6],
-  [89.6, 10, -74], [96, 12, -50], [89.6, 13, -25], [72, 14, -6.4],
-  [48, 14, 0], [22, 14, 0], [0, 14, 0], [-32, 14, 0], [-52, 14, 0],
-  [-80, 14, 0], [-104, 14, 0], [-134, 14, 0], [-178, 13, 0], [-222, 11, 0],
-  [-249, 9, 7], [-269, 7, 27], [-276, 5, 54], [-276, 4, 85],
-  [-269, 3, 112], [-249, 2, 132], [-222, 1, 139],
-  [-170, 1, 139], [-120, 4, 125], [-61, 2, 139], [-30, 1, 133],
-  [-8, 0, 112], [0, 0, 86],
-].map(([x, y, z]) => new Vector3(x, y, z));
 
 export class Frame {
   readonly right: Vector3;
@@ -41,12 +27,18 @@ export class Circuit {
   readonly lip: number;
   readonly bank: number;
   readonly ice: number;
+  readonly iceZones: [number, number][];
+  readonly bridge?: number;
+  readonly spec: (typeof tracks)[TrackId];
   readonly boosts: number[];
-  readonly rings: { index: number; center: Vector3; radius: number }[];
+  readonly cut: { start: number; end: number; side: number; launch: Vector3; landing: Vector3 };
+  readonly rings: { index: number; center: Vector3; radius: number; offset: number; shortcut: boolean }[];
   readonly vertices: Float32Array;
   readonly indices: Uint32Array;
 
-  constructor() {
+  constructor(readonly id: TrackId = 'valle', readonly mirror = false) {
+    const spec = this.spec = tracks[id];
+    const points = spec.points.map(([x, y, z]) => new Vector3(x, y, z));
     const curve = new CatmullRomCurve3(points, true);
     curve.arcLengthDivisions = 4096;
     const count = this.length = Math.round(curve.getLength());
@@ -55,28 +47,46 @@ export class Circuit {
       const d = (p: Vector3) => (p.x - x) ** 2 + (p.z - z) ** 2;
       return path.reduce((best, p, i) => d(p) < d(path[best]) ? i : best, 0);
     };
-    this.bank = near(6.4, -74);
-    this.lip = near(-52, 0);
-    this.ice = near(-276, 65);
-    this.boosts = [near(0, -14), near(-12, 0), near(-178, 139)];
+    this.bank = near(...spec.bank);
+    this.lip = near(...spec.lip);
+    this.iceZones = spec.ice.map(([x, z, length]) => [near(x, z), length]);
+    this.ice = this.iceZones[0]?.[0] ?? -1;
+    this.boosts = spec.boosts.map(p => near(...p));
+    if (spec.bridge) {
+      // At a crossing pick the upper deck on the approach to the ramp.
+      const [x, z] = spec.bridge;
+      this.bridge = id === 'playa' ? near(x, z) :
+        this.lip - Math.round(Math.hypot(path[this.lip].x - x, path[this.lip].z - z));
+    }
     const heading = (i: number, span: number) => {
       const delta = path[this.wrap(i + span)].clone().sub(path[this.wrap(i - span)]);
       return Math.atan2(delta.x, -delta.z);
     };
     this.frames = path.map((p, i) => {
       const bend = angle(heading(i + 15, 9) - heading(i - 15, 9));
-      const bank = MathUtils.clamp(bend * 0.39, -0.26, 0.26);
+      const bank = MathUtils.clamp(bend * spec.banking, -0.29, 0.29);
       const s = i - this.lip;
-      if (s >= -RAMP && s <= GAP) {
-        p.y += 4.5 * (s < 0 ? ((s + RAMP) / RAMP) ** 2 : 1 - s / GAP);
+      if (s >= -RAMP && s <= spec.gap) {
+        p.y += 4.5 * (s < 0 ? ((s + RAMP) / RAMP) ** 2 : 1 - s / spec.gap);
       }
-      return new Frame(p, heading(i, 2), bank);
+      const yaw = heading(i, 2);
+      return mirror ? new Frame(p.clone().setX(-p.x), -yaw, -bank) : new Frame(p, yaw, bank);
     });
-    this.rings = [22, 44].map((distance, i) => ({
+    // A diagonal line over the inside of a bend. It is projected onto
+    // the same stations as the road, so gates still have to be crossed.
+    const [x, z, half] = spec.cut, middle = near(x, z);
+    const start = middle - half, end = middle + half;
+    const side = Math.sign(this.frame(middle).bank);
+    this.cut = { start, end, side, launch: this.frame(start).at(6.7 * side), landing: this.frame(end).at(3 * side) };
+    this.rings = spec.hoops.map((distance, i) => ({
       index: this.lip + distance,
       center: this.frame(this.lip + distance).at(0, 4.5 + 2 * i),
-      radius: 5.2,
+      radius: 5.2, offset: 0, shortcut: false,
     }));
+    const offset = this.shortcutLane;
+    const index = this.lip + spec.gap - 9;
+    this.rings.push({ index, center: this.frame(index).at(offset, spec.gap > 80 ? 10.6 : 7.7),
+      radius: 3.8, offset, shortcut: true });
 
     // Both Rapier and the renderer use these same strip triangles, including shoulders.
     const vertices: number[] = [], indices: number[] = [];
@@ -93,14 +103,22 @@ export class Circuit {
     this.indices = new Uint32Array(indices);
   }
 
+  get shortcutLane() { return this.spec.shortcutSide * (this.mirror ? -1 : 1) * 9.8; }
   wrap(s: number) { return MathUtils.euclideanModulo(s, this.length); }
   frame(s: number) { return this.frames[this.wrap(Math.round(s))]; }
-  gap(s: number) { return s >= this.lip && s < this.lip + GAP; }
+  gap(s: number) { return s >= this.lip && s < this.lip + this.spec.gap; }
+  insideCut(s: number, side: number) {
+    return side === this.cut.side && s >= this.cut.start - 4 && s <= this.cut.end + 6;
+  }
+  onPad(s: number, offset: number) {
+    const x = offset * this.cut.side;
+    return s >= this.cut.start - 8 && s <= this.cut.start && x >= 4.7 && x <= 9.2;
+  }
   surface(s: number, offset: number): Surface {
     if (this.gap(s) || Math.abs(offset) > EDGE) return 'void';
     if (Math.abs(offset) > ROAD) return 'grass';
-    if (s >= this.lip - RAMP && s < this.lip) return 'ramp';
-    if (s >= this.ice && s < this.ice + 30 && Math.abs(offset) < 7) return 'ice';
+    if (this.onPad(s, offset) || s >= this.lip - RAMP && s < this.lip) return 'ramp';
+    if (Math.abs(offset) < 7 && this.iceZones.some(([i, n]) => s >= i && s < i + n)) return 'ice';
     if (this.boosts.some(i => s >= i && s < i + 7) && Math.abs(offset) < 5) return 'boost';
     return 'road';
   }

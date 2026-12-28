@@ -111,8 +111,9 @@ export class PostFx {
       tiltShift: this.lens.uniforms.amount.value > 0 };
   }
 
-  draw(closeup: boolean) {
-    this.lens.uniforms.closeup.value = Number(closeup);
+  draw(closeup: boolean | 'podium') {
+    // In portrait, the winner and trophy occupy the top of the frame.
+    this.lens.uniforms.closeup.value = closeup === 'podium' ? 2 : Number(closeup);
     this.composer.render(0);
   }
 }

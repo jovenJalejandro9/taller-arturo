@@ -38,6 +38,13 @@ const vertex = /* glsl */`
       center.xz += r * vec2(cos(a * 31.), sin(a * 31.));
       p *= vec3(0.08, 0.2, 0.09) * (1. - age * 0.7);
       color = vec3(0.88, 1.35, 1.54);
+    } else if (kind == CONFETTI && burst < 0.) {
+      float fall = fract(t * (0.25 + 0.23 * b) + c);
+      center = vec3((a - 0.5) * 15. + sin(t * 4. + i) * 0.69, 8. - 8. * fall, b * 6. - 3.);
+      p *= vec3(0.086, 0.04, 0.015);
+      p.yz = rotate(t * 5. + i) * p.yz;
+      p.xy = rotate(t * 3. + i) * p.xy;
+      color = 1.9 * spectrum(c);
     } else if (kind == CONFETTI) {
       float angle = a * 6.283;
       float r = 1.1 + (0.6 + c) * 4.7 * burst;
@@ -119,7 +126,21 @@ export class Particles {
     }
   }
 
+  celebrate(root: T.Group, time: number) {
+    const mesh = this.batches.get('confetti')!;
+    if (mesh.parent !== root) root.add(mesh);
+    for (const name of effects) this.counts[name] = 0;
+    mesh.visible = true;
+    this.count = this.counts.confetti = mesh.count = budgets.confetti;
+    mesh.material.uniforms.t.value = time;
+    mesh.material.uniforms.burst.value = -1;
+    mesh.material.uniforms.pitch.value = mesh.material.uniforms.roll.value = 0;
+  }
+
   update(k: Kart, water: boolean) {
+    const confetti = this.batches.get('confetti')!;
+    const racer = this.batches.get('dust')!.parent!;
+    if (confetti.parent !== racer) racer.add(confetti);
     const rolling = !k.airborne && !k.rescue && (k.speed > 5 || k.landing > 0);
     const boost = !k.rescue && k.boost > 0;
     const active: Record<Effect, boolean> = {
