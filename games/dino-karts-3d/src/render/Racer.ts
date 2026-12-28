@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Kart } from '../physics/Kart';
+import type { Materials } from './materials';
 import { WHEEL_RADIUS } from '../physics/Suspension';
 import { bake, box, group, Paper, solid } from './geometry';
 
@@ -41,7 +42,7 @@ function driver(body: T.Group) {
   }
 }
 
-function chassis(body: T.Group) {
+function chassis(body: T.Group, m: Materials) {
   box(body, ink, 0, -0.21, 0, 1.76, 0.26, 2.92, 0.12);
   box(body, red, 0, 0, -0.01, 1.61, 0.48, 2.76, 0.18);
   box(body, red, 0, 0.25, -1.02, 1.59, 0.45, 0.98, 0.18).rotation.x = -0.24;
@@ -71,10 +72,10 @@ function chassis(body: T.Group) {
     }
   }
   driver(body);
-  bake(body);
+  bake(body, m.card, 1.6);
 }
 
-function tire(root: T.Group, side: number) {
+function tire(root: T.Group, side: number, m: Materials) {
   const wheel = group(root);
   for (const [r, w, x, color] of [
     [WHEEL_RADIUS, 0.46, 0, black], [0.38, 0.54, 0, ink], [0.29, 0.05, 0.274, cream],
@@ -88,11 +89,11 @@ function tire(root: T.Group, side: number) {
     box(tread, 0x253241, 0, 0.4, 0, 0.445, 0.025, 0.12);
     if (j % 2) box(tread, 0xf07610, side * 0.326, 0.196, 0, 0.013, 0.073, 0.062);
   }
-  bake(wheel);
+  bake(wheel, m.card, 1.6);
   return wheel;
 }
 
-function glider(wing: T.Group) {
+function glider(wing: T.Group, m: Materials) {
   const paper = new Paper();
   for (const sign of sides) {
     const nose = new T.Vector3(0, 0.37, -2.35);
@@ -106,40 +107,41 @@ function glider(wing: T.Group) {
     const rod = box(wing, ink, sign * 0.99, -0.95, 0.25, 0.06, 2.67, 0.06);
     rod.rotation.z = -sign * 0.51;
   }
-  wing.add(paper.mesh());
+  wing.add(paper.mesh(m.card));
 }
 
-const sparkColors = [0xffc42c, 0x00bfff, 0xff7300, 0xb423ff];
 export class Racer {
   readonly root: T.Group;
   private body: T.Group;
   private wing: T.Group;
   private shadow: T.Mesh<T.CircleGeometry, T.MeshBasicMaterial>;
   private wheels: { pivot: T.Group; wheel: T.Group; arm: T.Mesh }[];
-  private trail: T.InstancedMesh<T.OctahedronGeometry, T.MeshBasicMaterial>;
   private hook: T.Group;
-  private pulse = new T.Object3D();
 
-  constructor(scene: T.Scene, private kart: Kart) {
+  constructor(scene: T.Scene, private kart: Kart, m: Materials) {
     this.root = group(scene);
     this.body = group(this.root);
-    chassis(this.body);
+    chassis(this.body, m);
     this.wing = group(this.body, 0, 2.64);
-    glider(this.wing);
+    glider(this.wing, m);
     this.wheels = kart.suspension.wheels.map(w => {
       const pivot = group(this.root, w.x, 0, w.z);
       const arm = box(this.root, 0x546479, w.x / 2, 0, w.z, 1, 0.11, 0.21);
-      return { pivot, wheel: tire(pivot, Math.sign(w.x)), arm };
+      return { pivot, wheel: tire(pivot, Math.sign(w.x), m), arm };
     });
     this.hook = group(this.root, 0, 2.35);
     solid(this.hook, new T.TorusGeometry(0.41, 0.12, 6, 12, Math.PI * 1.5), gold).rotation.z = 1.54;
     box(this.hook, gold, 0.41, 1.02, 0, 0.22, 2, 0.19);
-    this.shadow = new T.Mesh(new T.CircleGeometry(1, 20),
+    this.shadow = new T.Mesh(new T.CircleGeometry(1, 32),
       new T.MeshBasicMaterial({ color: 0x172236, transparent: true, opacity: 0.36, depthWrite: false }));
+    this.shadow.material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        diffuseColor.a *= 1.0 - smoothstep(0.18, 0.5, distance(vUv, vec2(0.5)));
+        #include <opaque_fragment>
+      `);
+    };
+    this.shadow.material.defines = { USE_UV: '' };
     scene.add(this.shadow);
-    this.trail = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), 60);
-    this.trail.frustumCulled = false;
-    this.root.add(this.trail);
   }
 
   update() {
@@ -166,45 +168,11 @@ export class Racer {
       const height = wheels.reduce((sum, w) => sum + w.ground, 0) / 4;
       this.shadow.position.set(k.p.x, height + 0.128, k.p.z);
       const size = Math.max(0.4, 1 - (k.p.y - height) * 0.095);
-      this.shadow.scale.set(1.63 * size, 1.92 * size, 1);
+      this.shadow.material.opacity = 0.68 * size;
+      this.shadow.scale.set(2.13 * size, 2.45 * size, 1);
       const up = wheels.reduce((v, w) => v.add(w.normal), new T.Vector3()).normalize();
       this.shadow.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), up);
       this.shadow.rotateZ(-k.yaw);
     }
-    this.effects();
-  }
-
-  private effects() {
-    const k = this.kart, obj = this.pulse;
-    this.trail.visible = !k.rescue && !!(k.tier || k.boost || k.landing || k.ringFlash);
-    if (!this.trail.visible) return;
-    const burst = k.ringFlash > 0 || !k.boost && !k.tier;
-    const tint = new T.Color(k.landing && !k.tier ? 0xffedd4 : sparkColors[k.tier]);
-    const core = new T.Color(0xfffbe0);
-    const pale = tint.clone().lerp(core, 0.46);
-    for (let i = 0; i < 60; i++) {
-      const side = i % 2 ? 1 : -1;
-      const t = (k.ticks / 25 + i * 0.618) % 1;
-      const a = i * 12.57 / 60;
-      const size = (1 - 0.75 * t) * (k.tier ? 0.058 + 0.032 * Math.cos(i * 3.7) : 0.09);
-      if (burst) {
-        const progress = 1 - (k.ringFlash ? k.ringFlash / 0.55 : k.landing / 0.4);
-        const r = 1.2 + progress * (k.ringFlash ? 5 : 1.6);
-        obj.position.set(Math.cos(a) * r, k.ringFlash ? 1 + r * Math.sin(a) : t * progress - 0.47,
-          k.ringFlash ? t * 3 : r * Math.sin(a));
-        obj.scale.setScalar(size * (1 - progress));
-      } else {
-        const x = side * (k.tier ? 1.05 + t * (0.51 + 1.23 * Math.sin(i) ** 2) : 0.57 + 0.1 * Math.cos(i));
-        obj.position.set(x, -0.3 + k.roll * x + Math.sin(t * Math.PI) * (k.tier ? 0.35 + 1.1 * Math.cos(i * 2.2) ** 2 : 0.2),
-          1.24 + t * (k.tier ? 2.42 : 3.25));
-        obj.scale.set(size, size, size * (k.tier ? 4.1 : 7));
-      }
-      obj.rotation.set(-0.2 + Math.sin(i) * 0.4, side * (k.tier ? 0.38 : 0.04), a);
-      obj.updateMatrix();
-      this.trail.setMatrixAt(i, obj.matrix);
-      this.trail.setColorAt(i, i % 7 === 0 ? core : i % 3 === 0 ? pale : tint);
-    }
-    this.trail.instanceMatrix.needsUpdate = true;
-    this.trail.instanceColor!.needsUpdate = true;
   }
 }

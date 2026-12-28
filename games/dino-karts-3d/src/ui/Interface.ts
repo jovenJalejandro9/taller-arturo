@@ -1,6 +1,7 @@
 import { getAssetPath, type AssetManifest } from '@arturo/game-core';
 import { createHudBar, createMenuOverlay, createOverlayRoot, createTouchPad } from '@arturo/ui-kit';
 import { difficulties, type Difficulty, type Kart } from '../physics/Kart';
+import type { Quality } from '../render/postfx';
 import './style.css';
 
 export type Screen = 'MENU' | 'PLAYING' | 'PAUSED' | 'FINISHED';
@@ -35,6 +36,7 @@ export class Interface {
   private badge = make('div', 'badge');
   private status = make('div', 'status');
   private pause = make('button', 'pause', 'Ⅱ');
+  private quality = make('div', 'quality');
   private touch;
   private up;
   private down;
@@ -44,6 +46,7 @@ export class Interface {
   constructor(manifest: AssetManifest, private kart: Kart, actions: {
     choose: (difficulty: Difficulty) => void; toggle: () => void; home: () => void;
     press: (key: string, down: boolean) => void;
+    quality: Quality; setQuality: (quality: Quality) => void;
   }) {
     this.menu = createMenuOverlay({ title: '', subtitle: 'Elige la dificultad', buttonLabel: '¡A correr!', onAction: actions.toggle });
     const panel = this.menu.element;
@@ -78,6 +81,17 @@ export class Interface {
     this.help.append(close);
 
     this.panel = createMenuOverlay({ title: 'Pausa', subtitle: '', buttonLabel: 'Continuar', testId: 'race-panel', onAction: actions.toggle });
+    this.quality.setAttribute('role', 'group');
+    this.quality.setAttribute('aria-label', 'Calidad gráfica');
+    this.quality.append(make('span', '', 'Calidad gráfica'));
+    for (const q of ['alta', 'media'] as const) {
+      const button = make('button', '', q === 'alta' ? 'Alta' : 'Media');
+      button.dataset.quality = q;
+      button.onclick = () => actions.setQuality(q);
+      this.quality.append(button);
+    }
+    this.selectQuality(actions.quality);
+    this.panel.element.querySelector('.arturo-btn')!.before(this.quality);
     const home = make('button', 'how', 'Volver al menú');
     home.onclick = actions.home;
     this.panel.element.querySelector('.arturo-btn')!.after(home);
@@ -106,6 +120,12 @@ export class Interface {
 
   get helping() { return this.help.open; }
 
+  selectQuality(quality: Quality) {
+    this.quality.querySelectorAll('button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.quality === quality));
+    });
+  }
+
   select() {
     const d = this.kart.difficulty;
     levels.forEach((value, i) => this.choice.children[i].setAttribute('aria-pressed', String(value === d)));
@@ -120,6 +140,7 @@ export class Interface {
     this.hud.setVisible(screen === 'PLAYING');
     this.touch.classList.toggle('arturo-hidden', screen !== 'PLAYING');
     this.mascot.hidden = screen !== 'FINISHED';
+    this.quality.hidden = screen !== 'PAUSED';
     if (screen === 'PAUSED') this.panel.show('Pausa', this.badge.textContent!, 'Continuar');
     else if (screen === 'FINISHED') this.panel.show('¡Meta!', '3 vueltas en ' + clock(this.kart.ticks), 'Otra carrera');
     else this.panel.hide();

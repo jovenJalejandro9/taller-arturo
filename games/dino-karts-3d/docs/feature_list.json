@@ -40,7 +40,7 @@
     {
       "id": "M2",
       "title": "Motor Visual WebGL2 al Límite: Shaders PBR Papercraft, Normal Maps, Bloom Selectivo, Tilt-Shift Macro, Agua/Lava GLSL y Partículas GPU",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts-3d/src/**",

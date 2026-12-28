@@ -6,6 +6,7 @@ import {
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Kart, type Difficulty } from './physics/Kart';
 import { Circuit } from './track/Circuit';
+import type { Quality } from './render/postfx';
 import { Scene } from './render/Scene';
 import { Controller } from './ui/Controls';
 import { Interface, levels, type Screen } from './ui/Interface';
@@ -15,6 +16,11 @@ const boot = readGameBootParams();
 function readSave() {
   try { return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; }
   catch { return {}; }
+}
+
+function save(patch: { difficulty?: Difficulty; quality?: Quality }) {
+  try { localStorage.setItem(key, JSON.stringify({ ...readSave(), ...patch })); }
+  catch { /* Private browsing can disable storage. Keep the session playable. */ }
 }
 
 async function startGame() {
@@ -35,9 +41,11 @@ async function startGame() {
 
   const track = new Circuit();
   const kart = new Kart(track, ringSound);
-  const saved = readSave().difficulty;
-  if (levels.includes(saved)) kart.difficulty = saved;
-  const scene = new Scene(document.querySelector('canvas')!, kart, new SeededRng(boot.seed));
+  const saved = readSave();
+  if (levels.includes(saved.difficulty)) kart.difficulty = saved.difficulty;
+  const quality = saved.quality === 'media' || saved.quality === 'alta'
+    ? saved.quality : matchMedia('(pointer: coarse)').matches ? 'media' : 'alta';
+  const scene = new Scene(document.querySelector('canvas')!, kart, new SeededRng(boot.seed), quality);
   let screen: Screen = 'MENU';
   let fps = 0, frames = 0, last = performance.now();
   const controller = new Controller(toggle, step => {
@@ -46,21 +54,29 @@ async function startGame() {
     }
   });
   const ui = new Interface(manifest, kart, {
-    toggle, choose: setDifficulty, home: () => change('MENU'),
+    toggle, quality, setQuality, choose: setDifficulty, home: () => change('MENU'),
     press: (key, active) => controller.keys.setVirtualKey(key, active),
   });
 
   function setDifficulty(difficulty: Difficulty) {
     if (!levels.includes(difficulty)) return;
     kart.difficulty = difficulty;
-    try { localStorage.setItem(key, JSON.stringify({ ...readSave(), difficulty })); }
-    catch { /* Private browsing can disable storage. Keep the session playable. */ }
+    save({ difficulty });
     ui.select();
+  }
+
+  function setQuality(quality: Quality) {
+    if (quality !== 'alta' && quality !== 'media') return;
+    scene.setQuality(quality);
+    ui.selectQuality(quality);
+    save({ quality });
+    if (boot.testMode) render();
   }
 
   function change(next: Screen) {
     if (next === 'MENU' || (next === 'PLAYING' && screen !== 'PAUSED')) {
       kart.reset();
+      scene.inspection = null;
       scene.camera.update(0);
     }
     screen = next;
@@ -111,7 +127,8 @@ async function startGame() {
       airborne: k.airborne, gliding: k.gliding, pitch: k.pitch, roll: k.roll, wing: k.wing, yaw: k.yaw,
       suspensionCompression: k.suspension.compression, contacts: k.suspension.contacts,
       wheels: k.suspension.wheels.map(w => ({ compression: w.compression, normal: w.normal.toArray() })),
-      surface: k.surface, coins: 0, item: null, postFx: false, splitScreen: false, fps,
+      surface: k.surface, coins: 0, item: null, postFx: scene.postFx.state, splitScreen: false, fps,
+      shadowSize: scene.shadowSize, particleCount: scene.particles.count, particles: { ...scene.particles.counts },
       playerPos: k.p.clone(), velocity: k.v.clone(), rivals: [], ghostActive: false,
       progress: k.s, offset: k.offset, safe: k.safe, rescue: k.rescue, rescues: k.rescues,
       boost: k.boost, boostTime: k.boostTime, thermal: k.thermal, rings: k.rings, landing: k.landing,
@@ -129,15 +146,26 @@ async function startGame() {
     const teleportToRamp = () => place(track.lip - 12, kart.top);
     const teleportToBank = () => place(track.bank, kart.top);
     const loadLevel = () => change('PLAYING');
+    const togglePostFx = (enabled?: boolean) => {
+      scene.postFx.toggle(enabled);
+      render();
+    };
     const bridge = {
       getState, advanceTime: (ms: number) => loop.advanceTime(ms), loadLevel, setTrack: loadLevel,
-      setDifficulty, teleportToRamp, teleportToBank,
+      setDifficulty, teleportToRamp, teleportToBank, setQuality, togglePostFx,
       triggerAction(action: string, payload?: unknown) {
         switch (action) {
           case 'start': loadLevel(); break;
           case 'setDifficulty': setDifficulty(payload as Difficulty); break;
           case 'teleportToRamp': teleportToRamp(); break;
           case 'teleportToBank': teleportToBank(); break;
+          case 'togglePostFx': togglePostFx(typeof payload === 'boolean' ? payload : undefined); break;
+          case 'setQuality': setQuality(payload as Quality); break;
+          case 'inspect':
+            scene.inspection = payload === 'bridge' || payload === 'track' ? payload : null;
+            render();
+            break;
+          case 'magma': scene.setMagma(payload === true); render(); break;
           case 'place': {
             const { s, speed, offset } = payload as { s: number; speed: number; offset?: number };
             place(s, speed, offset);
