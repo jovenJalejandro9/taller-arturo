@@ -38,13 +38,14 @@ function placements(track: Circuit, speed: number) {
 }
 
 export class Coins {
-  private all;
+  private fields = new Map<Kart, ReturnType<typeof placements>>();
   readonly mesh;
   private transform = new T.Object3D();
   flash = 0;
 
   constructor(k: Kart, m: Materials) {
-    this.all = placements(k.track, k.top);
+    const all = placements(k.track, k.top);
+    this.fields.set(k, all);
     const die = new T.Group();
     solid(die, new T.CylinderGeometry(0.82, 0.82, 0.22, 24), 0xffae12).rotation.x = Math.PI / 2;
     const star = new T.Shape();
@@ -61,26 +62,32 @@ export class Coins {
         bevelThickness: 0.019 }), 0xfff091, 0, 0, sign * 0.14 - 0.02);
     }
     bake(die, m.hoop, 1);
-    this.mesh = new T.InstancedMesh((die.children[0] as T.Mesh).geometry, m.hoop, this.all.length);
+    this.mesh = new T.InstancedMesh((die.children[0] as T.Mesh).geometry, m.hoop, all.length);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
   }
 
-  reset(k: Kart) {
-    this.flash = 0;
-    this.all = placements(k.track, k.top);
+  reset(k: Kart, main = false) {
+    if (main) this.flash = 0;
+    this.fields.set(k, placements(k.track, k.top));
   }
 
-  collect(k: Kart, dt: number) {
-    this.flash = Math.max(0, this.flash - dt);
+  nextLane(k: Kart) {
+    if (k.coinsInRace >= coinLimit) return;
+    const coin = this.fields.get(k)!.find(c => !c.taken && c.index > k.s && c.index < k.s + 43);
+    if (coin) return coin.p.clone().sub(k.track.frame(coin.index).center).dot(k.track.frame(coin.index).right);
+  }
+
+  collect(k: Kart, dt: number, main: boolean) {
+    if (main) this.flash = Math.max(0, this.flash - dt);
     if (k.rescue || k.coinsInRace >= coinLimit) return false;
-    for (const coin of this.all) {
+    for (const coin of this.fields.get(k)!) {
       if (coin.taken || Math.abs(coin.index - k.s) > (k.cutting ? 10 : 3)) continue;
       const dx = k.p.x - coin.p.x, dz = k.p.z - coin.p.z;
       if (dx * dx + dz * dz > 1.86 ** 2 || Math.abs(k.p.y + 0.83 - coin.p.y) > 2.4) continue;
       coin.taken = true;
       k.coinsInRace++;
-      this.flash = 0.52;
+      if (main) this.flash = 0.52;
       return true;
     }
     return false;
@@ -89,7 +96,7 @@ export class Coins {
   draw(k: Kart) {
     const o = this.transform, time = k.ticks / 60;
     let n = 0;
-    if (k.coinsInRace < coinLimit) for (const coin of this.all) {
+    if (k.coinsInRace < coinLimit) for (const coin of this.fields.get(k)!) {
       if (coin.taken || coin.p.distanceToSquared(k.p) > 160 ** 2) continue;
       o.position.copy(coin.p);
       o.position.y += 0.12 * Math.sin(time * 4 + coin.index * 0.14);

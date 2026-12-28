@@ -119,3 +119,33 @@ Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M4
 Revisamos las 50 capturas. El piloto y el fantasma se distinguen en la salida. En vertical la clasificación deja visibles los tres cajones y el trofeo, y el cronómetro cabe junto a los controles de carrera. La tablet y el móvil se emularon en Chromium. Queda pendiente medir el rendimiento en dispositivos físicos.
 
 Siguiente paso para Alex y Gemini. Revisar el diff, el informe y las capturas antes de marcar M4 como `verified` e integrar la rama.
+
+## 2026-12-28 · M5 listo para revisión
+
+En Carrera rápida, Copa y Espejo compiten Rex, Chispa, Ola y Trini con suspensión, planeador, monedas, choques por masa y rebufo. Los rivales conducen con las mismas entradas que un jugador. La clasificación sigue el progreso de cada kart y la Copa puntúa las llegadas reales. Contrarreloj mantiene el fantasma de M4.
+
+Las cajas compartidas ofrecen Concha Verde, Concha Roja, Huevo, Estrella, Confeti y Pluma. En «2 Jugadores» compiten dos personas y dos rivales. Las cámaras, objetos y controles son independientes. En la Cueva se comprobó que la primera llegada mantiene su tiempo mientras sigue corriendo el otro jugador. Los dos aportan monedas al Garaje.
+
+El puente expone `position`, `rivals`, `item`, `roulette`, `boxes`, `spinout`, `star`, `drafting`, `activeProjectiles`, `splitScreen` y `p2`. Admite `setSplitScreen(true)`, `giveItem({ player: 2, item: 'pluma' })` y `useItem({ player: 2 })` directamente o con `triggerAction`. La acción `place` también acepta el número de piloto de la parrilla y un ángulo de giro adicional en radianes.
+
+### Verificación del juego
+
+- Pasaron `npm -w games/dino-karts-3d run typecheck` y `npm -w games/dino-karts-3d run build`. Vite mantiene el aviso por tamaño documentado en el plan.
+- `SHOT_DIR=/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M5/screenshots npx playwright test games/dino-karts-3d/tests/e2e` pasó las 50 pruebas de Chromium en el puerto 4276 con `?testMode=true&seed=12345`. Pasaron las 36 de M1–M4 y 14 nuevas. Sin errores de consola del juego, página, peticiones ni WebGL.
+- Se verificaron los tres ritmos, el orden de llegada y los puntos, los atajos de Maestro en los cuatro circuitos y sus espejos, la conservación de momento en el choque y la velocidad de rebufo. Los seis objetos se probaron con impactos, inmunidad, rebotes, persecución, salto de trampa e intercepción de proyectiles. Una caja vuelve a estar disponible al paso 240 y el trompo dura 51 pasos.
+- Las pruebas de 2P comparan píxeles de ambas cámaras y simulan teclado, dos mandos con desconexión y cuatro contactos táctiles simultáneos. Comprueban pausa, rotación de pantalla y revancha. En el ensayo opcional con `M5_PROFILE=1` medimos 180 intervalos tras 30 fotogramas de calentamiento en Chromium con ANGLE/Metal en Mac. En Alta a 1280 × 720 y Media a 1024 × 768 obtuvimos 60,0 fps de media con percentil 95 de 16,7 ms y 16,8 ms respectivamente. La tablet, el móvil y los mandos se emularon. Queda por medir el rendimiento sostenido en iPad físico.
+
+### Capturas revisadas
+
+Directorio `/Users/alexhome/proyectos/taller-arturo/.codex-runs/dino-karts-3d-M5/screenshots/`.
+
+| Vista | Archivos |
+|---|---|
+| Carrera y objetos | `m5-ai-pack-race.png`, `m5-items-action.png`, `m5-projectiles.png` |
+| Dos jugadores en escritorio | `m5-split-screen-2p.png`, `m5-duel-finish.png` |
+| Tablet y móvil en ambas orientaciones | `m5-tablet-2p.png`, `m5-tablet-portrait-2p.png`, `m5-mobile-landscape.png`, `m5-mobile-portrait.png` |
+| Regresión | Las 50 imágenes de M1–M4 enumeradas en las secciones anteriores |
+
+Se revisaron las 59 imágenes. Las dos mitades muestran la pista y el piloto correspondiente. Los marcadores y controles dejan visible el área de conducción y caben sin solaparse en los tamaños probados.
+
+Siguiente paso para Alex y Gemini. Auditar el diff, el informe y las capturas antes de marcar M5 como `verified` e integrar la rama.

@@ -72,6 +72,7 @@ const macro = {
 
 export class PostFx {
   private composer: EffectComposer;
+  private world: RenderPass;
   private bloom = new SelectiveBloom();
   private lens = new ShaderPass(macro);
 
@@ -79,22 +80,26 @@ export class PostFx {
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     this.composer = new EffectComposer(renderer);
-    this.composer.addPass(new RenderPass(scene, camera));
+    this.world = new RenderPass(scene, camera);
+    this.composer.addPass(this.world);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.lens);
   }
 
-  resize(width: number, height: number) {
+  resize(width: number, height: number, split: boolean) {
     const high = this.quality === 'alta';
     const ratio = Math.min(devicePixelRatio, high ? 1.5 : 1, Math.sqrt((high ? 2100000 : 940000) / (width * height)));
-    const w = Math.round(width * ratio), h = Math.round(height * ratio);
-    this.renderer.setSize(w, h, false);
+    const cols = split && width > height ? 2 : 1, rows = split && cols === 1 ? 2 : 1;
+    const w = Math.round(width * ratio / cols), h = Math.round(height * ratio / rows);
+    this.renderer.setSize(w * cols, h * rows, false);
     this.bloom.scale = high ? 0.85 : 0.5;
     // Both scene passes share this HDR target. The lens draws to screen.
     const samples = high ? 4 : 0;
-    if (this.composer.readBuffer.samples !== samples) {
-      this.composer.readBuffer.dispose();
-      this.composer.readBuffer.samples = samples;
+    for (const buffer of [this.composer.readBuffer, this.composer.writeBuffer]) {
+      if (buffer.samples !== samples) {
+        buffer.dispose();
+        buffer.samples = samples;
+      }
     }
     this.composer.setSize(w, h);
     const radius = high ? 0.009 : 0.0065;
@@ -111,7 +116,16 @@ export class PostFx {
       tiltShift: this.lens.uniforms.amount.value > 0 };
   }
 
-  draw(closeup: boolean | 'podium') {
+  draw(camera: T.Camera, closeup: boolean | 'podium', half?: 0 | 1) {
+    this.world.camera = camera;
+    // HDR and bloom use the whole private target. On returning to the
+    // default framebuffer Three restores this rectangle for the lens.
+    const { width: w, height: h } = this.composer.readBuffer;
+    const x = half === 1 && innerWidth > innerHeight ? w : 0;
+    const y = half === 0 && innerWidth <= innerHeight ? h : 0;
+    this.renderer.setViewport(x, y, w, h);
+    this.renderer.setScissor(x, y, w, h);
+    this.renderer.setScissorTest(half !== undefined);
     // In portrait, the winner and trophy occupy the top of the frame.
     this.lens.uniforms.closeup.value = closeup === 'podium' ? 2 : Number(closeup);
     this.composer.render(0);

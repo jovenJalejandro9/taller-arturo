@@ -125,7 +125,7 @@
     {
       "id": "M5",
       "title": "Objetos Físicos 3D + IA Competitiva por Nodos + Pantalla Partida 2 Jugadores (2P Split-Screen)",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts-3d/src/**",

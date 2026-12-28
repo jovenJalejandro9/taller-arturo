@@ -5,6 +5,7 @@ import type { Quality } from '../render/postfx';
 import './style.css';
 import { GaragePanel, icon, type GarageActions } from './GaragePanel';
 import { RacePanel, type RaceActions } from './RacePanel';
+import { ItemButton, SplitHud } from './SplitHud';
 import { clock } from '../gameplay/championship';
 import { finishBonus, lapPrize } from '../models/catalog';
 
@@ -38,6 +39,9 @@ export class Interface {
   private advice = make('p', 'advice');
   private badge = make('div', 'badge');
   private status = make('div', 'status');
+  private rank = make('div', 'rank');
+  private object;
+  private split;
   private pause = make('button', 'pause', 'Ⅱ');
   private quality = make('div', 'quality');
   private touch;
@@ -85,6 +89,8 @@ export class Interface {
       <p><b>Acelerar</b> ↑ o W · R2 o A</p>
       <p><b>Frenar y retroceder</b> ↓ o S · B</p>
       <p><b>Derrapar</b> Espacio o Mayús · L2 o R1</p>
+      <p><b>Objeto</b> E, F o Enter · X del mando o toca el objeto. Con Q o al frenar lanzas la concha verde hacia atrás. En Peque se usa solo tras 3,5 s.</p>
+      <p><b>2 Jugadores</b> J1 usa WASD, Mayús o Espacio y E o Q. J2 usa las flechas, M o Enter y K o /. Cada uno puede usar su propio mando o los botones de su lado.</p>
       <p>Salta en la curva y mantén el derrape. Gira al lado contrario para abrir la trazada. ¡Suelta en morado para el mayor impulso!</p>
       <p><b>Volar</b> Sal de la rampa azul con velocidad. Usa ↑ y ↓ o el stick para subir y bajar. Atraviesa los aros para ganar turbo.</p>
       <p><b>Atajo aéreo</b> Busca la flecha turquesa en el interior de la curva y vuela sobre las monedas. El aro verde y dorado alarga el turbo. Cada moneda aumenta tu velocidad punta un 1,2 %.</p>
@@ -115,11 +121,14 @@ export class Interface {
     this.panel.element.querySelector('h1')!.before(this.mascot);
     this.pause.setAttribute('aria-label', 'Pausa');
     this.pause.onclick = actions.toggle;
+    this.object = new ItemButton(1, actions.press);
+    this.object.button.dataset.testid = 'item';
+    this.split = new SplitHud(actions.press, actions.toggle);
     const lap = this.hud.element.firstElementChild!;
     lap.firstChild!.textContent = 'Vuelta';
     lap.append(this.badge);
     this.hud.element.lastElementChild!.firstChild!.textContent = 'km/h';
-    this.hud.element.append(this.pause, this.status, this.race.coins, this.race.timing);
+    this.hud.element.append(this.pause, this.status, this.race.coins, this.race.timing, this.rank, this.object.button);
     this.touch = createTouchPad([
       { label: '◀', code: 'ArrowLeft', group: 'left' },
       { label: '▶', code: 'ArrowRight', group: 'left' },
@@ -129,7 +138,7 @@ export class Interface {
     ], actions.press);
     this.up = this.touch.querySelector<HTMLButtonElement>('[data-testid=touch-ArrowUp]')!;
     this.down = this.touch.querySelector<HTMLButtonElement>('[data-testid=touch-ArrowDown]')!;
-    this.root.append(this.hud.element, this.touch, this.menu.element, this.panel.element, this.help);
+    this.root.append(this.hud.element, this.touch, this.split.root, this.menu.element, this.panel.element, this.help);
     this.show('MENU');
   }
 
@@ -155,18 +164,22 @@ export class Interface {
     if (screen === 'GARAGE') this.garage.update();
     if (screen === 'MENU') this.menu.show();
     else this.menu.hide();
-    this.hud.setVisible(screen === 'PLAYING');
-    this.touch.classList.toggle('arturo-hidden', screen !== 'PLAYING');
     const mode = this.actions.mode(), { cup, ghost } = this.actions;
+    const solo = screen === 'PLAYING' && mode !== 'split';
+    this.hud.setVisible(solo);
+    this.rank.hidden = this.object.button.hidden = mode === 'timeTrial';
+    this.touch.classList.toggle('arturo-hidden', !solo);
+    this.split.root.hidden = mode !== 'split' || screen !== 'PLAYING';
     const podium = screen === 'PODIUM', result = screen === 'FINISHED' || podium;
     this.panel.element.classList.toggle('finish', result);
     this.panel.element.classList.toggle('cup', result && mode === 'cup');
+    this.panel.element.classList.toggle('duel', result && mode === 'split');
     this.race.podium.hidden = !podium;
     this.race.board.hidden = mode !== 'cup' || !result;
     if (!this.kart.ticks) this.rewardUntil = 0;
-    this.mascot.hidden = !result || mode === 'cup';
+    this.mascot.hidden = !result || mode === 'cup' || mode === 'split';
     this.payout.hidden = !result;
-    const prize = lapPrize * 3 + finishBonus + this.kart.coinsInRace;
+    const prize = lapPrize * 3 + finishBonus + this.kart.coinsInRace + (this.actions.field.p2?.k.coinsInRace ?? 0);
     this.payout.innerHTML = icon('coin') + '+' + prize + ' monedas para el garaje';
     this.quality.hidden = screen !== 'PAUSED';
     if (screen === 'PAUSED') this.panel.show('Pausa', this.kart.track.spec.name + ' · ' + this.badge.textContent!, 'Continuar');
@@ -177,8 +190,12 @@ export class Interface {
     } else if (result) {
       const trial = mode === 'timeTrial';
       const record = trial && ghost.record ? ' · ' + (ghost.stored ? 'Récord ' : 'En esta sesión ') + clock(ghost.record * 60) : '';
+      const { pack, p2 } = this.actions.field;
+      const time = '3 vueltas en ' + clock(this.kart.ticks) + record;
+      const place = pack[0].position + '.º';
       this.panel.show(trial && ghost.personalBest ? '¡Nuevo récord!' : '¡Meta!',
-        '3 vueltas en ' + clock(this.kart.ticks) + record, 'Otra carrera');
+        trial ? time : p2 ? 'J1 · ' + place + ' · ' + clock(this.kart.ticks) + '   /   J2 · ' + p2.position + '.º · ' +
+          clock(p2.k.ticks) : place + ' de 4 · ' + time, 'Otra carrera');
     } else this.panel.hide();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.update();
@@ -187,6 +204,10 @@ export class Interface {
   lapReward() { this.rewardUntil = this.kart.ticks + 120; }
 
   update(flash = false) {
+    const { field } = this.actions;
+    if (field.p2) return this.split.update(field.pack[0], field.p2);
+    this.rank.textContent = field.pack[0].position + '.º / 4';
+    this.object.update(field.pack[0]);
     this.race.update(flash);
     const k = this.kart;
     this.hud.setValue('lap', k.lap + ' / 3');
@@ -195,7 +216,8 @@ export class Interface {
     this.up.textContent = k.gliding ? 'Subir' : 'Gas';
     this.down.textContent = k.gliding ? 'Bajar' : 'Freno';
     this.status.dataset.tier = String(k.tier);
-    this.status.textContent = k.rescue ? '¡Al rescate!' : k.ringFlash ? '¡Aro turbo!' : k.thermal ? '¡Corriente!'
+    this.status.textContent = k.finished ? '¡Meta!' : k.rescue ? '¡Al rescate!' : k.spinTicks ? '¡Trompo!'
+      : k.starTicks ? '¡Estrella!' : k.drafting ? '¡Rebufo!' : k.ringFlash ? '¡Aro turbo!' : k.thermal ? '¡Corriente!'
       : k.cutting ? '¡Atajo!' : k.gliding ? 'Planeando' : k.drift ? ['Derrape', 'Turbo I', 'Turbo II', 'Turbo III'][k.tier]
       : k.ticks < this.rewardUntil ? '+' + lapPrize + ' monedas' : k.boost ? '¡Turbo!' : k.surface === 'ice' ? 'Hielo' : '';
   }

@@ -1,5 +1,6 @@
 import { clock, modes, type Mode, type Championship } from '../gameplay/championship';
 import type { Ghost } from '../gameplay/ghost';
+import type { Race } from '../gameplay/Race';
 import { coinLimit } from '../gameplay/coins';
 import { catalog } from '../models/catalog';
 import type { Kart } from '../physics/Kart';
@@ -13,12 +14,14 @@ export interface RaceActions {
   chooseTrack(track: TrackId): void;
   cup: Championship;
   ghost: Ghost;
+  field: Race;
 }
 
 const symbols = {
   quick: 'M6 21V3m1 1h13l-4 5 4 5H7',
   cup: 'M7 3h10v5c0 9-10 9-10 0ZM7 5H3q0 6 5 6m9-6h4q0 6-5 6m-4 4v5m-4 1h8',
   mirror: 'M12 3v18M8 5 2 17h6ZM16 5l6 12h-6Z',
+  split: 'M2 5h20v14H2zM12 5v14M6 10l1-1v6m9-5c0-2 4-2 2 1l-2 3h3',
   timeTrial: 'M12 6a7.5 7.5 0 1 1-.01 0M10 2h4m-2 0v4m0 4v4l3 2m4-8 2-2',
 };
 const ids = Object.keys(modes) as Mode[];

@@ -126,7 +126,10 @@ export class Particles {
     }
   }
 
+  hideSpray() { this.batches.get('spray')!.visible = false; }
+
   celebrate(root: T.Group, time: number) {
+    this.hideSpray();
     const mesh = this.batches.get('confetti')!;
     if (mesh.parent !== root) root.add(mesh);
     for (const name of effects) this.counts[name] = 0;
@@ -137,17 +140,17 @@ export class Particles {
     mesh.material.uniforms.pitch.value = mesh.material.uniforms.roll.value = 0;
   }
 
-  update(k: Kart, water: boolean) {
+  update(k: Kart, water: boolean, local = true) {
     const confetti = this.batches.get('confetti')!;
     const racer = this.batches.get('dust')!.parent!;
     if (confetti.parent !== racer) racer.add(confetti);
     const rolling = !k.airborne && !k.rescue && (k.speed > 5 || k.landing > 0);
-    const boost = !k.rescue && k.boost > 0;
+    const boost = !k.rescue && (k.boost > 0 || k.starTicks > 0 || k.drafting);
     const active: Record<Effect, boolean> = {
       dust: rolling && (k.surface === 'road' || k.surface === 'ramp'),
       grass: rolling && k.surface === 'grass', ice: rolling && k.surface === 'ice',
       sparks: rolling && k.tier > 0, core: boost, rainbow: boost,
-      confetti: !k.rescue && k.ringFlash > 0, lines: boost || k.speed > 36,
+      confetti: !k.rescue && (k.ringFlash > 0 || k.spinTicks > 20), lines: local && (boost || k.speed > 36),
       spray: water && Math.abs(k.p.x) < 70 && Math.abs(k.p.z) < 52,
     };
     this.count = 0;
@@ -163,7 +166,7 @@ export class Particles {
       u.level.value = k.tier;
       u.pitch.value = Math.sin(k.pitch);
       u.roll.value = Math.sin(k.roll);
-      u.burst.value = 1 - k.ringFlash / 0.55;
+      u.burst.value = k.spinTicks > 20 ? 1 - (k.spinTicks - 20) / 31 : 1 - k.ringFlash / 0.55;
     }
   }
 }
