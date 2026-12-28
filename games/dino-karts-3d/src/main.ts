@@ -1,131 +1,155 @@
+/// <reference types="vite/client" />
 import '@arturo/ui-kit/styles.css';
 import {
-  FixedTimestepLoop,
-  InputController,
-  SeededRng,
-  readGameBootParams,
-  registerGameDebug,
+  FixedTimestepLoop, loadAssetManifest, readGameBootParams, registerGameDebug, SeededRng,
 } from '@arturo/game-core';
-import { createHudBar, createMenuOverlay, createOverlayRoot, createTouchPad } from '@arturo/ui-kit';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Kart, type Difficulty } from './physics/Kart';
+import { Circuit } from './track/Circuit';
+import { Scene } from './render/Scene';
+import { Controller } from './ui/Controls';
+import { Interface, levels, type Screen } from './ui/Interface';
 
+const key = 'arturo_dino_karts_3d_v1';
 const boot = readGameBootParams();
-const rng = new SeededRng(boot.seed);
-const input = new InputController();
-input.attach();
-
-const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
-const ctx = canvas.getContext('2d')!;
-
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-resize();
-window.addEventListener('resize', resize);
-
-let scene: 'MENU' | 'PLAYING' = 'MENU';
-let score = 0;
-let elapsedSeconds = 0;
-const player = { x: 240, y: 360, speed: 300 };
-const target = { x: 400 + rng.range(80, 320), y: 220 + rng.range(0, 220) };
-
-const overlay = createOverlayRoot();
-const hud = createHudBar([
-  { id: 'score', label: 'Puntos', initialValue: '0' },
-  { id: 'engine', label: 'Modo', initialValue: '3D' },
-]);
-hud.setVisible(false);
-
-const menu = createMenuOverlay({
-  title: 'Dino Karts 3D',
-  subtitle: 'Plantilla lista para implementar el Hito M1 (Greybox jugable).',
-  buttonLabel: 'Jugar',
-  onAction: startGame,
-});
-
-const touchPad = createTouchPad(
-  [
-    { label: '◀', code: 'ArrowLeft', group: 'left' },
-    { label: '▶', code: 'ArrowRight', group: 'left' },
-    { label: '▲', code: 'ArrowUp', group: 'right' },
-    { label: '▼', code: 'ArrowDown', group: 'right' },
-  ],
-  (code, pressed) => input.setVirtualKey(code, pressed),
-);
-touchPad.classList.add('arturo-hidden');
-
-overlay.append(hud.element, touchPad, menu.element);
-
-function startGame() {
-  scene = 'PLAYING';
-  score = 0;
-  elapsedSeconds = 0;
-  hud.setValue('score', '0');
-  hud.setVisible(true);
-  touchPad.classList.remove('arturo-hidden');
-  menu.hide();
+function readSave() {
+  try { return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; }
+  catch { return {}; }
 }
 
-function update(dt: number) {
-  if (scene !== 'PLAYING') {
-    input.endFrame();
-    return;
+async function startGame() {
+  const [manifest] = await Promise.all([loadAssetManifest(), RAPIER.init()]);
+  let audio: AudioContext | undefined;
+  function ringSound() {
+    if (!audio || audio.state !== 'running') return;
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    const t = audio.currentTime;
+    oscillator.frequency.setValueAtTime(590, t);
+    oscillator.frequency.exponentialRampToValueAtTime(1640, t + 0.16);
+    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.33);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start();
+    oscillator.stop(t + 0.34);
   }
-  elapsedSeconds += dt;
-  if (input.isDown('ArrowRight', 'KeyD')) player.x += player.speed * dt;
-  if (input.isDown('ArrowLeft', 'KeyA')) player.x -= player.speed * dt;
-  if (input.isDown('ArrowUp', 'KeyW')) player.y -= player.speed * dt;
-  if (input.isDown('ArrowDown', 'KeyS')) player.y += player.speed * dt;
 
-  player.x = Math.max(24, Math.min(canvas.width - 24, player.x));
-  player.y = Math.max(80, Math.min(canvas.height - 24, player.y));
+  const track = new Circuit();
+  const kart = new Kart(track, ringSound);
+  const saved = readSave().difficulty;
+  if (levels.includes(saved)) kart.difficulty = saved;
+  const scene = new Scene(document.querySelector('canvas')!, kart, new SeededRng(boot.seed));
+  let screen: Screen = 'MENU';
+  let fps = 0, frames = 0, last = performance.now();
+  const controller = new Controller(toggle, step => {
+    if (screen === 'MENU' && !ui.helping) {
+      setDifficulty(levels[(levels.indexOf(kart.difficulty) + step + levels.length) % levels.length]);
+    }
+  });
+  const ui = new Interface(manifest, kart, {
+    toggle, choose: setDifficulty, home: () => change('MENU'),
+    press: (key, active) => controller.keys.setVirtualKey(key, active),
+  });
 
-  const dx = player.x - target.x;
-  const dy = player.y - target.y;
-  if (Math.hypot(dx, dy) < 42) {
-    score += 10;
-    hud.setValue('score', String(score));
-    target.x = rng.range(120, Math.max(240, canvas.width - 120));
-    target.y = rng.range(120, Math.max(240, canvas.height - 120));
+  function setDifficulty(difficulty: Difficulty) {
+    if (!levels.includes(difficulty)) return;
+    kart.difficulty = difficulty;
+    try { localStorage.setItem(key, JSON.stringify({ ...readSave(), difficulty })); }
+    catch { /* Private browsing can disable storage. Keep the session playable. */ }
+    ui.select();
   }
-  input.endFrame();
+
+  function change(next: Screen) {
+    if (next === 'MENU' || (next === 'PLAYING' && screen !== 'PAUSED')) {
+      kart.reset();
+      scene.camera.update(0);
+    }
+    screen = next;
+    ui.show(screen);
+    if (boot.testMode) render();
+  }
+
+  function toggle() {
+    if (ui.helping) return;
+    if (screen !== 'PLAYING' && window.AudioContext && navigator.userActivation?.hasBeenActive) {
+      audio ??= new AudioContext();
+      if (audio.state === 'suspended') void audio.resume();
+    }
+    change(screen === 'PLAYING' ? 'PAUSED' : 'PLAYING');
+  }
+
+  function update(dt: number) {
+    const input = controller.read(screen === 'MENU' || screen === 'FINISHED');
+    if (screen !== 'PLAYING') return;
+    kart.step(dt, input);
+    scene.camera.update(dt);
+    if (kart.finished) change('FINISHED');
+  }
+
+  function render() {
+    const now = performance.now();
+    frames++;
+    if (now - last >= 1000) {
+      fps = Math.round(frames * 1000 / (now - last));
+      frames = 0;
+      last = now;
+    }
+    if (screen === 'PLAYING') ui.update();
+    scene.draw(screen === 'MENU');
+  }
+
+  window.addEventListener('resize', () => { scene.resize(); render(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && screen === 'PLAYING' && !boot.testMode) change('PAUSED');
+  });
+  const loop = new FixedTimestepLoop({ onUpdate: update, onRender: render, manualOnly: boot.testMode, stepSeconds: 1 / 60 });
+  function getState() {
+    const k = kart, camera = scene.camera;
+    return {
+      game: 'dino-karts-3d', scene: screen, difficulty: k.difficulty, mode: 'quick', trackIndex: 0,
+      lap: k.lap, completed: k.completed, gate: k.gate, position: 1, elapsedSeconds: k.ticks / 60,
+      speed: k.speed, slipAngle: k.slip * 180 / Math.PI, driftTier: k.tier, driftTicks: k.driftTicks,
+      airborne: k.airborne, gliding: k.gliding, pitch: k.pitch, roll: k.roll, wing: k.wing, yaw: k.yaw,
+      suspensionCompression: k.suspension.compression, contacts: k.suspension.contacts,
+      wheels: k.suspension.wheels.map(w => ({ compression: w.compression, normal: w.normal.toArray() })),
+      surface: k.surface, coins: 0, item: null, postFx: false, splitScreen: false, fps,
+      playerPos: k.p.clone(), velocity: k.v.clone(), rivals: [], ghostActive: false,
+      progress: k.s, offset: k.offset, safe: k.safe, rescue: k.rescue, rescues: k.rescues,
+      boost: k.boost, boostTime: k.boostTime, thermal: k.thermal, rings: k.rings, landing: k.landing,
+      camera: { roll: camera.roll.value, fov: camera.fov.value, anticipation: camera.lookAhead, yaw: camera.yaw.value },
+      track: { length: track.length, lip: track.lip, bank: track.bank, ice: track.ice, boosts: track.boosts },
+    };
+  }
+  if (import.meta.env.DEV || boot.testMode) {
+    function place(s: number, speed: number, offset = 0) {
+      if (screen !== 'PLAYING') change('PLAYING');
+      kart.place(track.wrap(s), speed, offset);
+      scene.camera.update(0);
+      render();
+    }
+    const teleportToRamp = () => place(track.lip - 12, kart.top);
+    const teleportToBank = () => place(track.bank, kart.top);
+    const loadLevel = () => change('PLAYING');
+    const bridge = {
+      getState, advanceTime: (ms: number) => loop.advanceTime(ms), loadLevel, setTrack: loadLevel,
+      setDifficulty, teleportToRamp, teleportToBank,
+      triggerAction(action: string, payload?: unknown) {
+        switch (action) {
+          case 'start': loadLevel(); break;
+          case 'setDifficulty': setDifficulty(payload as Difficulty); break;
+          case 'teleportToRamp': teleportToRamp(); break;
+          case 'teleportToBank': teleportToBank(); break;
+          case 'place': {
+            const { s, speed, offset } = payload as { s: number; speed: number; offset?: number };
+            place(s, speed, offset);
+          }
+        }
+      },
+    };
+    registerGameDebug(bridge);
+  }
+  loop.start();
+  return getState;
 }
 
-function render() {
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-const loop = new FixedTimestepLoop({
-  onUpdate: update,
-  onRender: render,
-  manualOnly: boot.testMode,
-});
-
-registerGameDebug({
-  getState: () => ({
-    game: 'dino-karts-3d',
-    scene,
-    score,
-    elapsedSeconds: Number(elapsedSeconds.toFixed(3)),
-    player: { x: Math.round(player.x), y: Math.round(player.y) },
-  }),
-  advanceTime: (ms) => loop.advanceTime(ms),
-  triggerAction: (action) => {
-    if (action === 'start') startGame();
-    if (action === 'moveRight') input.setVirtualKey('ArrowRight', true);
-    if (action === 'stopMove') input.setVirtualKey('ArrowRight', false);
-  },
-});
-
-loop.start();
+export type State = ReturnType<Awaited<ReturnType<typeof startGame>>>;
+void startGame();

@@ -7,7 +7,7 @@
     {
       "id": "M1",
       "title": "Motor Físico 3D + Circuito Greybox + Suspensión 4 Ruedas + Derrape 3 Niveles + Planeador 3D + Cámara Dinámica",
-      "status": "pending",
+      "status": "ready_for_review",
       "effort": "xhigh",
       "scope_files": [
         "games/dino-karts-3d/src/**",
