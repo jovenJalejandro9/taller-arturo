@@ -1,27 +1,15 @@
-# Entrega — Arcade Pop-Up de Arturo (Edición AAA v4, 27 dic 2026)
+# Entrega — Dino Karts 3D (Juego Insignia al Límite de Astra) + Arcade Pop-Up de Arturo (6 juegos, 28 dic 2026)
 
-Todos los juegos han sido elevados al **Estándar AAA v4**:
-- **3 dificultades reales en todos los juegos:** `Peque (3–4 años)` con ayudas amables, `Aventurero (5–7 años)` con reto equilibrado y `Maestro (Reto)` con derrota/reintento real, contrarreloj o IA competitiva.
-- **Físicas auténticas:** fractura rígida + cuerdas/globos/balancines en *Tirachinas*, conducción libre 2D sin raíl + hielo/gravedad/masas en *Mini-Karts*, terreno 3D con colinas/rampas/gravedad e inercia en *Bola 3D*, separación *boids* + Dash invulnerable en *Súper Dino*, efecto Magnus + pivotes elásticos en *Rebotes*.
-- **Modos infinitos y competitivos para semanas de juego:** Castillos Infinitos, Copa Grand Prix + Espejo + Fantasma, Duelo Katamari + Contrarreloj 90 s, Arena de Supervivencia Infinita y Duelo 2 Jugadores en la misma tablet / vs Dino CPU.
+Construido en **6 hitos quirúrgicos** dedicados (`M1` Física 3D + Planeador → `M2` Shaders WebGL2 PBR + Normal Maps + Bloom + Tilt-Shift → `M3` 4 Dinos 3D Articulados + 5 Chasis + 3 Alas Delta + Garaje 3D → `M4` 4 Circuitos Épicos + Copa + Podio 3D + Espejo + Fantasma 3D → `M5` 6 Objetos 3D + IA 4 Corredores + Pantalla Partida 2P → `M6` Audio Adaptativo + Semáforo Rocket Start + Minimapa), **61/61 pruebas Playwright**, **60,0 fps constantes** en escritorio, tablet y móvil.
 
 ## Enlaces públicos (GitHub Pages)
 
-- **Arcade Pop-Up de Arturo (Portada con los 5 juegos):**
+- **★ NUEVO · Dino Karts 3D (Juego Insignia):**
+  https://jovenjalejandro9.github.io/taller-arturo/games/dino-karts-3d/
+- **Arcade Pop-Up de Arturo (Portada con los 6 juegos):**
   https://jovenjalejandro9.github.io/taller-arturo/
-- **1. Dino Tirachinas** (24 castillos + Castillos Infinitos + 5 héroes + fractura/cuerdas/globos):
-  https://jovenjalejandro9.github.io/taller-arturo/games/dino-tirachinas/
-- **2. Dino Mini-Karts** (6 circuitos + Copa Grand Prix + Espejo + Fantasma + 5 chasis + física libre):
-  https://jovenjalejandro9.github.io/taller-arturo/games/dino-karts/
-- **3. Dino Bola Tragona 3D** (20 niveles + Duelo vs 2 rivales IA + Contrarreloj 90 s + colinas/rampas 3D):
-  https://jovenjalejandro9.github.io/taller-arturo/games/dino-bola-3d/
-- **4. Súper Dino vs. Oleadas** (15 fases + Arena Supervivencia Infinita + Dash + 4 evoluciones):
-  https://jovenjalejandro9.github.io/taller-arturo/games/dino-heroe/
-- **5. Dino Rebotes Mágicos** (40 niveles + Duelo 2 Jugadores / vs CPU + efecto Magnus + pivotes elásticos):
-  https://jovenjalejandro9.github.io/taller-arturo/games/dino-rebotes/
-
-## Música con Gemini Lyria 4 (opcional, 2 minutos)
-
-```bash
-~/.local/bin/gemini-api configure --api-key "TU_CLAVE_GEMINI"
-```
+- **Dino Tirachinas:** https://jovenjalejandro9.github.io/taller-arturo/games/dino-tirachinas/
+- **Dino Rebotes Mágicos:** https://jovenjalejandro9.github.io/taller-arturo/games/dino-rebotes/
+- **Dino Bola Tragona 3D:** https://jovenjalejandro9.github.io/taller-arturo/games/dino-bola-3d/
+- **Súper Dino vs. Oleadas:** https://jovenjalejandro9.github.io/taller-arturo/games/dino-heroe/
+- **Dino Mini-Karts (2D):** https://jovenjalejandro9.github.io/taller-arturo/games/dino-karts/

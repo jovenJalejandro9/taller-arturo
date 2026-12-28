@@ -256,6 +256,13 @@ h1 {
 .card-rivet.tl { top: 8px; left: 8px; z-index: 3; width: 8px; height: 8px; }
 .card-rivet.tr { top: 8px; right: 8px; z-index: 3; width: 8px; height: 8px; }
 
+.theme-karts3d {
+  --paper: #fff0e2;
+  --accent-hi: #ff6e4a;
+  --accent: #d93829;
+  --accent-edge: #8f1c14;
+}
+
 .theme-rebotes {
   --paper: #eaf7f5;
   --accent-hi: #42d4c8;

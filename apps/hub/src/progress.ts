@@ -56,6 +56,12 @@ export function completedLevels({ saveKey, levels }: Pick<HubGame, 'saveKey' | '
       return Array.isArray(save.stars)
         ? save.stars.slice(0, levels).filter(s => s === 1 || s === 2 || s === 3).length
         : 0;
+    case 'arturo_dino_karts_3d_v1': {
+      const paid = new Set(['libelula', 'cometa', 'meteoro', 'avispa', 'hoja', 'estrella']);
+      return Array.isArray(save.unlocked)
+        ? new Set(save.unlocked.filter(id => typeof id === 'string' && paid.has(id))).size
+        : 0;
+    }
     default:
       return 0;
   }

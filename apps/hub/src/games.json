@@ -1,12 +1,40 @@
 [
   {
+    "slug": "dino-karts-3d",
+    "title": "Dino Karts 3D",
+    "subtitle": "4 circuitos 3D · Planeador · 2P",
+    "badge": "3D · NUEVO",
+    "engine": "3d",
+    "art": "paper-karts-3d.jpg",
+    "dino": "spr_paper_host0.png",
+    "theme": "karts3d",
+    "worlds": 4,
+    "levels": 6,
+    "unit": "piezas del garaje",
+    "saveKey": "arturo_dino_karts_3d_v1"
+  },
+  {
+    "slug": "dino-tirachinas",
+    "title": "Dino Tirachinas",
+    "subtitle": "24 castillos · Infinitos ∞",
+    "badge": "Física",
+    "engine": "2d",
+    "art": "paper-tirachinas.jpg",
+    "dino": "spr_paper_host4.png",
+    "theme": "tirachinas",
+    "worlds": 3,
+    "levels": 24,
+    "unit": "castillos",
+    "saveKey": "arturo_dino_tirachinas_v1"
+  },
+  {
     "slug": "dino-rebotes",
     "title": "Dino Rebotes",
     "subtitle": "40 niveles · Duelo 2P/CPU",
     "badge": "Peggle",
     "engine": "2d",
     "art": "paper-rebotes.jpg",
-    "dino": "spr_paper_host0.png",
+    "dino": "spr_paper_host2.png",
     "theme": "rebotes",
     "worlds": 5,
     "levels": 40,
@@ -44,8 +72,8 @@
   {
     "slug": "dino-karts",
     "title": "Dino Mini-Karts",
-    "subtitle": "6 circuitos · Copa · Fantasma",
-    "badge": "Carreras",
+    "subtitle": "6 circuitos 2D · Copa · Fantasma",
+    "badge": "Carreras 2D",
     "engine": "2d",
     "art": "paper-karts.jpg",
     "dino": "spr_paper_host3.png",
@@ -54,19 +82,5 @@
     "levels": 6,
     "unit": "circuitos",
     "saveKey": "arturo_dino_karts_v1"
-  },
-  {
-    "slug": "dino-tirachinas",
-    "title": "Dino Tirachinas",
-    "subtitle": "24 castillos · Infinitos ∞",
-    "badge": "Física",
-    "engine": "2d",
-    "art": "paper-tirachinas.jpg",
-    "dino": "spr_paper_host4.png",
-    "theme": "tirachinas",
-    "worlds": 3,
-    "levels": 24,
-    "unit": "castillos",
-    "saveKey": "arturo_dino_tirachinas_v1"
   }
 ]
